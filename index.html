@@ -12,18 +12,21 @@
   <link rel="stylesheet" href="css/style.css">
   <script type="module" src="src/ui/app.js"></script>
 </head>
-<body>
+<body class="no-tabs">
   <header class="app-header">
     <h1 class="app-title" id="screen-title">野球マイライフ</h1>
+    <p class="app-sub" id="screen-sub"></p>
   </header>
 
-  <main class="app-main" id="screen" aria-live="polite"></main>
+  <main class="app-main" id="screen" aria-live="polite">
+    <noscript><p>このゲームを遊ぶには JavaScript を有効にしてください。</p></noscript>
+  </main>
 
-  <nav class="tab-bar" aria-label="メニュー">
-    <button class="tab" data-tab="home" aria-current="page"><span class="tab-icon" aria-hidden="true">⌂</span>ホーム</button>
-    <button class="tab" data-tab="stats"><span class="tab-icon" aria-hidden="true">▤</span>成績</button>
-    <button class="tab" data-tab="news"><span class="tab-icon" aria-hidden="true">▦</span>新聞</button>
-    <button class="tab" data-tab="settings"><span class="tab-icon" aria-hidden="true">⚙</span>設定</button>
+  <nav class="tab-bar" aria-label="メニュー" hidden>
+    <button class="tab" type="button" data-tab="home"><span class="tab-icon" aria-hidden="true">⌂</span>ホーム</button>
+    <button class="tab" type="button" data-tab="stats"><span class="tab-icon" aria-hidden="true">▤</span>成績</button>
+    <button class="tab" type="button" data-tab="news"><span class="tab-icon" aria-hidden="true">▦</span>できごと</button>
+    <button class="tab" type="button" data-tab="settings"><span class="tab-icon" aria-hidden="true">⚙</span>設定</button>
   </nav>
 </body>
 </html>

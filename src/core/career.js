@@ -24,7 +24,7 @@ export function newCareer(seed, heroOpts, cfg = CONFIG) {
   const L = createLeague(rng, cfg);
   const p = createHero(L, rng, heroOpts, cfg);
   initTrust(p, cfg);
-  return { version: 1, seed: String(seed), rng, L, heroId: p.id, week: 0, ws: null, retired: false };
+  return { version: 1, seed: String(seed), rng, L, heroId: p.id, week: 0, ws: null, retired: false, log: [] };
 }
 
 export const heroOf = (G) => G.L.players[G.heroId];
@@ -143,19 +143,26 @@ export function nextGame(G, opts = {}, cfg = CONFIG) {
   } else if (kind === "postseason") {
     // 1週目：シーズンを締めて、日本シリーズの前まで。2週目：残り全部
     if (L.phase === "regular") {
-      const aw = closeRegularSeason(L, cfg);
-      for (const t of aw.titles) if (t.playerId === p.id) G.ws.news.push({ type: "title", text: `${t.title}を獲得！` });
+      closeRegularSeason(L, cfg);
+      // タイトル・MVP・新人王・ベストナイン・守備の名手賞
+      for (const t of p.titles) if (t.year === L.year) G.ws.news.push({ type: "title", text: `${t.name}を獲得！` });
       startPostseason(L, cfg);
     }
     const firstWeek = ws.plan.info.weekInPhase === 0;
     const games = [];
     while (!L.post.done && !(firstWeek && L.post.stage === "series")) {
+      const b = { ...line };
       const g = playPostseasonGame(L, rng, {
         sideFor: sideFor(G, cfg),
         hooksFor: (h, a) => (h === p.teamId || a === p.teamId ? hooks : null),
       }, cfg);
       if (!g) break;
-      if (g.home === p.teamId || g.away === p.teamId) games.push({ home: g.home, away: g.away, stage: g.series.stage, ...summarize(g.res) });
+      if (g.home === p.teamId || g.away === p.teamId) {
+        // この試合の主人公の成績（週の合計からの差）
+        const per = blankLine();
+        for (const k in per) per[k] = (line[k] || 0) - (b[k] || 0);
+        games.push({ home: g.home, away: g.away, stage: g.series.stage, ...summarize(g.res), heroLine: per });
+      }
     }
     out = { kind, level: "post", games, result: null };
   }
@@ -194,16 +201,43 @@ export function finishWeek(G, cfg = CONFIG) {
   if (status) news.push({ type: "status", text: status.reason, from: status.from, to: status.to });
 
   const summary = { year: L.year, week: G.week, rep, perf: ws.perf, games: ws.games, trust, status, news, yearEnd: null };
+  if (rep.injury) news.push({ type: "injury", text: `ケガ（${rep.injury.name}・${rep.injury.weeks}週）` });
+  // できごとの記録（画面の「できごと」に出す）
+  G.log = G.log || [];
+  for (const n of news) G.log.push({ year: L.year, week: G.week, ...n });
+  if (G.log.length > 300) G.log.splice(0, G.log.length - 300);
   G.ws = null;
   G.week++;
-  if (G.week >= weeksPerYear(cfg)) summary.yearEnd = yearEnd(G, cfg);
+  if (G.week >= weeksPerYear(cfg)) {
+    summary.yearEnd = yearEnd(G, cfg);
+    for (const n of summary.yearEnd.news) G.log.push({ year: summary.yearEnd.year, week: 40, ...n });
+  }
   return summary;
 }
 
 /** 年の終わり：主人公の年齢と衰え、リーグのオフ（成長・引退・新人）、次の年へ */
 function yearEnd(G, cfg) {
   const p = heroOf(G), L = G.L;
-  const out = { decline: heroYearEnd(p, G.rng, cfg), news: [] };
+  // オフで引退する選手もいるので、表彰は名前に直してから残す
+  const nameOf = (id) => { const x = L.players[id]; return x ? { id, name: x.name, teamId: x.teamId } : { id, name: "?", teamId: null }; };
+  const aw = L.awards;
+  const out = {
+    year: L.year,
+    season: p.history[p.history.length - 1] || null,
+    awards: aw ? {
+      titles: aw.titles.map((t) => ({ ...t, ...nameOf(t.playerId) })),
+      mvp: aw.mvp.map((t) => ({ ...t, ...nameOf(t.playerId) })),
+      rookie: aw.rookie.map((t) => ({ ...t, ...nameOf(t.playerId) })),
+      bestNine: aw.bestNine.filter((t) => t.playerId === p.id),
+      goldGlove: aw.goldGlove.filter((t) => t.playerId === p.id),
+      champions: aw.champions,
+    } : null,
+    seriesWinner: L.post ? L.post.champion : null,
+    heroTitles: p.titles.filter((t) => t.year === L.year).map((t) => t.name),
+    standings: L.history[0] && L.history[0].year === L.year ? L.history[0].standings : null,
+    decline: heroYearEnd(p, G.rng, cfg),
+    news: [],
+  };
   if (p.life.status === "ikusei" && L.year - p.joinedYear + 1 >= cfg.ikusei.releaseYears) {
     out.news.push({ type: "danger", text: "支配下登録されないまま3年目が終わった。戦力外の危機…" });
   }

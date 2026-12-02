@@ -1,0 +1,71 @@
+// 画面づくりの小さな道具
+
+/**
+ * 要素を作る。h("div", { class: "card", onclick }, "文字", 子要素...)
+ * props の class / style（文字列）/ on〜（イベント）/ data-〜 / それ以外はプロパティとして入れる
+ */
+export function h(tag, props = {}, ...children) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k === "class") e.className = v;
+    else if (k === "style") e.setAttribute("style", v);
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (k.startsWith("data-") || k.startsWith("aria-") || k === "role" || k === "for") e.setAttribute(k, v);
+    else e[k] = v;
+  }
+  append(e, children);
+  return e;
+}
+
+function append(e, children) {
+  for (const c of children) {
+    if (c === null || c === undefined || c === false) continue;
+    if (Array.isArray(c)) append(e, c);
+    else e.append(c instanceof Node ? c : String(c));
+  }
+}
+
+/** ボタン */
+export function button(label, onclick, cls = "btn", extra = {}) {
+  return h("button", { class: cls, type: "button", onclick, ...extra }, label);
+}
+
+/** カード（見出しつき） */
+export function card(title, ...children) {
+  return h("section", { class: "card" }, title ? h("h2", {}, title) : null, ...children);
+}
+
+/** 0〜100 の横棒 */
+export function meter(label, value, max = 100, opts = {}) {
+  const pct = Math.max(0, Math.min(100, (value / max) * 100));
+  return h("div", { class: "meter" + (opts.cls ? " " + opts.cls : "") },
+    h("div", { class: "meter-head" }, h("span", {}, label), h("span", { class: "meter-value" }, opts.text ?? Math.round(value))),
+    h("div", { class: "meter-track", role: "progressbar", "aria-valuenow": Math.round(value), "aria-valuemin": 0, "aria-valuemax": max },
+      h("div", { class: "meter-fill", style: `width:${pct}%` })));
+}
+
+/** 確認の小窓。返り値は Promise<boolean> */
+export function confirmDialog(message, okLabel = "はい", cancelLabel = "やめる") {
+  return new Promise((resolve) => {
+    const close = (v) => { overlay.remove(); resolve(v); };
+    const overlay = h("div", { class: "overlay", role: "dialog", "aria-modal": "true" },
+      h("div", { class: "dialog" },
+        h("p", {}, message),
+        h("div", { class: "dialog-buttons" },
+          button(cancelLabel, () => close(false), "btn secondary"),
+          button(okLabel, () => close(true)))));
+    document.body.append(overlay);
+  });
+}
+
+/** お知らせの小窓（OK だけ） */
+export function alertDialog(message) {
+  return new Promise((resolve) => {
+    const overlay = h("div", { class: "overlay", role: "dialog", "aria-modal": "true" },
+      h("div", { class: "dialog" }, h("p", {}, message), button("OK", () => { overlay.remove(); resolve(); })));
+    document.body.append(overlay);
+  });
+}
+
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

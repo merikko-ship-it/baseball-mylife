@@ -1,0 +1,122 @@
+// セーブデータの形。DOM は使わない（Node でも動く）。
+// 端末内の保存（localStorage）は src/ui/storage.js が受け持つ
+import { Rng } from "./rng.js";
+import { CONFIG } from "./config.js";
+import { overall } from "./league/player.js";
+import { avg, f3 } from "./league/stats.js";
+
+export const SAVE_VERSION = 1;
+const EXPORT_PREFIX = "YML1."; // 書き出した文字列の頭につける目印
+
+/** 選手生活をセーブ用のただのオブジェクトにする（週の途中ではセーブしない） */
+export function toSaveObject(G) {
+  if (G.ws) throw new Error("週の途中はセーブできない");
+  return {
+    v: SAVE_VERSION,
+    seed: G.seed,
+    rng: G.rng.getState(),
+    L: G.L,
+    heroId: G.heroId,
+    week: G.week,
+    retired: !!G.retired,
+    log: G.log || [],
+    savedAt: Date.now(),
+  };
+}
+
+/** セーブ用のオブジェクトから選手生活に戻す */
+export function fromSaveObject(o) {
+  if (!o || typeof o !== "object" || !o.L || !Array.isArray(o.rng)) throw new Error("セーブデータの形が正しくありません");
+  const m = migrate(o);
+  return { version: 1, seed: m.seed, rng: new Rng(m.rng), L: m.L, heroId: m.heroId, week: m.week, ws: null, retired: m.retired, log: m.log || [] };
+}
+
+/** 古いセーブを今の形に直す（版が上がったらここに足す） */
+function migrate(o) {
+  if (o.v > SAVE_VERSION) throw new Error("新しい版のセーブデータです。ページを更新してください");
+  return o;
+}
+
+export function serialize(G) {
+  return JSON.stringify(toSaveObject(G));
+}
+
+export function deserialize(json) {
+  return fromSaveObject(JSON.parse(json));
+}
+
+// ---------------------------------------------------------------- 圧縮（書き出し文字列・端末内の保存）
+
+function toBase64(bytes) {
+  let s = "";
+  const CH = 0x8000;
+  for (let i = 0; i < bytes.length; i += CH) s += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+  return btoa(s);
+}
+
+function fromBase64(b64) {
+  const s = atob(b64);
+  const out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+  return out;
+}
+
+async function pipe(bytes, stream) {
+  const res = new Response(new Blob([bytes]).stream().pipeThrough(stream));
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+/** 文字列を圧縮して、コピーしやすい文字列にする */
+export async function compress(text) {
+  const bytes = new TextEncoder().encode(text);
+  if (typeof CompressionStream === "undefined") return "R" + toBase64(bytes); // 圧縮できない環境
+  return "Z" + toBase64(await pipe(bytes, new CompressionStream("deflate-raw")));
+}
+
+export async function decompress(packed) {
+  const kind = packed[0], body = packed.slice(1);
+  if (kind === "R") return new TextDecoder().decode(fromBase64(body));
+  if (kind === "Z") {
+    if (typeof DecompressionStream === "undefined") throw new Error("この端末では読み込めません");
+    return new TextDecoder().decode(await pipe(fromBase64(body), new DecompressionStream("deflate-raw")));
+  }
+  throw new Error("セーブデータの形が正しくありません");
+}
+
+/** 書き出し用の文字列 */
+export async function exportString(G) {
+  return EXPORT_PREFIX + (await compress(serialize(G)));
+}
+
+/** 書き出した文字列から選手生活に戻す。前後の空白や改行は無視する */
+export async function importString(str) {
+  const s = String(str || "").replace(/\s+/g, "");
+  if (!s.startsWith(EXPORT_PREFIX)) throw new Error("「YML1.」で始まる文字列を貼り付けてください");
+  let json;
+  try {
+    json = await decompress(s.slice(EXPORT_PREFIX.length));
+  } catch {
+    throw new Error("文字列が途中で切れているか、形が正しくありません");
+  }
+  return deserialize(json);
+}
+
+/** タイトル画面に出す概要 */
+export function saveSummary(G, cfg = CONFIG) {
+  const p = G.L.players[G.heroId];
+  const t = cfg.teams[p.teamId];
+  const st = cfg.statuses.find((s) => s.id === p.life.status);
+  const c = p.c;
+  return {
+    name: p.name,
+    team: t.city + t.nickname,
+    year: G.L.year,
+    week: G.week,
+    age: p.age,
+    status: st ? st.name : "",
+    overall: overall(p),
+    career: `通算 ${c.g || 0}試合 打率${f3(avg(c))} ${c.hr || 0}本`,
+    retired: !!G.retired,
+    savedAt: Date.now(),
+  };
+}

@@ -1,0 +1,54 @@
+// 表示用の言い回しと数字の形
+import { CONFIG, teamName } from "../core/config.js";
+import { avg, obp, ops, f3 } from "../core/league/stats.js";
+
+export const abilityName = (k) => CONFIG.ability.names[k] || CONFIG.league.pitcherNames[k] || k;
+export const statusName = (id) => (CONFIG.statuses.find((s) => s.id === id) || {}).name || id;
+export const conditionName = (i) => CONFIG.condition.levels[i];
+export const team = (id) => teamName(id);
+export const teamShort = (id) => CONFIG.teams[id].nickname;
+export const leagueName = (id) => CONFIG.leagues[id].name;
+
+/** 能力の数字（内部は小数なので切り捨て） */
+export const abil = (v) => Math.floor(v);
+
+/** 能力のランク（S〜G） */
+export function rank(v) {
+  v = Math.floor(v);
+  return v >= 90 ? "S" : v >= 80 ? "A" : v >= 70 ? "B" : v >= 60 ? "C" : v >= 50 ? "D" : v >= 40 ? "E" : v >= 20 ? "F" : "G";
+}
+
+/** 打撃成績の1行：打率 .285 12本 45打点 */
+export function batLine(s) {
+  if (!s || !s.pa) return "出場なし";
+  return `${s.g}試合 打率${f3(avg(s))} ${s.hr}本 ${s.rbi}打点 ${s.sb}盗塁 OPS${f3(ops(s))}`;
+}
+
+/** 1試合の主人公の成績：4打数2安打1本塁打 */
+export function gameLine(l) {
+  if (!l || !l.pa) return "出番なし";
+  const parts = [`${l.ab}打数${l.h}安打`];
+  if (l.hr) parts.push(`${l.hr}本塁打`);
+  if (l.rbi) parts.push(`${l.rbi}打点`);
+  if (l.bb) parts.push(`${l.bb}四球`);
+  if (l.so) parts.push(`${l.so}三振`);
+  return parts.join(" ");
+}
+
+export const pct3 = (x) => f3(x);
+export { avg, obp, ops, f3 };
+
+/** 万円の表示（1億以上は「億」） */
+export function money(man) {
+  const m = Math.round(man);
+  if (Math.abs(m) >= 10000) {
+    const oku = Math.floor(m / 10000), rest = m % 10000;
+    return `${oku}億${rest ? rest.toLocaleString("ja-JP") + "万" : ""}円`;
+  }
+  return `${m.toLocaleString("ja-JP")}万円`;
+}
+
+/** 疲労の言い方 */
+export function fatigueWord(f) {
+  return f >= 85 ? "限界" : f >= 70 ? "かなり疲れている" : f >= 50 ? "疲れ気味" : f >= 25 ? "ふつう" : "元気";
+}

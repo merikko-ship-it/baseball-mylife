@@ -1,62 +1,101 @@
-// 画面部分の入口。計算は src/core/ に任せ、ここでは表示と操作だけを扱う。
-import { CONFIG, weeksPerYear } from "../core/config.js";
+// 画面部分の入口：今の画面を描き、画面の切り替えとセーブをまとめる。
+// 計算は src/core/ に任せ、ここでは表示と操作だけを扱う。
+import { h } from "./dom.js";
+import { loadSettings, saveSettings, saveToSlot } from "./storage.js";
+import { titleScreen, slotsScreen, manageScreen } from "./screens/title.js";
+import { createScreen, draftScreen, revealScreen } from "./screens/create.js";
+import { homeScreen, actionsScreen } from "./screens/home.js";
+import { slotScreen, gamesScreen, summaryScreen, yearEndScreen } from "./screens/week.js";
+import { statsScreen, newsScreen, settingsScreen } from "./screens/tabs.js";
 
-const TABS = {
-  home: { title: "ホーム", render: renderHome },
-  stats: { title: "成績", render: () => placeholder("自分の成績・チームの順位・リーグのランキングがここに入ります。") },
-  news: { title: "新聞", render: () => placeholder("スポーツ新聞の最新号と過去の号がここに入ります。") },
-  settings: { title: "設定", render: renderSettings },
+const SCREENS = {
+  title: titleScreen, slots: slotsScreen, manage: manageScreen,
+  create: createScreen, draft: draftScreen, reveal: revealScreen,
+  home: homeScreen, actions: actionsScreen,
+  slot: slotScreen, games: gamesScreen, summary: summaryScreen, yearEnd: yearEndScreen,
+  stats: statsScreen, news: newsScreen, settings: settingsScreen,
+};
+const TAB_SCREENS = ["home", "stats", "news", "settings"];
+
+export const app = {
+  S: {
+    screen: "title",
+    params: {},
+    G: null, // 遊んでいる選手生活
+    slot: null, // セーブ枠の番号
+    newHero: null, // 選手作成中の入力
+    flow: null, // 週の途中の状態（行動・スロット・試合・まとめ）
+    settings: loadSettings(),
+  },
+
+  /** 画面を切り替える */
+  go(screen, params = {}) {
+    this.S.screen = screen;
+    this.S.params = params;
+    render();
+    window.scrollTo(0, 0);
+  },
+
+  /** 今の画面を描き直す（同じ画面のまま中身を変えたいとき） */
+  refresh() {
+    render();
+  },
+
+  /** 今の選手生活をセーブ枠に保存する */
+  async save() {
+    const S = this.S;
+    if (!S.G || S.slot === null) return;
+    if (!S.settings.firstPlayed) this.updateSettings({ firstPlayed: Date.now() });
+    await saveToSlot(S.slot, S.G);
+  },
+
+  updateSettings(patch) {
+    Object.assign(this.S.settings, patch);
+    saveSettings(this.S.settings);
+  },
+
+  /** タイトルに戻る（遊んでいた選手生活は閉じる） */
+  toTitle() {
+    this.S.G = null;
+    this.S.slot = null;
+    this.S.flow = null;
+    this.go("title");
+  },
 };
 
-const screen = document.getElementById("screen");
+const screenEl = document.getElementById("screen");
 const titleEl = document.getElementById("screen-title");
+const subEl = document.getElementById("screen-sub");
+const tabBar = document.querySelector(".tab-bar");
 
-function show(tabId) {
-  const tab = TABS[tabId] || TABS.home;
-  titleEl.textContent = tab.title;
-  screen.replaceChildren(tab.render());
-  for (const b of document.querySelectorAll(".tab")) {
-    if (b.dataset.tab === tabId) b.setAttribute("aria-current", "page");
+function render() {
+  const S = app.S;
+  const fn = SCREENS[S.screen] || SCREENS.title;
+  let out;
+  try {
+    out = fn(app, S.params || {});
+  } catch (e) {
+    console.error(e);
+    out = { title: "エラー", body: h("div", { class: "card" }, h("p", {}, "画面を表示できませんでした。"), h("pre", { class: "muted small" }, String(e && e.message))) };
+  }
+  titleEl.textContent = out.title || "野球マイライフ";
+  subEl.textContent = out.sub || "";
+  screenEl.replaceChildren(...[].concat(out.body).filter(Boolean));
+  const showTabs = !!S.G && TAB_SCREENS.includes(S.screen);
+  tabBar.hidden = !showTabs;
+  document.body.classList.toggle("no-tabs", !showTabs);
+  for (const b of tabBar.querySelectorAll(".tab")) {
+    if (b.dataset.tab === S.screen) b.setAttribute("aria-current", "page");
     else b.removeAttribute("aria-current");
   }
-  window.scrollTo(0, 0);
 }
 
-function el(tag, props = {}, ...children) {
-  const e = document.createElement(tag);
-  Object.assign(e, props);
-  e.append(...children);
-  return e;
-}
-
-function placeholder(text) {
-  return el("div", { className: "card" }, el("p", { className: "muted" }, text));
-}
-
-// まだゲームの中身がないので、暦の一覧を出して core が読めていることを見せる
-function renderHome() {
-  const frag = document.createDocumentFragment();
-  frag.append(
-    el("div", { className: "card" },
-      el("h2", {}, "第1弾 準備中"),
-      el("p", { className: "muted" }, `1年は${weeksPerYear()}週。ここに今週の予定と体調・信頼度・貯金が並びます。`)),
-  );
-  const dl = el("dl", { className: "kv" });
-  for (const p of CONFIG.calendar) dl.append(el("dt", {}, `${p.month}月 ${p.name}`), el("dd", {}, `${p.weeks}週`));
-  frag.append(el("div", { className: "card" }, el("h2", {}, "1年の流れ"), dl));
-  frag.append(el("button", { className: "btn", disabled: true }, "行動を選ぶ"));
-  return frag;
-}
-
-function renderSettings() {
-  return el("div", { className: "card" },
-    el("h2", {}, "セーブ管理"),
-    el("p", { className: "muted" }, "書き出し・読み込みは M4 で作ります。"));
-}
-
-document.querySelector(".tab-bar").addEventListener("click", (e) => {
+tabBar.addEventListener("click", (e) => {
   const b = e.target.closest(".tab");
-  if (b) show(b.dataset.tab);
+  if (b) app.go(b.dataset.tab);
 });
 
-show("home");
+render();
+
+// 手元で動かしているときだけ、確かめ用に外から触れるようにする
+if (["localhost", "127.0.0.1"].includes(location.hostname)) window.__yml = app;

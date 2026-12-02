@@ -1,5 +1,5 @@
 // テストの一覧。新しいテストファイルを作ったらここに足す
-export const files = ["./rng.test.js", "./config.test.js", "./league.test.js", "./hero.test.js", "./career.test.js"];
+export const files = ["./rng.test.js", "./config.test.js", "./league.test.js", "./hero.test.js", "./career.test.js", "./save.test.js"];
 
 /** すべて実行して { passed, failed, lines } を返す */
 export async function runAll(base = import.meta.url) {

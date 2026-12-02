@@ -1,0 +1,69 @@
+// 端末内の保存（localStorage）：セーブ枠3つと設定
+import { CONFIG } from "../core/config.js";
+import { serialize, deserialize, compress, decompress, saveSummary } from "../core/save.js";
+
+const KEY = "yml.";
+const slotKey = (i) => `${KEY}slot.${i}`;
+const metaKey = (i) => `${KEY}meta.${i}`;
+
+function get(k) {
+  try { return localStorage.getItem(k); } catch { return null; }
+}
+function set(k, v) {
+  localStorage.setItem(k, v);
+}
+
+/** 各セーブ枠の概要（空なら null） */
+export function listSlots() {
+  const out = [];
+  for (let i = 0; i < CONFIG.save.slots; i++) {
+    const m = get(metaKey(i));
+    out.push(m ? JSON.parse(m) : null);
+  }
+  return out;
+}
+
+export async function saveToSlot(i, G) {
+  const packed = await compress(serialize(G));
+  try {
+    set(slotKey(i), packed);
+    set(metaKey(i), JSON.stringify(saveSummary(G)));
+  } catch (e) {
+    throw new Error("端末に保存できませんでした（空き容量が足りないかもしれません）。設定から書き出しておいてください");
+  }
+}
+
+export async function loadFromSlot(i) {
+  const packed = get(slotKey(i));
+  if (!packed) throw new Error("この枠にはセーブがありません");
+  return deserialize(await decompress(packed));
+}
+
+export function deleteSlot(i) {
+  localStorage.removeItem(slotKey(i));
+  localStorage.removeItem(metaKey(i));
+}
+
+// ---- 設定 ----
+const DEFAULT_SETTINGS = {
+  gameMode: "auto", // おまかせ（実況・指示は M5）
+  speed: "normal", // 演出の速さ normal / fast
+  lastExport: null, // 最後に書き出した日時
+  firstPlayed: null,
+};
+
+export function loadSettings() {
+  const s = get(`${KEY}settings`);
+  return { ...DEFAULT_SETTINGS, ...(s ? JSON.parse(s) : {}) };
+}
+
+export function saveSettings(s) {
+  try { set(`${KEY}settings`, JSON.stringify(s)); } catch { /* 設定が保存できなくても遊べる */ }
+}
+
+/** 書き出しを勧めるか（前回の書き出しから14日以上、または一度も書き出していなくて始めてから14日以上） */
+export function shouldRemindExport(settings, now = Date.now()) {
+  const days = CONFIG.save.exportReminderDays * 86400000;
+  const since = settings.lastExport || settings.firstPlayed;
+  return !!since && now - since >= days;
+}

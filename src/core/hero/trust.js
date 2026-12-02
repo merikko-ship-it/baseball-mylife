@@ -89,8 +89,8 @@ export function weeklyTrust(p, perf, rep, info, cfg = CONFIG, L = null) {
     if (rep.spin) add("キャンプでのアピール", T.campPractice);
     else if (!rep.forcedRest) add("キャンプで休んだ", T.campRest);
   }
-  // 休養が続く（ケガの休養は数えない）
-  if (rep.action === "rest" && !rep.forcedRest) p.life.restStreak++;
+  // 休養が続く（ケガの休養と、試合に出ている週の休養は数えない）
+  if (rep.action === "rest" && !rep.forcedRest && !rep.games) p.life.restStreak++;
   else p.life.restStreak = 0;
   if (p.life.restStreak >= T.restStreak) add("休養が続いている", T.restStreakPenalty);
   if (rep.injury) add(`ケガ（${rep.injury.name}）`, T.injury);
