@@ -127,6 +127,139 @@ export const CONFIG = {
     slots: 3,
     exportReminderDays: 14,
   },
+
+  // ---- リーグ全体の計算（オーナーペナントで調整済みの数字が土台） ----
+  league: {
+    pitcherKeys: ["velocity", "control", "stamina", "breaking", "mental"],
+    pitcherNames: { velocity: "球速", control: "コントロール", stamina: "スタミナ", breaking: "変化球", mental: "精神" },
+
+    // 日程：同じリーグ内125試合＋交流戦18試合。前半48日 → 交流戦18日 → 後半77日
+    schedule: { leagueDays: 125, interleagueDays: 18, firstHalfDays: 48 },
+    maxInnings: 12, // 12回で決着しなければ引き分け
+
+    // 球団の人数：一軍は野手13・投手12、全体（一軍＋二軍）は野手30・投手30
+    roster: {
+      activeFielders: 13,
+      activePitchers: 12,
+      orgFielders: 30,
+      orgPitchers: 30,
+      minActiveCatchers: 2,
+      rotation: 6,
+      starterMinStamina: 45,
+      // 野手30人の守備位置の内訳
+      positionMix: { 捕手: 4, 一塁手: 3, 二塁手: 4, 三塁手: 3, 遊撃手: 4, 左翼手: 4, 中堅手: 4, 右翼手: 4 },
+    },
+
+    // 守備位置ごとの「守備の大事さ」（チームの守備力と、打順を決めるときの重み）
+    positionWeight: { 捕手: 0.12, 一塁手: 0.04, 二塁手: 0.15, 三塁手: 0.1, 遊撃手: 0.2, 左翼手: 0.08, 中堅手: 0.19, 右翼手: 0.12 },
+    // 本来の守備位置以外を守るときの守備力の割合
+    positionFit: { same: 1, infield: 0.85, outfield: 0.9, toFirst: 0.9, toCatcher: 0.5, other: 0.75 },
+    // 守備位置ごとの能力の傾向（選手を作るときに足す）
+    positionProfile: {
+      捕手: { arm: 5, fielding: 2, speed: -4 },
+      一塁手: { power: 4, fielding: -5, speed: -3 },
+      二塁手: { fielding: 4, speed: 2, power: -2 },
+      三塁手: { arm: 3, power: 2 },
+      遊撃手: { fielding: 5, arm: 3, power: -3 },
+      左翼手: { power: 2, fielding: -3 },
+      中堅手: { speed: 4, fielding: 3 },
+      右翼手: { arm: 4 },
+    },
+
+    // 1打席の計算。「四球 → 三振 → 打球（安打か凡打）→ 安打の種類」の順
+    pa: {
+      avg: 62, // 能力の基準点
+      bb: { base: 0.083, control: -0.0016, mental: 0.0005, min: 0.025, max: 0.16 },
+      k: { base: 0.19, diff: 0.0045, min: 0.05, max: 0.42 },
+      hit: { base: 0.305, diff: 0.0042, defense: -0.0018, min: 0.17, max: 0.47 },
+      hr: { base: 0.1, power: 0.0058, pitcher: -0.0012, min: 0.012, max: 0.42 },
+      double: 0.19,
+      triple: { base: 0.018, speed: 0.0009, min: 0.004, max: 0.06 },
+      doublePlay: 0.11,
+      sacFly: 0.33, // 1死以下の凡打で三塁走者が還る
+      advanceOnOut: 0.25, // 凡打で二塁走者が三塁へ
+      scoreFromFirstOnDouble: { base: 0.4, speed: 0.01 },
+      scoreFromSecondOnSingle: { base: 0.6, speed: 0.01 },
+      firstToThirdOnSingle: { base: 0.27, speed: 0.008 },
+      fatigue: { freeBatters: 20, perStamina: 0.15, perBatter: 0.01 }, // 投手の疲れ
+    },
+
+    // 盗塁。試みる確率 = top × ((走力 − from) ÷ (100 − from)) ^ exp。足が速いほど急に増える
+    steal: {
+      second: { minSpeed: 56, from: 58, exp: 1.15, top: 0.5, success: 0.6, perSpeed: 0.008, perArm: -0.004, min: 0.4, max: 0.95 },
+      third: { minSpeed: 70, from: 68, exp: 1.3, top: 0.22, success: 0.55, perSpeed: 0.01, perArm: -0.004, min: 0.35, max: 0.92 },
+    },
+
+    // 失策：凡打のたびに、打球が飛んだ野手で判定
+    error: {
+      base: 0.022, perFielding: -0.0006, min: 0.005, max: 0.06,
+      // 打球の飛ぶ先の割合
+      target: { 捕手: 2, 一塁手: 9, 二塁手: 17, 三塁手: 14, 遊撃手: 19, 左翼手: 12, 中堅手: 15, 右翼手: 12 },
+    },
+
+    // 継投
+    pitching: {
+      starterBatters: 20, starterPerStamina: 0.15,
+      starterRuns: 5, starterRunsAfter4th: 4,
+      relieverBatters: 5,
+      closerLeadMin: 1, closerLeadMax: 3,
+    },
+
+    // 規定打席・規定投球回（1試合あたり）
+    qualify: { paPerGame: 3.1, outsPerGame: 3 },
+
+    // 新人王の資格（一軍の出場がこれ未満で入団した選手）
+    rookie: { maxPrevPA: 60, maxPrevOuts: 90, minPA: 150, minOuts: 150, minSaves: 10 },
+
+    allStar: { games: 2, fielders: 16, pitchers: 12 },
+
+    // ポストシーズン：各リーグ上位3球団 → 日本シリーズ
+    postseason: {
+      // maxGames：引き分けが続いたときの試合数の上限
+      firstStage: { name: "プレーオフ 第1ステージ", wins: 2, maxGames: 3 },
+      finalStage: { name: "プレーオフ ファイナル", wins: 4, topSeedAdvantage: 1, maxGames: 6 },
+      series: { name: "日本シリーズ", wins: 4, maxGames: 8 },
+    },
+
+    // 架空選手を作るときの能力
+    generate: {
+      activeLevel: 63, // 一軍レギュラー級の平均
+      teamSpread: 1.5, // 球団ごとの強さのばらつき
+      benchDrop: 5,
+      pitcherDrop: 3,
+      farmLevel: 52,
+      abilitySd: 7,
+      goodBonus: 6, // 得意な能力
+      min: 20, max: 95,
+      // 年齢から伸びしろを決める：(28 − 年齢) × perYear ＋ ばらつき
+      potentialPeakAge: 28, potentialPerYear: [1.0, 2.6], potentialSd: 3,
+      typeWeights: [25, 50, 23, 2], // 早熟・普通・晩成・天才
+    },
+
+    // 架空選手の1年ごとの成長（オフに1回）
+    // grow: [この年齢以下, 伸びしろまでの残りに掛ける割合]。decline: 衰えが始まる年齢
+    npcGrowth: {
+      early: { grow: [[21, 0.32], [24, 0.3], [27, 0.12]], decline: 29 },
+      normal: { grow: [[21, 0.2], [25, 0.24], [29, 0.15]], decline: 31 },
+      late: { grow: [[23, 0.1], [27, 0.28], [30, 0.2]], decline: 33 },
+      genius: { grow: [[21, 0.35], [25, 0.32], [29, 0.2]], decline: 33 },
+      noise: 1.2,
+      declineBase: [0.5, 2.0], declinePerYear: 0.35,
+    },
+
+    // 引退・ドラフト（オフ）
+    offseason: {
+      retireAge: 33, retirePerYear: 0.13, retireStarFactor: 0.5, starOvr: 75,
+      weakOvr: 50, weakAge: 27, weakChance: 0.4,
+      maxAge: 42,
+      // 新人の区分：[割合, 年齢, 能力の平均, 伸びしろ（才能の中心）の下限, 上限]
+      rookies: [
+        [40, 18, 45, 50, 74],
+        [35, 22, 53, 53, 72],
+        [25, 24, 57, 55, 70],
+      ],
+    },
+  },
 };
 
 /** 球団の正式名（例：札幌オーロラーズ） */
