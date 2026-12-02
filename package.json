@@ -7,6 +7,7 @@
     "sim": "node scripts/sim-league.js",
     "growth": "node scripts/sim-growth.js",
     "career": "node scripts/sim-career.js",
-    "modes": "node scripts/sim-modes.js"
+    "modes": "node scripts/sim-modes.js",
+    "check": "node scripts/check-careers.js"
   }
 }

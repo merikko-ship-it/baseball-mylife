@@ -3,7 +3,7 @@ import { h, button, card, setChildren } from "../dom.js";
 import { CONFIG } from "../../core/config.js";
 import { weekLabel } from "../../core/calendar.js";
 import { heroOf, startWeek, nextGame, finishWeek, weekIsWatchable } from "../../core/career.js";
-import { abilityName, statusName, conditionName, team, teamShort, gameLine, batLine, shortLine, leagueName, f3, ACTION_ICON, CONDITION_ICON, STATUS_ICON } from "../format.js";
+import { abilityName, statusName, conditionName, team, teamShort, gameLine, batLine, shortLine, leagueName, f3, money, ACTION_ICON, CONDITION_ICON, STATUS_ICON } from "../format.js";
 import { avatar } from "../avatar.js";
 import { lineOps } from "../../core/hero/trust.js";
 
@@ -237,19 +237,18 @@ export function summaryScreen(app) {
   const NEWS_ICON = { injury: "🩹", title: "🏆", allStar: "🌟" };
   for (const n of s.news.filter((n) => n.type !== "status")) body.push(h("div", { class: n.type === "injury" ? "banner red" : "banner" }, `${NEWS_ICON[n.type] || "📣"} ${n.text}`));
 
+  // 練習と今週の成績（1枚）
   const gains = Object.entries(rep.gains);
-  body.push(card(`${rep.forcedRest ? "🩹" : ACTION_ICON[rep.action] || ""} 練習`,
-    h("p", {}, rep.forcedRest ? "ケガで休養" : actionName(rep.action) + (rep.extra ? "（居残りつき）" : "")),
-    gains.length ? h("div", {}, gains.map(([k, v]) => gainLine(k, v, p.ab[k]))) : null,
-    rep.cost ? h("p", { class: "muted small" }, `${rep.cost}万円 使った`) : null));
-
   const perfRows = [];
   const labels = { active: "一軍", farm: "二軍", ex: "オープン戦", post: "ポストシーズン", allStar: "オールスター" };
   for (const k of Object.keys(labels)) {
     const l = s.perf[k];
-    if (l && l.pa) perfRows.push(h("dt", {}, labels[k]), h("dd", { class: "small" }, `${gameLine(l)}（OPS ${f3(lineOps(l))}）`));
+    if (l && l.pa) perfRows.push(h("dt", {}, `⚾ ${labels[k]}`), h("dd", { class: "small" }, `${gameLine(l)}（OPS ${f3(lineOps(l))}）`));
   }
-  if (perfRows.length) body.push(card("📈 今週の成績", h("dl", { class: "kv" }, perfRows)));
+  body.push(card(`${rep.forcedRest ? "🩹" : ACTION_ICON[rep.action] || ""} ${rep.forcedRest ? "ケガで休養" : actionName(rep.action) + (rep.extra ? "（居残りつき）" : "")}`,
+    gains.length ? h("div", {}, gains.map(([k, v]) => gainLine(k, v, p.ab[k]))) : null,
+    rep.cost ? h("p", { class: "muted small" }, `${rep.cost}万円 使った`) : null,
+    perfRows.length ? h("dl", { class: "kv", style: "margin-top:4px" }, perfRows) : null));
 
   const t = s.trust;
   body.push(card(`🤝 監督の信頼度 ${Math.round(p.life.trust)}（${t.delta >= 0 ? "+" : ""}${Math.round(t.delta * 10) / 10}）`,
@@ -257,10 +256,13 @@ export function summaryScreen(app) {
       ? h("ul", { class: "reasons" }, t.reasons.map((r) => h("li", {}, h("span", {}, r.text), h("span", { class: r.value >= 0 ? "up" : "down" }, `${r.value >= 0 ? "+" : ""}${Math.round(r.value * 10) / 10}`))))
       : h("p", { class: "muted small" }, "今週は変化なし")));
 
-  body.push(card("🩺 コンディション", h("dl", { class: "kv" },
-    h("dt", {}, "体調"), h("dd", {}, `${CONDITION_ICON[p.life.condition]} ${conditionName(p.life.condition)}`),
-    h("dt", {}, "疲労"), h("dd", {}, `${Math.round(rep.fatigueBefore)} → ${Math.round(p.life.fatigue)}`),
-    h("dt", {}, "やる気"), h("dd", {}, Math.round(p.life.motivation)))));
+  // 体調・疲労・やる気と、お金の動き（1枚）
+  body.push(h("section", { class: "card compact" }, h("dl", { class: "kv small" },
+    h("dt", {}, "🩺 体調"), h("dd", {}, `${CONDITION_ICON[p.life.condition]} ${conditionName(p.life.condition)}`),
+    h("dt", {}, "😮‍💨 疲労"), h("dd", {}, `${Math.round(rep.fatigueBefore)} → ${Math.round(p.life.fatigue)}`),
+    h("dt", {}, "🔥 やる気"), h("dd", {}, Math.round(p.life.motivation)),
+    (s.money || []).map((m) => [h("dt", {}, `💴 ${m.text}`), h("dd", { class: m.amount >= 0 ? "up" : "" }, `${m.amount >= 0 ? "+" : ""}${money(m.amount)}`)]),
+    s.money && s.money.length ? [h("dt", {}, "🏦 貯金"), h("dd", {}, money(p.life.money))] : null)));
 
   body.push(h("div", { class: "sticky-cta" }, button(s.yearEnd ? "シーズンのまとめへ" : "次の週へ", () => {
     if (s.yearEnd) app.go("yearEnd");

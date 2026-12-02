@@ -12,7 +12,7 @@ export function weekInfo(week, cfg = CONFIG) {
         phase: ph,
         phaseIndex: i,
         weekInPhase: w,
-        month: ph.month,
+        month: ph.months ? ph.months[w] : ph.month,
         growth: ph.growth,
         games: ph.games,
         specialPractice: !!ph.specialPractice,

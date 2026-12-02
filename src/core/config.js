@@ -60,15 +60,15 @@ export const CONFIG = {
   ],
 
   // ---- 1年の暦（1ターン＝1週） ----
-  // growth は練習の伸びの倍率
+  // growth は練習の伸びの倍率。months は時期が何か月にもまたがるときの、週ごとの月
   calendar: [
     { id: "selfTraining", name: "自主トレ", month: 1, weeks: 2, growth: 1.0, games: false },
     { id: "springCamp", name: "春季キャンプ", month: 2, weeks: 4, growth: 1.3, games: false, specialPractice: true },
     { id: "exhibition", name: "オープン戦", month: 3, weeks: 3, growth: 1.0, games: "exhibition" },
-    { id: "seasonFirst", name: "公式戦 前半", month: 4, weeks: 8, growth: 0.6, games: "league" },
+    { id: "seasonFirst", name: "公式戦 前半", month: 4, weeks: 8, growth: 0.6, games: "league", months: [4, 4, 4, 4, 5, 5, 5, 5] },
     { id: "interleague", name: "交流戦", month: 6, weeks: 3, growth: 0.6, games: "interleague" },
     { id: "allStar", name: "オールスター", month: 7, weeks: 1, growth: 1.0, games: "allStar" },
-    { id: "seasonSecond", name: "公式戦 後半", month: 7, weeks: 13, growth: 0.6, games: "league" },
+    { id: "seasonSecond", name: "公式戦 後半", month: 7, weeks: 13, growth: 0.6, games: "league", months: [7, 7, 7, 8, 8, 8, 8, 8, 9, 9, 9, 9, 9] },
     { id: "postseason", name: "ポストシーズン", month: 10, weeks: 2, growth: 1.0, games: "postseason" },
     { id: "fallCamp", name: "秋季キャンプ", month: 11, weeks: 2, growth: 1.3, games: false },
     { id: "offseason", name: "オフ", month: 12, weeks: 3, growth: 1.0, games: false },
@@ -200,6 +200,8 @@ export const CONFIG = {
   bench: { pinchChance: 0.35, pinchFromInning: 7 }, // 一軍ベンチの代打：1試合で出番がある確率
   ikusei: { deadlineWeek: 24, minOverall: 50, minTrust: 0, farmOps: 0, releaseYears: 3, minSalary: 300 },
   minSalary: 500, // 支配下の最低年俸（万円）
+  // お金（万円）：年俸は月割りで毎月入る。寮費は毎月、用具代は年のはじめに
+  money: { dormPerMonth: 5, equipmentPerYear: 30 },
 
   // ---- 30歳を過ぎてからの衰え（毎年オフ） ----
   // start：衰えが始まる年齢。各能力が −(base) −(年齢−start)×perYear
@@ -296,7 +298,7 @@ export const CONFIG = {
 
     // 盗塁。試みる確率 = top × ((走力 − from) ÷ (100 − from)) ^ exp。足が速いほど急に増える
     steal: {
-      second: { minSpeed: 56, from: 58, exp: 1.15, top: 0.5, success: 0.6, perSpeed: 0.008, perArm: -0.004, min: 0.4, max: 0.95 },
+      second: { minSpeed: 56, from: 58, exp: 1.15, top: 0.46, success: 0.6, perSpeed: 0.008, perArm: -0.004, min: 0.4, max: 0.95 },
       third: { minSpeed: 70, from: 68, exp: 1.3, top: 0.22, success: 0.55, perSpeed: 0.01, perArm: -0.004, min: 0.35, max: 0.92 },
     },
 
@@ -367,6 +369,9 @@ export const CONFIG = {
         [40, 18, 45, 50, 74],
         [35, 22, 53, 53, 72],
         [25, 24, 57, 55, 70],
+        // まれに大物（リーグのスターになる新人。タイトル争いを主人公の独り勝ちにしないため）
+        [1.5, 18, 48, 78, 88],
+        [1.2, 22, 58, 76, 85],
       ],
     },
   },

@@ -46,12 +46,14 @@ export { avg, obp, ops, f3 };
 
 /** 万円の表示（1億以上は「億」） */
 export function money(man) {
-  const m = Math.round(man);
+  const neg = man < 0;
+  const m = Math.abs(Math.round(man * 10) / 10);
+  if (neg) return "−" + money(m);
   if (Math.abs(m) >= 10000) {
-    const oku = Math.floor(m / 10000), rest = m % 10000;
+    const oku = Math.floor(m / 10000), rest = Math.round(m % 10000);
     return `${oku}億${rest ? rest.toLocaleString("ja-JP") + "万" : ""}円`;
   }
-  return `${m.toLocaleString("ja-JP")}万円`;
+  return `${m.toLocaleString("ja-JP", { maximumFractionDigits: 1 })}万円`;
 }
 
 /** 疲労の言い方 */

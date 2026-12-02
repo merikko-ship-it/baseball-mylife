@@ -514,7 +514,7 @@ function removePlayer(L, p) {
 /** 抜けた人数の分だけ新人を入れる。野手は足りない守備位置から */
 function draftRookies(L, rng, T, cfg) {
   const R = cfg.league.roster, O = cfg.league.offseason;
-  const ps = teamPlayers(L, T.id);
+  const ps = teamPlayers(L, T.id).filter((p) => !p.hero); // 主人公は枠の外
   let nf = ps.filter((p) => p.role === "f").length;
   let np = ps.length - nf;
   const count = {};

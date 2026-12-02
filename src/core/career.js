@@ -289,7 +289,8 @@ export function finishWeek(G, cfg = CONFIG) {
   const news = ws.news.slice();
   if (status) news.push({ type: "status", text: status.reason, from: status.from, to: status.to });
 
-  const summary = { year: L.year, week: G.week, rep, perf: ws.perf, games: ws.games, trust, status, news, yearEnd: null };
+  const money = payMonth(G, info, cfg);
+  const summary = { year: L.year, week: G.week, rep, perf: ws.perf, games: ws.games, trust, status, news, money, yearEnd: null };
   if (rep.injury) news.push({ type: "injury", text: `ケガ（${rep.injury.name}・${rep.injury.weeks}週）` });
   // できごとの記録（画面の「できごと」に出す）
   G.log = G.log || [];
@@ -302,6 +303,24 @@ export function finishWeek(G, cfg = CONFIG) {
     for (const n of summary.yearEnd.news) G.log.push({ year: summary.yearEnd.year, week: 40, ...n });
   }
   return summary;
+}
+
+/**
+ * 月の変わり目のお金：この週で月が終わるなら、年俸の月割りが入り、寮費が出る。年のはじめの週には用具代
+ * @returns その週のお金の動き [{ text, amount }]（なければ空）
+ */
+function payMonth(G, info, cfg) {
+  const p = heroOf(G), life = p.life, M = cfg.money;
+  const out = [];
+  if (G.week === 0) out.push({ text: "用具代", amount: -M.equipmentPerYear });
+  const last = G.week >= weeksPerYear(cfg) - 1;
+  const nextMonth = last ? null : weekInfo(G.week + 1, cfg).month;
+  if (last || nextMonth !== info.month) {
+    out.push({ text: `${info.month}月の給料（年俸の12分の1）`, amount: Math.round((life.salary / 12) * 10) / 10 });
+    out.push({ text: "寮費", amount: -M.dormPerMonth });
+  }
+  for (const x of out) life.money += x.amount;
+  return out;
 }
 
 /** 年の終わり：主人公の年齢と衰え、リーグのオフ（成長・引退・新人）、次の年へ */
