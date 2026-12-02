@@ -16,6 +16,8 @@ import { initTrust, weeklyTrust, reviewStatus, recordWeek, blankLine, tallyPA } 
 import { ensureMentor, weeklyEvents, finishWinter, lastLesson } from "./hero/events.js";
 import { openContract, closeContract } from "./hero/contract.js";
 import { gameIssue, weeklyIssue, archiveSeason, milestonesCrossed } from "./newspaper.js";
+import { retirementCheck, retireNow, canAskPosting } from "./hero/retire.js";
+import { overall } from "./league/player.js";
 
 const EXHIBITION_GAMES = 4; // オープン戦の週の試合数
 
@@ -369,6 +371,11 @@ function payMonth(G, info, cfg) {
 /** 年の終わり：主人公の年齢と衰え、リーグのオフ（成長・引退・新人）、次の年へ */
 function yearEnd(G, cfg) {
   const p = heroOf(G), L = G.L;
+  // 引退・戦力外の判定と、ポスティングの申し出（年齢を足す前の、このシーズンの年齢で）
+  const seasonAge = p.age;
+  const retire = retirementCheck(G, p.life.lastOverall ?? null, cfg);
+  const posting = !retire && canAskPosting(G, cfg);
+  p.life.lastOverall = overall(p);
   // オフで引退する選手もいるので、表彰は名前に直してから残す
   const nameOf = (id) => { const x = L.players[id]; return x ? { id, name: x.name, teamId: x.teamId } : { id, name: "?", teamId: null }; };
   const aw = L.awards;
@@ -388,11 +395,16 @@ function yearEnd(G, cfg) {
     standings: L.history[0] && L.history[0].year === L.year ? L.history[0].standings : null,
     news: [...closeContract(p), ...finishWinter(p, cfg)], // 契約更改の締めと、ウインターリーグの成果（衰えより先に）
     decline: heroYearEnd(p, G.rng, cfg),
+    retire, seasonAge, posting,
   };
+  if (retire && retire.type !== "offer") {
+    retireNow(G, retire.reason, seasonAge);
+    out.news.push({ type: retire.type === "forced" ? "retire" : "danger", text: retire.reason });
+  }
   // 先輩を控えておく（オフに引退したら「最後の教え」）
   const m = p.life.mentor && L.players[p.life.mentor.id];
   const savedMentor = m ? { id: m.id, name: m.name, affinity: p.life.mentor.affinity, ab: { ...m.ab }, skills: { ...(m.skills || {}) } } : null;
-  if (p.life.status === "ikusei" && L.year - p.joinedYear + 1 >= cfg.ikusei.releaseYears) {
+  if (!G.retired && p.life.status === "ikusei" && L.year - p.joinedYear + 1 >= cfg.ikusei.releaseYears) {
     out.news.push({ type: "danger", text: "支配下登録されないまま3年目が終わった。戦力外の危機…" });
   }
   archiveSeason(G); // 新聞は節目の号だけ残す
@@ -403,6 +415,11 @@ function yearEnd(G, cfg) {
   if (p.life.winterTired) { p.life.fatigue = Math.max(p.life.fatigue, cfg.events.winter.carryFatigue); p.life.winterTired = false; }
   G.week = 0;
   return out;
+}
+
+/** 引退を勧められて、引退を選ぶ */
+export function chooseRetire(G, reason, age) {
+  return retireNow(G, reason, age);
 }
 
 /** 1週間をまとめて進める（自動プレイ・テスト用） */

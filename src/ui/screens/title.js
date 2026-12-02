@@ -1,6 +1,6 @@
 // タイトル・セーブ枠の選択・セーブ管理（書き出し・読み込み・削除）
 import { h, button, card, confirmDialog, alertDialog } from "../dom.js";
-import { listSlots, loadFromSlot, deleteSlot, saveToSlot } from "../storage.js";
+import { listSlots, loadFromSlot, deleteSlot, saveToSlot, loadHall } from "../storage.js";
 import { exportString, importString } from "../../core/save.js";
 
 export function titleScreen(app) {
@@ -15,6 +15,7 @@ export function titleScreen(app) {
       button("はじめから", () => app.go("slots", { mode: "new" })),
       button("つづきから", () => app.go("slots", { mode: "load" }), "btn secondary", { disabled: !hasSave }),
       button("セーブ管理", () => app.go("manage"), "btn secondary"),
+      loadHall().length ? button(`🏛️ 殿堂（${loadHall().length}人）`, () => app.go("hall"), "btn secondary") : null,
       h("p", { class: "muted small center", style: "margin-top:18px" }, "セーブはこの端末の中に保存されます。消えたときのために、ときどき「セーブ管理」から書き出しておいてください。"),
     ],
   };
@@ -25,7 +26,7 @@ function slotCard(i, meta, onclick, label) {
     h("span", { class: "a-name" },
       `セーブ ${i + 1}`,
       meta
-        ? h("small", {}, `${meta.name}（${meta.team}）${meta.year}年目 ${meta.age}歳・${meta.status}`, h("br"), meta.career)
+        ? h("small", {}, `${meta.name}（${meta.team}）${meta.retired ? "引退" : `${meta.year}年目 ${meta.age}歳・${meta.status}`}`, h("br"), meta.career)
         : h("small", {}, "空き")),
     h("span", { class: "a-fat" }, label));
 }

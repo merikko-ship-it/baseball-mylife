@@ -220,6 +220,7 @@ export const CONFIG = {
     },
     raiseCenter: 30, // 増減率 =（評価点 − 30）÷ 100
     minRate: -0.25, maxRate: 1.0,
+    maxSalary: 50000, // 年俸の上限（5億円）。上限に近いほど上がり幅も小さくなる
     ask: { extra: 0.1, chanceMin: 0.1, chanceMax: 0.9, failTrust: -5 }, // 増額を求める：通れば +10%。通る確率 =（評価点 − 30）÷ 70
     holdMax: 2,
   },
@@ -291,6 +292,17 @@ export const CONFIG = {
       abilities: [2, 3], gain: [10, 15], potBonus: 3, max: 2, secondMul: 0.5, // 2回目のゲージのたまる速さ
     },
   },
+
+  // ---- 引退・戦力外（毎年オフ、そのシーズンの年齢で判定） ----
+  retire: {
+    forcedAge: 38, // このシーズンを終えたら必ず引退
+    offerAge: 34, // これ以上で、力や出場が落ちると引退を勧められる
+    offerOverall: 62, offerOps: 0.7, offerGames: 40, // 能力の平均が offerOverall 未満で OPS も offerOps 未満、または出場が offerGames 未満
+    noGamesYears: 2, noGamesMinAge: 27, // 一軍の出場がない年がこれだけ続くと戦力外
+    declineDrop: 6, declineAge: 33, declineGames: 40, // 能力の平均がこれだけ落ち、出場も少ないと戦力外
+    ikuseiYears: 3, ikuseiMinOverall: 55, ikuseiLastYears: 4, // 育成のまま3年目：力が足りなければ戦力外。4年目は必ず
+  },
+  posting: { minAge: 25, maxAge: 33, minYears: 6, minOverall: 78 }, // メジャー挑戦を申し出られる（第3弾へつづく）
 
   // ---- 30歳を過ぎてからの衰え（毎年オフ） ----
   // start：衰えが始まる年齢。各能力が −(base) −(年齢−start)×perYear

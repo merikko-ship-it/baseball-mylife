@@ -34,7 +34,8 @@ export function offerFor(salary, score, ikusei, cfg = CONFIG) {
   const C = cfg.contract;
   const rate = clamp((score - C.raiseCenter) / 100, C.minRate, C.maxRate);
   const min = ikusei ? cfg.ikusei.minSalary : cfg.minSalary;
-  return { rate, offer: Math.max(min, Math.round((salary * (1 + rate)) / 10) * 10) };
+  const offer = Math.min(C.maxSalary, Math.max(min, Math.round((salary * (1 + rate)) / 10) * 10));
+  return { rate: salary ? offer / salary - 1 : rate, offer };
 }
 
 /** 契約更改を始める（12月の最初の週の前に呼ぶ） */
@@ -67,7 +68,7 @@ export function askRaise(G, rng, cfg = CONFIG) {
   c.asked = true;
   const chance = clamp((c.score - cfg.contract.raiseCenter) / 70, A.chanceMin, A.chanceMax);
   if (rng.chance(chance)) {
-    c.offer = Math.round((c.offer * (1 + A.extra)) / 10) * 10;
+    c.offer = Math.min(cfg.contract.maxSalary, Math.round((c.offer * (1 + A.extra)) / 10) * 10);
     c.raised = true;
     return { ok: true, offer: c.offer };
   }

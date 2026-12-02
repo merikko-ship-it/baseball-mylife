@@ -19,6 +19,7 @@ export function toSaveObject(G) {
     heroId: G.heroId,
     week: G.week,
     retired: !!G.retired,
+    retirement: G.retirement || null,
     log: G.log || [],
     paper: G.paper || null,
     savedAt: Date.now(),
@@ -29,7 +30,7 @@ export function toSaveObject(G) {
 export function fromSaveObject(o) {
   if (!o || typeof o !== "object" || !o.L || !Array.isArray(o.rng)) throw new Error("セーブデータの形が正しくありません");
   const m = migrate(o);
-  return { version: 1, seed: m.seed, rng: new Rng(m.rng), L: m.L, heroId: m.heroId, week: m.week, ws: null, retired: m.retired, log: m.log || [], paper: m.paper || null };
+  return { version: 1, seed: m.seed, rng: new Rng(m.rng), L: m.L, heroId: m.heroId, week: m.week, ws: null, retired: m.retired, retirement: m.retirement || null, log: m.log || [], paper: m.paper || null };
 }
 
 /** 古いセーブを今の形に直す（版が上がったらここに足す） */

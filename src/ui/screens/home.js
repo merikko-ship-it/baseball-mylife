@@ -70,6 +70,7 @@ function weekGamesText(G, plan, p) {
 
 export function homeScreen(app) {
   const G = app.S.G;
+  if (G.retired) { queueMicrotask(() => app.go("retire")); return { title: "引退", body: [] }; }
   const p = heroOf(G);
   const life = p.life;
   const plan = weekPlan(G);

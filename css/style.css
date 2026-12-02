@@ -277,6 +277,8 @@ textarea.input { min-height: 120px; font-size: 13px; font-family: ui-monospace, 
 .mini.bad .meter-fill { background: var(--danger); }
 .mini.trust .meter-fill { background: var(--navy-2); }
 .card.info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.card.info-grid.four { grid-template-columns: repeat(4, 1fr); gap: 2px 8px; }
+.card.info-grid.four > div > div { font-size: 16px; font-weight: 800; }
 .card.meters .meter { margin: 2px 0 8px; }
 .card.compact { padding: 10px 16px; }
 .card.compact .kv { gap: 2px 12px; }
@@ -501,6 +503,12 @@ textarea.input { min-height: 120px; font-size: 13px; font-family: ui-monospace, 
 .issue-row:last-child { border-bottom: 0; }
 .issue-row.on { background: #eef6f1; }
 .issue-big { font-weight: 800; color: #b91c1c; }
+
+/* ---- 引退・称号のリール ---- */
+.retire-head { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: center; }
+.honor-window { height: 64px; max-width: 320px; margin: 6px auto 2px; }
+.honor-cell { height: 64px; display: grid; place-items: center; color: #fff; font-size: 16px; font-weight: 800; padding: 0 10px; text-align: center; line-height: 1.3; }
+.honor-cell.final { color: #fde68a; font-size: 17px; }
 
 /* ---- 契約更改 ---- */
 .offer { text-align: center; }

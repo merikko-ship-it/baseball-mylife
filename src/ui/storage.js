@@ -67,3 +67,18 @@ export function shouldRemindExport(settings, now = Date.now()) {
   const since = settings.lastExport || settings.firstPlayed;
   return !!since && now - since >= days;
 }
+
+// ---- 殿堂（引退した選手。セーブ枠とは別に残す） ----
+export function loadHall() {
+  const s = get(`${KEY}hall`);
+  return s ? JSON.parse(s) : [];
+}
+
+/** 殿堂に入れる（同じ選手は1回だけ） */
+export function addToHall(entry) {
+  const list = loadHall();
+  if (list.some((x) => x.key === entry.key)) return list;
+  list.unshift(entry);
+  try { set(`${KEY}hall`, JSON.stringify(list.slice(0, 100))); } catch { /* 保存できなくても続ける */ }
+  return list;
+}

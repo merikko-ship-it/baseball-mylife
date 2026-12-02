@@ -9,11 +9,12 @@ import { slotScreen, gamesScreen, summaryScreen, yearEndScreen, awakenScreen } f
 import { statsScreen, newsScreen, settingsScreen } from "./screens/tabs.js";
 import { liveScreen } from "./screens/live.js";
 import { contractScreen } from "./screens/contract.js";
+import { retireScreen, hallScreen } from "./screens/retire.js";
 
 const SCREENS = {
   title: titleScreen, slots: slotsScreen, manage: manageScreen,
   create: createScreen, draft: draftScreen, reveal: revealScreen,
-  home: homeScreen, actions: actionsScreen, contract: contractScreen,
+  home: homeScreen, actions: actionsScreen, contract: contractScreen, retire: retireScreen, hall: hallScreen,
   slot: slotScreen, games: gamesScreen, live: liveScreen, summary: summaryScreen, yearEnd: yearEndScreen, awaken: awakenScreen,
   stats: statsScreen, news: newsScreen, settings: settingsScreen,
 };

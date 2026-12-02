@@ -1,0 +1,94 @@
+// 引退：通算成績・タイトル・年度別成績と、人生スロット風の「称号」。殿堂に入れて次の人生へ
+import { h, button, card } from "../dom.js";
+import { heroOf } from "../../core/career.js";
+import { avg, ops, f3 } from "../../core/league/stats.js";
+import { teamShort, team } from "../format.js";
+import { avatar } from "../avatar.js";
+import { addToHall, loadHall } from "../storage.js";
+
+const DECOYS = ["ヒットメーカー", "長距離砲", "韋駄天", "名手", "いぶし銀", "大黒柱", "新星", "努力の人", "職人", "スター"];
+
+/** 称号のリール（スロットのように回って止まる） */
+function honorReel(honor, fast) {
+  const n = 14;
+  const cells = [];
+  for (let i = 0; i < n - 1; i++) cells.push(DECOYS[i % DECOYS.length]);
+  cells.push(honor);
+  const strip = h("div", { class: "slot-strip" }, cells.map((t, i) => h("div", { class: "honor-cell" + (i === n - 1 ? " final" : "") }, t)));
+  const win = h("div", { class: "slot-window honor-window" }, strip);
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    strip.style.transition = `transform ${fast ? 0.6 : 2.2}s cubic-bezier(0.15, 0.6, 0.2, 1)`;
+    strip.style.transform = `translateY(-${(n - 1) * 64}px)`;
+  }));
+  setTimeout(() => { strip.style.transition = "none"; strip.style.transform = `translateY(-${(n - 1) * 64}px)`; win.classList.add("flash-rainbow"); }, fast ? 700 : 2400);
+  return win;
+}
+
+export function retireScreen(app, params) {
+  const G = app.S.G;
+  const r = G.retirement;
+  const p = heroOf(G);
+  const fast = app.S.settings.speed === "fast";
+  // 殿堂に入れる（1回だけ）
+  addToHall({
+    key: `${G.seed}-${r.name}`, name: r.name, teamId: r.teamId, team: team(r.teamId), pos: r.pos, age: r.age, years: r.years, honor: r.honor,
+    line: `${r.career.g}試合 ${f3(avg(r.career))} ${r.career.h}安打 ${r.career.hr}本 ${r.career.rbi}打点 ${r.career.sb}盗塁`,
+    titles: Object.entries(r.titles).map(([k, v]) => (v > 1 ? `${k}${v}回` : k)).slice(0, 6),
+    date: Date.now(),
+  });
+  const view = params.view || "career";
+  const tabs = h("div", { class: "seg" }, [["career", "通算"], ["seasons", "年度別"]].map(([id, label]) =>
+    h("button", { type: "button", "aria-pressed": String(id === view), onclick: () => app.go("retire", { view: id }) }, label)));
+  const body = [];
+  if (view === "career") {
+    body.push(h("section", { class: "card retire-head" },
+      avatar(p, { size: 72, condition: 3 }),
+      h("div", {},
+        h("div", { class: "hero-name" }, r.name),
+        h("div", { class: "muted small" }, `${team(r.teamId)}・${r.pos}・${r.age}歳で引退（プロ${r.years}年）`),
+        h("div", { class: "small", style: "margin-top:4px" }, r.reason))));
+    body.push(h("section", { class: "card center" }, h("div", { class: "muted small" }, "称号"), honorReel(r.honor, fast)));
+    const c = r.career;
+    const titleCount = Object.values(r.titles).reduce((a, b) => a + b, 0);
+    const cell = (label, v) => h("div", {}, h("span", { class: "muted small" }, label), h("div", {}, v));
+    body.push(h("section", { class: "card info-grid four" },
+      cell("試合", c.g), cell("安打", c.h), cell("本塁打", c.hr), cell("打点", c.rbi),
+      cell("打率", f3(avg(c))), cell("OPS", f3(ops(c))), cell("盗塁", c.sb), cell("タイトル", titleCount)));
+    const titles = Object.entries(r.titles);
+    body.push(card("🏆 獲得タイトル", titles.length ? h("p", { class: "small" }, titles.map(([k, v]) => (v > 1 ? `${k} ${v}回` : k)).join("・")) : h("p", { class: "muted small" }, "なし")));
+  } else {
+    const PER = 9;
+    const page = params.page || 0;
+    const pages = Math.max(1, Math.ceil(r.seasons.length / PER));
+    body.push(h("section", { class: "card" }, h("div", { class: "table-scroll" }, h("table", { class: "table" },
+      h("thead", {}, h("tr", {}, ["年", "球団", "試合", "打率", "本", "点", "盗"].map((x) => h("th", {}, x)))),
+      h("tbody", {}, r.seasons.slice(page * PER, page * PER + PER).map((x) => h("tr", {}, h("td", {}, `${x.year}(${x.age})`), h("td", {}, teamShort(x.teamId)), h("td", {}, x.g), h("td", {}, x.avg), h("td", {}, x.hr), h("td", {}, x.rbi), h("td", {}, x.sb))))))));
+    if (pages > 1) body.push(h("div", { class: "btn-row" },
+      button("← 前", () => app.go("retire", { view, page: page - 1 }), "btn small secondary", { disabled: page === 0 }),
+      button(`次 →（${page + 1}/${pages}）`, () => app.go("retire", { view, page: page + 1 }), "btn small secondary", { disabled: page >= pages - 1 })));
+  }
+  return {
+    title: "引退",
+    sub: `${r.year}年目のオフ`,
+    body: [tabs, ...body, h("div", { class: "sticky-cta" }, button("殿堂に入って、次の人生へ", () => app.toTitle()))],
+  };
+}
+
+export function hallScreen(app) {
+  const list = loadHall();
+  const page = (app.S.params && app.S.params.page) || 0;
+  const PER = 5;
+  const pages = Math.max(1, Math.ceil(list.length / PER));
+  const rows = list.slice(page * PER, page * PER + PER).map((x) => h("section", { class: "card compact" },
+    h("div", {}, h("strong", {}, x.name), h("span", { class: "muted small" }, `　${x.team}・${x.age}歳で引退（${x.years}年）`)),
+    h("div", { class: "small", style: "color:#7c3aed;font-weight:700" }, `「${x.honor}」`),
+    h("div", { class: "small" }, x.line),
+    x.titles.length ? h("div", { class: "muted small" }, x.titles.join("・")) : null));
+  const body = list.length ? rows : [card(null, h("p", { class: "muted" }, "まだ誰もいません。引退した選手がここに残ります。"))];
+  if (pages > 1) body.push(h("div", { class: "btn-row" },
+    button("← 前", () => app.go("hall", { page: page - 1 }), "btn small secondary", { disabled: page === 0 }),
+    button(`次 →（${page + 1}/${pages}）`, () => app.go("hall", { page: page + 1 }), "btn small secondary", { disabled: page >= pages - 1 })));
+  body.push(button("もどる", () => app.go("title"), "btn secondary"));
+  return { title: "殿堂", body };
+}
+

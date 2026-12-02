@@ -4,7 +4,7 @@
 //   node scripts/check-careers.js --n 1 --years 5
 import { CONFIG } from "../src/core/config.js";
 import { Rng } from "../src/core/rng.js";
-import { newCareer, heroOf, startWeek, nextGame, beginGame, stepGame, finishWeek, weekIsWatchable } from "../src/core/career.js";
+import { newCareer, heroOf, startWeek, nextGame, beginGame, stepGame, finishWeek, weekIsWatchable, chooseRetire } from "../src/core/career.js";
 import { serialize, deserialize, compress } from "../src/core/save.js";
 import { availableActions, needsConfirm } from "../src/core/hero/week.js";
 import { teamPlayers } from "../src/core/league/season.js";
@@ -19,6 +19,7 @@ const opt = (name, def) => {
 const N = Number(opt("n", 3));
 const YEARS = Number(opt("years", 20));
 const problems = [];
+const retired = [];
 const fail = (where, msg) => { problems.push(`${where}: ${msg}`); };
 
 const num = (v) => typeof v === "number" && Number.isFinite(v);
@@ -101,6 +102,16 @@ for (const dc of CONFIG.draftClasses) {
           weeks++;
           for (const n of sum.news) if (["lesson", "awaken", "winter", "coach"].includes(n.type)) evCount[n.type] = (evCount[n.type] || 0) + 1;
           for (const n of (sum.yearEnd ? sum.yearEnd.news : [])) if (["lesson", "winter"].includes(n.type)) evCount[n.type] = (evCount[n.type] || 0) + 1;
+          if (sum.yearEnd && sum.yearEnd.retire && sum.yearEnd.retire.type === "offer" && rng.chance(0.5)) chooseRetire(G, sum.yearEnd.retire.reason, sum.yearEnd.seasonAge);
+          if (G.retired) break;
+        }
+        if (G.retired) {
+          const r = G.retirement;
+          if (!r || !r.honor || /undefined|NaN|null/.test(r.honor + r.reason)) fail(`${dc.name}#${i}`, "引退のまとめがおかしい");
+          retired.push(`${dc.name}#${i}: ${r.age}歳で引退（${r.reason}）「${r.honor}」`);
+          G = deserialize(serialize(G));
+          if (!G.retirement) fail(`${dc.name}#${i}`, "引退がセーブに残らない");
+          break;
         }
         checkState(G, `${dc.name}#${i} ${G.L.year}年目のはじめ`);
         // 毎年セーブして読み込み直す
@@ -116,6 +127,7 @@ for (const dc of CONFIG.draftClasses) {
     console.log(`${dc.name}#${i}: ${p.age}歳 立場${p.life.status} 能力平均${Math.round(Object.values(p.ab).reduce((a, b) => a + b, 0) / 6)} 通算${p.c.g}試合 ${p.c.h}安打 ${p.c.hr}本 タイトル${p.titles.length} ケガ${p.life.injuries}回 お金${Math.round(p.life.money)}万円 特殊能力 ${skillList(p).map((x) => x.name + (x.label || "")).join("・") || "なし"}`);
   }
 }
+for (const x of retired) console.log(x);
 console.log(`イベントの回数（全員の合計）：${JSON.stringify(evCount)}`);
 console.log(`\n${careers}人 × ${YEARS}年（${weeks}週）、圧縮したセーブの最大 ${maxKB.toFixed(0)}KB、${((Date.now() - t0) / 1000).toFixed(1)}秒`);
 if (problems.length) {

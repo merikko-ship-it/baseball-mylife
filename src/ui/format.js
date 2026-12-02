@@ -72,6 +72,6 @@ export const ACTION_SHORT = {
   mental: "メンタル", special: "特打・特守", rest: "休養", play: "遊ぶ",
   mentorMeal: "先輩と食事", mentorTraining: "先輩と自主トレ", winter: "現地で試合",
 };
-export const NEWS_ICON = { injury: "🩹", title: "🏆", allStar: "🌟", skill: "✨", coach: "🗣️", lesson: "🎓", winter: "🌏", awaken: "⚡", danger: "⚠️", draft: "📝" };
+export const NEWS_ICON = { injury: "🩹", title: "🏆", allStar: "🌟", skill: "✨", coach: "🗣️", lesson: "🎓", winter: "🌏", awaken: "⚡", danger: "⚠️", draft: "📝", contract: "📝", retire: "🧢" };
 export const CONDITION_ICON = ["😫", "😣", "😐", "🙂", "😆"];
 export const STATUS_ICON = { ikusei: "🌱", farm: "🏟️", bench: "🪑", starter: "🧢", core: "⭐" };

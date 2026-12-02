@@ -1,8 +1,8 @@
 // 週の流れ：練習スロット → 試合（おまかせ） → 週のまとめ → （年の終わりなら）シーズンのまとめ
-import { h, button, card, setChildren } from "../dom.js";
+import { h, button, card, setChildren, alertDialog } from "../dom.js";
 import { CONFIG } from "../../core/config.js";
 import { weekLabel } from "../../core/calendar.js";
-import { heroOf, startWeek, nextGame, finishWeek, weekIsWatchable } from "../../core/career.js";
+import { heroOf, startWeek, nextGame, finishWeek, weekIsWatchable, chooseRetire } from "../../core/career.js";
 import { abilityName, statusName, conditionName, team, teamShort, gameLine, batLine, shortLine, leagueName, f3, money, ACTION_ICON, CONDITION_ICON, STATUS_ICON, NEWS_ICON } from "../format.js";
 import { avatar } from "../avatar.js";
 import { lineOps } from "../../core/hero/trust.js";
@@ -287,7 +287,7 @@ export function yearEndScreen(app) {
   const season = y.season;
 
   if (y.heroTitles.length) body.push(h("div", { class: "banner" }, h("strong", {}, "🏆 表彰　"), y.heroTitles.join("・")));
-  for (const n of y.news) body.push(h("div", { class: n.type === "danger" ? "banner red" : "banner" }, `${NEWS_ICON[n.type] || "📣"} ${n.text}`));
+  for (const n of y.news) body.push(h("div", { class: (n.type === "danger" ? "banner red" : "banner") + " small" }, `${NEWS_ICON[n.type] || "📣"} ${n.text}`));
 
   // 自分の成績と、年齢による衰え
   const loss = Object.entries(y.decline || {});
@@ -296,6 +296,32 @@ export function yearEndScreen(app) {
     h("div", {}, h("span", { class: "muted small" }, "🏟️ 二軍"), h("div", {}, season ? shortLine(season.fs) : "—")),
     loss.length ? h("div", { class: "small", style: "grid-column:1/-1" }, "📉 衰え：", loss.map(([k, v]) => h("span", { class: "down", style: "margin-right:8px" }, `${abilityName(k)} ${Math.round(v * 10) / 10}`))) : null));
 
+  // 引退・ポスティングの決断
+  const decision = !!(y.retire || y.posting);
+  if (G.retired) {
+    body.unshift(h("div", { class: "banner red" }, h("strong", {}, `${G.retirement.age}歳のシーズンが終わった。`), h("br"), G.retirement.reason));
+  } else if (y.retire && y.retire.type === "offer") {
+    body.push(h("section", { class: "card" },
+      h("h2", {}, "🧢 引退を勧められた"),
+      h("p", { class: "small" }, `${y.seasonAge}歳。${y.retire.reason}。現役を続けるか、ここでユニフォームを脱ぐか。`),
+      h("div", { class: "btn-row" },
+        button("引退する", () => { chooseRetire(G, "自ら引退を決めた", y.seasonAge); app.save().then(() => app.go("retire")); }, "btn small secondary"),
+        button("現役を続ける", () => { y.retire = null; app.refresh(); }, "btn small"))));
+  } else if (y.posting && !heroOf(G).life.postingAsked) {
+    body.push(h("section", { class: "card" },
+      h("h2", {}, "✈️ メジャー挑戦"),
+      h("p", { class: "small" }, "海の向こうで勝負したい気持ちが芽生えてきた。球団にポスティングを申し出る？"),
+      h("div", { class: "btn-row" },
+        button("今はやめておく", () => { y.posting = false; app.refresh(); }, "btn small secondary"),
+        button("申し出る", async () => {
+          heroOf(G).life.postingAsked = true;
+          y.posting = false;
+          await app.save();
+          await alertDialog("球団は「気持ちはわかった。前向きに考えよう」と言ってくれた。\n\n……メジャー挑戦のつづきは、第3弾をお楽しみに！");
+          app.refresh();
+        }, "btn small"))));
+  }
+
   // 最終順位・日本一・MVP・新人王
   const lg = CONFIG.teams[p.teamId].league;
   const items = [];
@@ -303,15 +329,18 @@ export function yearEndScreen(app) {
     for (const m of y.awards.mvp) items.push(`MVP（${CONFIG.leagues[m.league].short}）${m.name}`);
     for (const m of y.awards.rookie) items.push(`新人王（${CONFIG.leagues[m.league].short}）${m.name}`);
   }
-  body.push(card(`🏁 ${leagueName(lg)} 最終順位`,
-    y.standings ? h("table", { class: "table" },
+  if (!decision && !G.retired) body.push(card(`🏁 ${leagueName(lg)} 最終順位`,
+    y.standings && !decision && !G.retired ? h("table", { class: "table" },
       h("thead", {}, h("tr", {}, h("th", {}, "球団"), h("th", {}, "勝"), h("th", {}, "負"), h("th", {}, "分"))),
       h("tbody", {}, y.standings[lg].map((x, i) => h("tr", { class: x.teamId === p.teamId ? "me" : "" },
         h("td", {}, `${i + 1} ${teamShort(x.teamId)}`), h("td", {}, x.w), h("td", {}, x.l), h("td", {}, x.t))))) : null,
     y.seriesWinner !== null ? h("p", { class: "small", style: "margin:6px 0 0" }, `👑 日本一：${team(y.seriesWinner)}`) : null,
     items.length ? h("p", { class: "small muted", style: "margin:2px 0 0" }, `🎖️ ${items.join("　")}`) : null));
 
-  body.push(h("div", { class: "sticky-cta" }, button(`${G.L.year}年目へ（${p.age}歳）`, () => { app.S.flow = null; app.go("home"); })));
+  const offerOpen = y.retire && y.retire.type === "offer" && !G.retired;
+  body.push(h("div", { class: "sticky-cta" }, G.retired
+    ? button("引退へ", () => { app.S.flow = null; app.go("retire"); })
+    : button(`${G.L.year}年目へ（${p.age}歳）`, () => { app.S.flow = null; app.go("home"); }, "btn", { disabled: !!offerOpen })));
   return { title: "シーズン終了", sub: `${y.year}年目`, body };
 }
 
