@@ -2,7 +2,7 @@
 import { h, button, card, setChildren } from "../dom.js";
 import { CONFIG } from "../../core/config.js";
 import { weekLabel } from "../../core/calendar.js";
-import { heroOf, startWeek, nextGame, finishWeek } from "../../core/career.js";
+import { heroOf, startWeek, nextGame, finishWeek, weekIsWatchable } from "../../core/career.js";
 import { abilityName, statusName, conditionName, team, teamShort, gameLine, batLine, shortLine, leagueName, f3, ACTION_ICON, CONDITION_ICON, STATUS_ICON } from "../format.js";
 import { avatar } from "../avatar.js";
 import { lineOps } from "../../core/hero/trust.js";
@@ -20,11 +20,17 @@ export function beginWeek(app, choice) {
 
 function afterPractice(app) {
   const G = app.S.G;
-  if (G.ws.gamesLeft > 0) app.go("games");
-  else finishFlow(app);
+  if (G.ws.gamesLeft > 0) {
+    // 実況・指示で見られる週は1試合ずつ。それ以外（二軍など）はまとめて
+    if (app.S.settings.gameMode !== "auto" && weekIsWatchable(G)) {
+      app.S.flow.played = [];
+      app.S.flow.live = { phase: "init", gameNo: 0, total: G.ws.gamesLeft, log: [] };
+      app.go("live");
+    } else app.go("games");
+  } else finishFlow(app);
 }
 
-async function finishFlow(app) {
+export async function finishFlow(app) {
   const G = app.S.G;
   app.S.flow.summary = finishWeek(G);
   try {
@@ -116,7 +122,7 @@ export function slotScreen(app) {
 
 // ---------------------------------------------------------------- 試合
 
-function linescore(r) {
+export function linescore(r) {
   const n = Math.max(9, r.line[0].length, r.line[1].length);
   const row = (side, name) => {
     const cells = [];

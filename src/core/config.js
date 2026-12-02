@@ -274,6 +274,26 @@ export const CONFIG = {
       fatigue: { freeBatters: 20, perStamina: 0.15, perBatter: 0.01 }, // 投手の疲れ
     },
 
+    // 指示モード：狙い球・コースの読みと打ち方の効き方
+    direct: {
+      bothRight: { contact: 15, power: 10 }, // 狙い球もコースも当たった
+      oneRight: { contact: 8, power: 5 }, // 片方だけ指定して当たった
+      mixed: { contact: -3, power: 0 }, // 片方当たり・片方外れ
+      wrong: { contact: -11, power: -7 }, // 外れた（当たりがひとつもない）。でたらめに読んで得をしないように
+      aggressive: { kMul: 0.85, bbMul: 0.6 }, // 積極的に：三振と四球が減る
+      patient: { kMul: 1.12, bbMul: 1.35 }, // じっくり：四球が増えるが追い込まれやすい
+      hitAndRun: { contact: 3, kMul: 0.9 },
+      // 投手が直球を投げる割合：0.5 ＋（球速 − 変化球）× perDiff
+      fastball: { base: 0.5, perDiff: 0.012, min: 0.3, max: 0.72 },
+      typeGap: 6, // 球速と変化球の差がこれ以上で「速球派」「変化球派」
+    },
+
+    // 指示モードの作戦（バントの成功・バントヒットの確率）
+    tactics: {
+      bunt: { base: 0.62, contact: 0.008, min: 0.35, max: 0.92 },
+      buntHit: { base: 0.05, speed: 0.002, min: 0.02, max: 0.12 },
+    },
+
     // 盗塁。試みる確率 = top × ((走力 − from) ÷ (100 − from)) ^ exp。足が速いほど急に増える
     steal: {
       second: { minSpeed: 56, from: 58, exp: 1.15, top: 0.5, success: 0.6, perSpeed: 0.008, perArm: -0.004, min: 0.4, max: 0.95 },

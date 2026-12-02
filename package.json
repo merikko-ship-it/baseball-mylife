@@ -6,6 +6,7 @@
     "test": "node tests/run.js",
     "sim": "node scripts/sim-league.js",
     "growth": "node scripts/sim-growth.js",
-    "career": "node scripts/sim-career.js"
+    "career": "node scripts/sim-career.js",
+    "modes": "node scripts/sim-modes.js"
   }
 }

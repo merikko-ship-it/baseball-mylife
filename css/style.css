@@ -320,6 +320,29 @@ textarea.input { min-height: 120px; font-size: 13px; font-family: ui-monospace, 
 }
 .gain { font-size: 18px; font-weight: 800; color: var(--up); }
 
+/* ---- 実況・指示の試合 ---- */
+.board { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; background: var(--navy); color: #fff; border-radius: var(--radius); padding: 10px 12px; margin-bottom: 8px; }
+.board-row { display: flex; justify-content: space-between; gap: 10px; font-size: 15px; opacity: 0.8; }
+.board-row.mine { opacity: 1; font-weight: 700; }
+.board-row strong { font-size: 20px; font-variant-numeric: tabular-nums; }
+.board-state { display: grid; justify-items: center; gap: 2px; }
+.board-inning { font-size: 13px; font-weight: 700; }
+.outs { display: flex; gap: 3px; }
+.outs .dot { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,0.25); }
+.outs .dot.on { background: #ef4444; }
+.diamond { display: block; }
+.board-pitcher { font-size: 13px; text-align: right; line-height: 1.3; max-width: 7.5em; }
+.board-pitcher .muted { color: rgba(255,255,255,0.6); font-size: 11px; }
+.feed { min-height: 150px; }
+.feed-line { margin: 0 0 6px; font-size: 14px; opacity: 0; animation: feedIn 0.35s ease-out forwards; }
+.feed-line:last-child { margin-bottom: 0; }
+@keyframes feedIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.pick-row { display: grid; grid-template-columns: 4em 1fr; align-items: center; gap: 6px; }
+.pick-label { font-size: 13px; color: var(--muted); }
+.small-seg { margin: 3px 0; }
+.small-seg button { min-height: 36px; font-size: 13px; }
+.sticky-cta .btn-row { margin-top: 8px; }
+
 /* ---- 試合の一覧（1試合1行、押すとスコアが開く） ---- */
 .games { padding: 2px 12px; }
 .game-row { border-bottom: 1px solid var(--line); }

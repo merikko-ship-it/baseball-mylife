@@ -4,7 +4,7 @@ import { CONFIG } from "../config.js";
 import { createPlayer, growNpc, overall, battingRating, fieldingRating, pitchingRating, positionFit } from "./player.js";
 import { blankBatting, blankPitching, addStats, avg, obp, ops, era, mainPosition } from "./stats.js";
 import { makeSchedule, seasonDays } from "./schedule.js";
-import { playGame } from "./game.js";
+import { playGame, gameIter } from "./game.js";
 import { DH } from "./lineup.js";
 
 // ---------------------------------------------------------------- 作成
@@ -106,18 +106,27 @@ export function isRegularSeasonOver(L, cfg = CONFIG) {
  * 1日分の試合（一軍と二軍）を行う
  * @param {object} opts
  *   farm: false で二軍を省く。球団番号の配列なら、その球団がいる二軍の試合だけ行う
- *   hooksFor(homeId, awayId, level) → hooks（打席ごとの補正・記録）
+ *   hooksFor(homeId, awayId, level) → hooks（打席ごとの補正・記録・一時停止）
  *   sideFor(teamId, level) → { force, pinch }（主人公の起用）
- * @returns 一軍の試合結果 [{ home, away, res }]（opts.farmResults があれば二軍の結果もそこに入れる）
+ *   farmResults: 配列を渡すと二軍の結果もそこに入れる
+ * @returns 一軍の試合結果 [{ home, away, res }]
  */
 export function playDay(L, rng, opts = {}, cfg = CONFIG) {
+  const it = playDayIter(L, rng, opts, cfg);
+  let r = it.next();
+  while (!r.done) r = it.next(undefined);
+  return r.value;
+}
+
+/** playDay の、主人公の打席で止められる形（止まり方は game.js の gameIter と同じ） */
+export function* playDayIter(L, rng, opts = {}, cfg = CONFIG) {
   if (isRegularSeasonOver(L, cfg)) return [];
   const results = [];
   const side = (teamId, level, rot) => ({ players: available(L, teamId, level), rot, teamId, ...(opts.sideFor ? opts.sideFor(teamId, level) : null) });
   for (const [h, a] of L.sched[L.day]) {
     const H = L.teams[h], A = L.teams[a];
     const hooks = opts.hooksFor ? opts.hooksFor(h, a, "active") : null;
-    const res = playGame(rng, side(h, "active", H.rot), side(a, "active", A.rot), { stat: "s", hooks }, cfg);
+    const res = yield* gameIter(rng, side(h, "active", H.rot), side(a, "active", A.rot), { stat: "s", hooks }, cfg);
     H.rot++; A.rot++;
     record(H.rec, A.rec, res);
     results.push({ home: h, away: a, res });
@@ -125,7 +134,7 @@ export function playDay(L, rng, opts = {}, cfg = CONFIG) {
     const farm = opts.farm === undefined ? true : opts.farm;
     if (farm === true || (Array.isArray(farm) && (farm.includes(h) || farm.includes(a)))) {
       const fh = opts.hooksFor ? opts.hooksFor(h, a, "farm") : null;
-      const fr = playGame(rng, side(h, "farm", H.farmRot), side(a, "farm", A.farmRot), { stat: "fs", hooks: fh }, cfg);
+      const fr = yield* gameIter(rng, side(h, "farm", H.farmRot), side(a, "farm", A.farmRot), { stat: "fs", hooks: fh }, cfg);
       H.farmRot++; A.farmRot++;
       record(H.farmRec, A.farmRec, fr);
       if (opts.farmResults) opts.farmResults.push({ home: h, away: a, res: fr });

@@ -1,26 +1,38 @@
 // 1試合の計算。1打席ずつ「四球 → 三振 → 打球（安打か凡打）→ 安打の種類」の順に確率で決める。
 // 指示モード・体調・特殊能力は hooks.beforePA で ctx.mod に補正を入れて効かせる。
+//
+// 試合は「途中で止められる形」（ジェネレーター）で書いてある。hooks.pauseAt(ctx) が true を返した打席では
+//   打席の前：yield { type: "pa", ctx }          → next(入力) で再開。入力は ctx.input に入る
+//   打席の後：yield { type: "paResult", ctx, r } → next() で再開
+// で止まる。止めずに最後まで回すのが playGame（今までどおりの使い方）。
 import { CONFIG } from "../config.js";
 import { clamp, pitchingRating, battingRating } from "./player.js";
 import { buildLineup, effectiveFielding } from "./lineup.js";
 
 /** 補正なし（hooks がないときに使い回す） */
-const NO_MOD = Object.freeze({ contact: 0, power: 0, speed: 0, mental: 0, bbMul: 1, kMul: 1, hitMul: 1, hrMul: 1, pitcher: 0 });
+const NO_MOD = Object.freeze({ contact: 0, power: 0, speed: 0, mental: 0, bbMul: 1, kMul: 1, hitMul: 1, hrMul: 1, pitcher: 0, tactic: null });
 
 export function newMod() {
   return { ...NO_MOD };
 }
 
 /**
- * 1試合を行う
- * @param {object} L リーグ
+ * 1試合を最後まで行う
  * @param {Rng} rng
- * @param {object} home { players, rot, teamId? }
+ * @param {object} home { players, rot, teamId?, force?, pinch? }
  * @param {object} away 同上
- * @param {object} opts { stat: "s"|"fs"|"ps"|null（記録先）, hooks?: { beforePA, afterPA } }
+ * @param {object} opts { stat: "s"|"fs"|"ps"|null（記録先）, hooks?: { beforePA, afterPA, pauseAt } }
  */
 export function playGame(rng, home, away, opts = {}, cfg = CONFIG) {
-  const C = cfg.league, P = C.pa, ST = C.steal, PI = C.pitching, ER = C.error;
+  const it = gameIter(rng, home, away, opts, cfg);
+  let r = it.next();
+  while (!r.done) r = it.next(undefined);
+  return r.value;
+}
+
+/** 1試合を、主人公の打席で止められる形で行う（使い方はファイルの先頭） */
+export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
+  const C = cfg.league, P = C.pa, ST = C.steal, PI = C.pitching, ER = C.error, T = C.tactics;
   const key = opts.stat || null;
   const hooks = opts.hooks || null;
 
@@ -68,7 +80,10 @@ export function playGame(rng, home, away, opts = {}, cfg = CONFIG) {
 
   let inning = 1, walkoff = false;
 
-  function half(b) {
+  /** 盗塁の成功率（二塁・三塁） */
+  const stealSuccess = (spd, S, catcherArm, from) => clamp(S.success + (spd - from) * S.perSpeed + (catcherArm - 60) * S.perArm, S.min, S.max);
+
+  function* half(b) {
     const B = sides[b], F = sides[1 - b];
     let outs = 0, runs = 0, unearned = false;
     let bases = [null, null, null];
@@ -93,36 +108,7 @@ export function playGame(rng, home, away, opts = {}, cfg = CONFIG) {
       c = F.cur;
       const ps = st(c);
 
-      // 盗塁
-      if (bases[0] && !bases[1]) {
-        const s2 = ST.second, spd = bases[0].ab.speed;
-        if (spd >= s2.minSpeed && rng.chance(stealAttempt(spd, s2))) {
-          if (rng.chance(clamp(s2.success + (spd - 60) * s2.perSpeed + (F.L.catcherArm - 60) * s2.perArm, s2.min, s2.max))) {
-            bases[1] = bases[0]; bases[0] = null;
-            if (key) st(bases[1]).sb++;
-          } else {
-            if (key) st(bases[0]).cs++;
-            bases[0] = null; outs++;
-            if (ps) ps.out++;
-            if (outs >= 3) break;
-          }
-        }
-      } else if (bases[1] && !bases[2] && outs < 2) {
-        const s3 = ST.third, spd = bases[1].ab.speed;
-        if (spd >= s3.minSpeed && rng.chance(stealAttempt(spd, s3))) {
-          if (rng.chance(clamp(s3.success + (spd - 70) * s3.perSpeed + (F.L.catcherArm - 60) * s3.perArm, s3.min, s3.max))) {
-            bases[2] = bases[1]; bases[1] = null;
-            if (key) st(bases[2]).sb++;
-          } else {
-            if (key) st(bases[1]).cs++;
-            bases[1] = null; outs++;
-            if (ps) ps.out++;
-            if (outs >= 3) break;
-          }
-        }
-      }
-
-      // 打席（一軍ベンチの代打はここで入れ替える）
+      // 次の打者（一軍ベンチの代打はここで入れ替える）
       const P2 = B.pinch;
       if (P2 && !P2.done && inning >= P2.fromInning && B.bi % B.L.lineup.length === P2.slot) {
         P2.done = true;
@@ -131,123 +117,261 @@ export function playGame(rng, home, away, opts = {}, cfg = CONFIG) {
       }
       const slot = B.L.lineup[B.bi % B.L.lineup.length];
       const bt = slot.p;
+
+      // 打席の前：止める打席なら入力を待ち、補正を決める
+      let mod = NO_MOD, ctx = null, paused = false;
+      if (hooks) {
+        ctx = {
+          batter: bt, pitcher: c, inning, top: b === 0, outs, bases: bases.slice(), score: score.slice(),
+          batting: B.spec, fielding: F.spec, catcherArm: F.L.catcherArm, order: (B.bi % B.L.lineup.length) + 1, mod: null, input: null,
+        };
+        if (hooks.pauseAt && hooks.pauseAt(ctx)) {
+          paused = true;
+          ctx.input = yield { type: "pa", ctx };
+        }
+        if (hooks.beforePA) {
+          mod = newMod();
+          ctx.mod = mod;
+          hooks.beforePA(ctx);
+        }
+      }
+      const tactic = mod.tactic;
+      const pre = []; // 打席の前のできごと（盗塁など。実況用）
+
+      // 盗塁（作戦の盗塁は必ず走る。エンドランのときは打席の中で走る）
+      if (tactic === "steal" && bases[0] && !bases[1]) {
+        const spd = bases[0].ab.speed;
+        const runner = bases[0];
+        if (rng.chance(stealSuccess(spd, ST.second, F.L.catcherArm, 60))) {
+          bases[1] = bases[0]; bases[0] = null;
+          if (key) st(bases[1]).sb++;
+          pre.push({ type: "steal", base: 2, ok: true, runner });
+        } else {
+          if (key) st(bases[0]).cs++;
+          bases[0] = null; outs++;
+          if (ps) ps.out++;
+          pre.push({ type: "steal", base: 2, ok: false, runner });
+        }
+      } else if (tactic === "steal" && bases[1] && !bases[2]) {
+        const spd = bases[1].ab.speed;
+        const runner = bases[1];
+        if (rng.chance(stealSuccess(spd, ST.third, F.L.catcherArm, 70))) {
+          bases[2] = bases[1]; bases[1] = null;
+          if (key) st(bases[2]).sb++;
+          pre.push({ type: "steal", base: 3, ok: true, runner });
+        } else {
+          if (key) st(bases[1]).cs++;
+          bases[1] = null; outs++;
+          if (ps) ps.out++;
+          pre.push({ type: "steal", base: 3, ok: false, runner });
+        }
+      } else if (tactic !== "hitAndRun" && tactic !== "bunt") {
+        if (bases[0] && !bases[1]) {
+          const s2 = ST.second, spd = bases[0].ab.speed;
+          if (spd >= s2.minSpeed && rng.chance(stealAttempt(spd, s2))) {
+            const runner = bases[0];
+            if (rng.chance(stealSuccess(spd, s2, F.L.catcherArm, 60))) {
+              bases[1] = bases[0]; bases[0] = null;
+              if (key) st(bases[1]).sb++;
+              pre.push({ type: "steal", base: 2, ok: true, runner });
+            } else {
+              if (key) st(bases[0]).cs++;
+              bases[0] = null; outs++;
+              if (ps) ps.out++;
+              pre.push({ type: "steal", base: 2, ok: false, runner });
+            }
+          }
+        } else if (bases[1] && !bases[2] && outs < 2) {
+          const s3 = ST.third, spd = bases[1].ab.speed;
+          if (spd >= s3.minSpeed && rng.chance(stealAttempt(spd, s3))) {
+            const runner = bases[1];
+            if (rng.chance(stealSuccess(spd, s3, F.L.catcherArm, 70))) {
+              bases[2] = bases[1]; bases[1] = null;
+              if (key) st(bases[2]).sb++;
+              pre.push({ type: "steal", base: 3, ok: true, runner });
+            } else {
+              if (key) st(bases[1]).cs++;
+              bases[1] = null; outs++;
+              if (ps) ps.out++;
+              pre.push({ type: "steal", base: 3, ok: false, runner });
+            }
+          }
+        }
+      }
+      if (outs >= 3) {
+        // 盗塁死で攻撃が終わった（この打者は次の回の先頭）
+        if (paused) yield { type: "paResult", ctx, r: { ev: "INNING_OVER", pre, dp: false, scored: 0, outs, score: score.slice(), bases: bases.slice() } };
+        break;
+      }
+
+      // 打席
       B.bi++; F.bf++;
       const bs = st(bt);
       if (bs) bs.pa++;
-
-      let mod = NO_MOD, ctx = null;
-      if (hooks && hooks.beforePA) {
-        mod = newMod();
-        ctx = { batter: bt, pitcher: c, inning, top: b === 0, outs, bases: bases.slice(), score: score.slice(), batting: B.spec, fielding: F.spec, mod };
-        hooks.beforePA(ctx);
-      }
 
       const tired = Math.max(0, F.bf - P.fatigue.freeBatters - c.ab.stamina * P.fatigue.perStamina) * P.fatigue.perBatter;
       const q = (pitchingRating(c) + mod.pitcher) * (1 - tired);
       const con = bt.ab.contact + mod.contact, pw = bt.ab.power + mod.power;
       const spd = bt.ab.speed + mod.speed, men = bt.ab.mental + mod.mental;
 
-      const pBB = clamp(P.bb.base + (c.ab.control - P.avg) * P.bb.control + (men - P.avg) * P.bb.mental, P.bb.min, P.bb.max) * mod.bbMul;
-      const pK = clamp(P.k.base + soften(q - con, P.soft) * P.k.diff, P.k.min, P.k.max) * mod.kMul;
-      const u = rng.next();
-      let ev;
-      if (u < pBB) ev = "BB";
-      else if (u < pBB + pK) ev = "K";
-      else {
-        const pH = clamp(P.hit.base + soften(con - q, P.soft) * P.hit.diff + (F.L.def - P.avg) * P.hit.defense, P.hit.min, P.hit.max) * mod.hitMul;
-        if (rng.chance(pH)) {
-          const hr = clamp(P.hr.base + (pw - P.avg) * P.hr.power + (q - P.avg) * P.hr.pitcher, P.hr.min, P.hr.max) * mod.hrMul;
-          const tr = clamp(P.triple.base + (spd - P.avg) * P.triple.speed, P.triple.min, P.triple.max);
-          const t = rng.next();
-          ev = t < hr ? "HR" : t < hr + P.double ? "2B" : t < hr + P.double + tr ? "3B" : "1B";
+      const scored = [];
+      let dp = false, sacFly = false, ev;
+      const runnersOn = !!(bases[0] || bases[1] || bases[2]);
+
+      if (tactic === "bunt" && runnersOn && outs < 2) {
+        // ---- バント ----
+        const pHit = clamp(T.buntHit.base + (spd - P.avg) * T.buntHit.speed, T.buntHit.min, T.buntHit.max);
+        const pOk = clamp(T.bunt.base + (con - P.avg) * T.bunt.contact, T.bunt.min, T.bunt.max);
+        const u = rng.next();
+        if (u < pHit) {
+          ev = "BUNT_HIT";
+          if (bs) { bs.ab++; bs.h++; }
+          if (ps) ps.h++;
+          B.h++;
+          if (bases[2]) scored.push(bases[2]);
+          bases = [bt, bases[0], bases[1]];
+        } else if (u < pHit + pOk) {
+          ev = "SAC";
+          outs++;
+          if (ps) ps.out++;
+          if (bases[2]) scored.push(bases[2]);
+          bases = [null, bases[0], bases[1]];
         } else {
-          ev = "OUT";
-          // 失策：打球が飛んだ野手で判定
-          const pos = pickTarget(rng, ER.target);
-          const fielder = F.L.byPos[pos];
-          if (fielder) {
-            const ef = effectiveFielding(fielder, pos, cfg);
-            if (rng.chance(clamp(ER.base + (ef - P.avg) * ER.perFielding, ER.min, ER.max))) {
-              ev = "ROE";
-              F.e++;
-              if (key) st(fielder).e++;
+          ev = "BUNT_FAIL";
+          // いちばん先の走者がアウト、打者は一塁へ、ほかの走者は1つ進む
+          if (bs) bs.ab++;
+          outs++;
+          if (ps) ps.out++;
+          const lead3 = bases[2] ? 2 : bases[1] ? 1 : 0;
+          const nb = [bt, null, null];
+          for (let i = 0; i < 3; i++) if (bases[i] && i !== lead3) nb[i + 1 < 3 ? i + 1 : 2] = bases[i];
+          bases = nb;
+        }
+      } else {
+        const hitAndRun = tactic === "hitAndRun" && bases[0] && outs < 2;
+        const pBB = clamp(P.bb.base + (c.ab.control - P.avg) * P.bb.control + (men - P.avg) * P.bb.mental, P.bb.min, P.bb.max) * mod.bbMul;
+        const pK = clamp(P.k.base + soften(q - con, P.soft) * P.k.diff, P.k.min, P.k.max) * mod.kMul;
+        const u = rng.next();
+        if (u < pBB) ev = "BB";
+        else if (u < pBB + pK) ev = "K";
+        else {
+          const pH = clamp(P.hit.base + soften(con - q, P.soft) * P.hit.diff + (F.L.def - P.avg) * P.hit.defense, P.hit.min, P.hit.max) * mod.hitMul;
+          if (rng.chance(pH)) {
+            const hr = clamp(P.hr.base + (pw - P.avg) * P.hr.power + (q - P.avg) * P.hr.pitcher, P.hr.min, P.hr.max) * mod.hrMul;
+            const tr = clamp(P.triple.base + (spd - P.avg) * P.triple.speed, P.triple.min, P.triple.max);
+            const t = rng.next();
+            ev = t < hr ? "HR" : t < hr + P.double ? "2B" : t < hr + P.double + tr ? "3B" : "1B";
+          } else {
+            ev = "OUT";
+            // 失策：打球が飛んだ野手で判定
+            const pos = pickTarget(rng, ER.target);
+            const fielder = F.L.byPos[pos];
+            if (fielder) {
+              const ef = effectiveFielding(fielder, pos, cfg);
+              if (rng.chance(clamp(ER.base + (ef - P.avg) * ER.perFielding, ER.min, ER.max))) {
+                ev = "ROE";
+                F.e++;
+                if (key) st(fielder).e++;
+              }
             }
           }
         }
-      }
 
-      const scored = [];
-      let dp = false;
-      if (ev === "BB") {
-        if (bs) bs.bb++;
-        if (ps) ps.bb++;
-        if (bases[0]) {
-          if (bases[1]) { if (bases[2]) scored.push(bases[2]); bases[2] = bases[1]; }
-          bases[1] = bases[0];
-        }
-        bases[0] = bt;
-      } else if (ev === "K") {
-        if (bs) { bs.ab++; bs.so++; }
-        if (ps) { ps.so++; ps.out++; }
-        outs++;
-      } else if (ev === "OUT") {
-        if (bs) bs.ab++;
-        if (bases[0] && outs < 2 && rng.chance(P.doublePlay)) {
-          dp = true;
-          outs += 2; bases[0] = null;
-          if (ps) ps.out += 2;
-          if (bs) bs.gidp++;
-        } else {
-          outs++;
-          if (ps) ps.out++;
-          if (outs < 3 && bases[2] && rng.chance(P.sacFly)) { scored.push(bases[2]); bases[2] = null; }
-          if (outs < 3 && bases[1] && !bases[2] && rng.chance(P.advanceOnOut)) { bases[2] = bases[1]; bases[1] = null; }
-        }
-      } else if (ev === "ROE") {
-        // 失策で出塁。走者はみな1つ進む
-        if (bs) bs.ab++;
-        if (bases[2]) scored.push(bases[2]);
-        bases = [bt, bases[0], bases[1]];
-        unearned = true;
-      } else {
-        if (bs) { bs.ab++; bs.h++; }
-        if (ps) ps.h++;
-        B.h++;
-        if (ev === "HR") {
-          if (bs) bs.hr++;
-          if (ps) ps.hr++;
-          for (const x of bases) if (x) scored.push(x);
-          scored.push(bt);
-          bases = [null, null, null];
-        } else if (ev === "3B") {
-          if (bs) bs.t++;
-          for (const x of bases) if (x) scored.push(x);
-          bases = [null, null, bt];
-        } else if (ev === "2B") {
-          if (bs) bs.d++;
-          if (bases[2]) scored.push(bases[2]);
-          if (bases[1]) scored.push(bases[1]);
-          const r1 = bases[0];
-          bases = [null, bt, null];
-          if (r1) {
-            const S2 = P.scoreFromFirstOnDouble;
-            if (rng.chance(S2.base + (r1.ab.speed - P.avg) * S2.speed)) scored.push(r1);
-            else bases[2] = r1;
-          }
-        } else {
-          if (bases[2]) scored.push(bases[2]);
-          let n3 = null, n2 = null;
-          if (bases[1]) {
-            const S1 = P.scoreFromSecondOnSingle;
-            if (rng.chance(S1.base + (bases[1].ab.speed - P.avg) * S1.speed)) scored.push(bases[1]);
-            else n3 = bases[1];
-          }
+        if (ev === "BB") {
+          if (bs) bs.bb++;
+          if (ps) ps.bb++;
           if (bases[0]) {
-            const T = P.firstToThirdOnSingle;
-            if (!n3 && rng.chance(T.base + (bases[0].ab.speed - P.avg) * T.speed)) n3 = bases[0];
-            else n2 = bases[0];
+            if (bases[1]) { if (bases[2]) scored.push(bases[2]); bases[2] = bases[1]; }
+            bases[1] = bases[0];
           }
-          bases = [bt, n2, n3];
+          bases[0] = bt;
+        } else if (ev === "K") {
+          if (bs) { bs.ab++; bs.so++; }
+          if (ps) { ps.so++; ps.out++; }
+          outs++;
+          // エンドランの空振り：一塁走者はそのまま盗塁の形に
+          if (hitAndRun && outs < 3) {
+            const runner = bases[0];
+            if (rng.chance(stealSuccess(runner.ab.speed, ST.second, F.L.catcherArm, 60))) {
+              if (!bases[1]) { bases[1] = runner; bases[0] = null; if (key) st(runner).sb++; pre.push({ type: "steal", base: 2, ok: true, runner, hitAndRun: true }); }
+            } else {
+              bases[0] = null; outs++;
+              if (ps) ps.out++;
+              if (key) st(runner).cs++;
+              pre.push({ type: "steal", base: 2, ok: false, runner, hitAndRun: true });
+            }
+          }
+        } else if (ev === "OUT") {
+          if (bs) bs.ab++;
+          if (hitAndRun) {
+            // エンドランの凡打：走者がスタートしているので併殺にならず、走者はみな1つ進む
+            outs++;
+            if (ps) ps.out++;
+            if (outs < 3) {
+              const [r1, r2, r3] = bases;
+              let n3 = r3;
+              if (r2) { if (r3) scored.push(r3); n3 = r2; } // 二塁走者が三塁へ。三塁にいた走者は押し出されてかえる
+              bases = [null, r1, n3];
+            }
+          } else if (bases[0] && outs < 2 && rng.chance(P.doublePlay)) {
+            dp = true;
+            outs += 2; bases[0] = null;
+            if (ps) ps.out += 2;
+            if (bs) bs.gidp++;
+          } else {
+            outs++;
+            if (ps) ps.out++;
+            if (outs < 3 && bases[2] && rng.chance(P.sacFly)) { scored.push(bases[2]); bases[2] = null; sacFly = true; }
+            if (outs < 3 && bases[1] && !bases[2] && rng.chance(P.advanceOnOut)) { bases[2] = bases[1]; bases[1] = null; }
+          }
+        } else if (ev === "ROE") {
+          // 失策で出塁。走者はみな1つ進む
+          if (bs) bs.ab++;
+          if (bases[2]) scored.push(bases[2]);
+          bases = [bt, bases[0], bases[1]];
+          unearned = true;
+        } else {
+          if (bs) { bs.ab++; bs.h++; }
+          if (ps) ps.h++;
+          B.h++;
+          if (ev === "HR") {
+            if (bs) bs.hr++;
+            if (ps) ps.hr++;
+            for (const x of bases) if (x) scored.push(x);
+            scored.push(bt);
+            bases = [null, null, null];
+          } else if (ev === "3B") {
+            if (bs) bs.t++;
+            for (const x of bases) if (x) scored.push(x);
+            bases = [null, null, bt];
+          } else if (ev === "2B") {
+            if (bs) bs.d++;
+            if (bases[2]) scored.push(bases[2]);
+            if (bases[1]) scored.push(bases[1]);
+            const r1 = bases[0];
+            bases = [null, bt, null];
+            if (r1) {
+              const S2 = P.scoreFromFirstOnDouble;
+              // エンドランならスタートを切っているので必ずかえる
+              if (hitAndRun || rng.chance(S2.base + (r1.ab.speed - P.avg) * S2.speed)) scored.push(r1);
+              else bases[2] = r1;
+            }
+          } else {
+            if (bases[2]) scored.push(bases[2]);
+            let n3 = null, n2 = null;
+            if (bases[1]) {
+              const S1 = P.scoreFromSecondOnSingle;
+              if (hitAndRun || rng.chance(S1.base + (bases[1].ab.speed - P.avg) * S1.speed)) scored.push(bases[1]);
+              else n3 = bases[1];
+            }
+            if (bases[0]) {
+              const TS = P.firstToThirdOnSingle;
+              // エンドランなら一塁走者は三塁まで
+              if (!n3 && (hitAndRun || rng.chance(TS.base + (bases[0].ab.speed - P.avg) * TS.speed))) n3 = bases[0];
+              else n2 = bases[0];
+            }
+            bases = [bt, n2, n3];
+          }
         }
       }
 
@@ -258,7 +382,7 @@ export function playGame(rng, home, away, opts = {}, cfg = CONFIG) {
         F.ra += scored.length;
         if (key) {
           for (const x of scored) st(x).r++;
-          if (ev !== "ROE") bs.rbi += scored.length;
+          if (ev !== "ROE" && ev !== "BUNT_FAIL") bs.rbi += scored.length;
           ps.r += scored.length;
           if (!unearned) ps.er += scored.length;
         }
@@ -267,7 +391,9 @@ export function playGame(rng, home, away, opts = {}, cfg = CONFIG) {
         if (before <= 0 && after > 0) { B.winCand = B.cur; F.loseCand = F.cur; }
       }
 
-      if (hooks && hooks.afterPA) hooks.afterPA(ctx || { batter: bt, pitcher: c, inning, top: b === 0 }, { ev, dp, scored: scored.length, outs, score: score.slice(), bases: bases.slice() });
+      const r = { ev, pre, dp, sacFly, scored: scored.length, scoredPlayers: scored, outs, score: score.slice(), bases: bases.slice() };
+      if (hooks && hooks.afterPA) hooks.afterPA(ctx || { batter: bt, pitcher: c, inning, top: b === 0 }, r);
+      if (paused) yield { type: "paResult", ctx, r };
 
       if (b === 1 && inning >= 9 && score[1] > score[0]) { walkoff = true; break; }
     }
@@ -275,9 +401,9 @@ export function playGame(rng, home, away, opts = {}, cfg = CONFIG) {
   }
 
   for (;;) {
-    half(0);
+    yield* half(0);
     if (inning >= 9 && score[1] > score[0]) break; // 9回表終了でホームが勝っていれば裏はなし
-    half(1);
+    yield* half(1);
     if (inning >= 9 && score[0] !== score[1]) break;
     if (inning >= C.maxInnings) break;
     inning++;

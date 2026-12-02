@@ -1,13 +1,15 @@
 // 1人の選手生活の進行。画面から呼ぶのはここ。
-// 1週間 = startWeek（行動・スロット） → nextGame を試合の数だけ → finishWeek（信頼度・起用の見直し・週を進める）
+// 1週間 = startWeek（行動・スロット） → 試合の数だけ nextGame（おまかせ）か beginGame＋stepGame（実況・指示）
+//        → finishWeek（信頼度・起用の見直し・週を進める）
 import { CONFIG, weeksPerYear } from "./config.js";
 import { Rng } from "./rng.js";
 import { weekInfo, leagueDaysForWeek } from "./calendar.js";
 import {
-  createLeague, playDay, weeklyRosterMoves, closeRegularSeason, startPostseason, playPostseasonGame,
+  createLeague, playDayIter, weeklyRosterMoves, closeRegularSeason, startPostseason, playPostseasonGame,
   playAllStar, offseason, teamPlayers, summarize,
 } from "./league/season.js";
-import { playGame } from "./league/game.js";
+import { gameIter } from "./league/game.js";
+import { choosePitch, applyDirect, narrate, pitcherType, repertoire, tacticsAvailable } from "./league/atbat.js";
 import { createHero } from "./hero/create.js";
 import { practiceWeek, finishHeroWeek, heroYearEnd } from "./hero/week.js";
 import { initTrust, weeklyTrust, reviewStatus, recordWeek, blankLine, tallyPA } from "./hero/trust.js";
@@ -46,22 +48,33 @@ function sideFor(G, cfg) {
   };
 }
 
-/** 主人公の打席に体調の補正をかけ、結果を集計する hooks */
-function heroHooks(G, line, cfg) {
+/**
+ * 主人公の打席に体調の補正をかけ、結果を集計する hooks
+ * @param {object} live 実況・指示のとき { narr（演出用の乱数） }。おまかせなら null
+ * @param {boolean} pause 主人公の打席で止めるか
+ */
+function heroHooks(G, line, cfg, live = null, pause = false) {
   const p = heroOf(G);
   return {
+    pauseAt(ctx) {
+      return pause && ctx.batter === p;
+    },
     beforePA(ctx) {
       if (ctx.batter !== p) return;
       const eff = cfg.condition.abilityEffect[p.life.condition];
       ctx.mod.contact += eff;
       ctx.mod.power += eff;
       ctx.mod.speed += eff;
+      if (live) {
+        // 勝負球は演出用の乱数で決める（試合の乱数は使わないので、おまかせと結果の出方は変わらない）
+        ctx.pitch = choosePitch(live.narr, ctx.pitcher, cfg);
+        ctx.read = ctx.input ? applyDirect(ctx.mod, ctx.input, ctx.pitch, cfg) : null;
+      }
     },
     afterPA(ctx, r) {
       if (ctx.batter !== p) return;
       const diffBefore = Math.abs(ctx.score[0] - ctx.score[1]);
       tallyPA(line, r.ev, r.scored, ctx.inning >= 7 && diffBefore <= 2);
-      if (line.onPA) line.onPA(ctx, r);
     },
   };
 }
@@ -101,27 +114,102 @@ export function startWeek(G, choice, cfg = CONFIG) {
 }
 
 /**
- * 今週の試合を1つ進める。試合がもうなければ null
+ * 今週の試合を1つ、最後まで進める（おまかせ）。試合がもうなければ null
  * @returns { kind, level, heroLine（この試合の主人公の成績）, result（主人公の球団の試合。出ていなければ null） }
  */
 export function nextGame(G, opts = {}, cfg = CONFIG) {
+  if (!beginGame(G, { interactive: false }, cfg)) return null;
+  let e;
+  while ((e = stepGame(G, null, cfg)).type !== "end");
+  return e.out;
+}
+
+/** 今週の試合を実況・指示で見られるか（一軍の公式戦かオープン戦に出ているとき） */
+export function weekIsWatchable(G) {
   const ws = G.ws;
-  if (!ws || ws.gamesLeft <= 0) return null;
+  if (!ws || ws.gamesLeft <= 0) return false;
+  const kind = ws.plan.info.games;
+  const p = heroOf(G);
+  if (p.injured) return false;
+  return ((kind === "league" || kind === "interleague") && p.level === "active") || kind === "exhibition";
+}
+
+/**
+ * 今週の次の試合を始める（実況・指示では、このあと stepGame で1打席ずつ進める）
+ * @param opts { interactive: 主人公の打席で止めるか }
+ * @returns 始められたら true（今週の試合がもうなければ false）
+ */
+export function beginGame(G, opts = {}, cfg = CONFIG) {
+  const ws = G.ws;
+  if (!ws || ws.gamesLeft <= 0) return false;
+  if (ws.session) throw new Error("前の試合が終わっていない");
+  const kind = ws.plan.info.games;
+  // 実況・指示で見せるのは一軍の公式戦とオープン戦だけ（二軍・オールスター・ポストシーズンはまとめて進める）
+  const p = heroOf(G);
+  const interactive = !!opts.interactive && (((kind === "league" || kind === "interleague") && p.level === "active") || kind === "exhibition");
+  const live = interactive ? { narr: Rng.fromSeed(`${G.seed}-${G.L.year}-${G.week}-${ws.gamesLeft}`) } : null;
+  ws.session = { it: gameGen(G, interactive, live, cfg), interactive, live, kind };
+  return true;
+}
+
+/**
+ * 試合を次の区切りまで進める
+ * @param input 指示モードの指示（{ pitch, loc, style, tactic }）。実況・おまかせなら null
+ * @returns { type: "pa", info }（主人公の打席の前）
+ *        | { type: "paResult", info, lines }（主人公の打席の後。lines は実況）
+ *        | { type: "end", out }（試合が終わった。out は nextGame と同じ形）
+ */
+export function stepGame(G, input = null, cfg = CONFIG) {
+  const ws = G.ws;
+  const s = ws && ws.session;
+  if (!s) throw new Error("試合が始まっていない");
+  const r = s.it.next(input);
+  if (r.done) {
+    ws.session = null;
+    return { type: "end", out: r.value };
+  }
+  const ev = r.value;
+  if (ev.type === "pa") return { type: "pa", info: paInfo(G, ev.ctx, cfg) };
+  const ctx = ev.ctx;
+  const lines = narrate(s.live.narr, ctx, ev.r, ctx.pitch || choosePitch(s.live.narr, ctx.pitcher, cfg), ctx.input, ctx.read || { right: 0, wrong: 0 });
+  return { type: "paResult", info: { ...paInfo(G, ctx, cfg), after: { ev: ev.r.ev, outs: ev.r.outs, score: ev.r.score, bases: ev.r.bases.map((x) => (x ? x.name : null)) } }, lines };
+}
+
+/** 打席の前の状況（画面に出す分） */
+function paInfo(G, ctx, cfg) {
+  const p = heroOf(G);
+  const myTop = ctx.top; // 主人公の球団が表の攻撃か
+  return {
+    inning: ctx.inning, top: ctx.top, outs: ctx.outs,
+    bases: ctx.bases.map((x) => (x ? x.name : null)),
+    score: ctx.score, // [ビジター, ホーム]
+    my: myTop ? 0 : 1, // score の中で主人公の球団はどちらか
+    teams: [ctx.top ? ctx.batting.teamId : ctx.fielding.teamId, ctx.top ? ctx.fielding.teamId : ctx.batting.teamId], // [ビジター, ホーム]
+    order: ctx.order,
+    batter: p.name,
+    pitcher: { name: ctx.pitcher.name, type: pitcherType(ctx.pitcher, cfg), pitches: ["ストレート", ...repertoire(ctx.pitcher)] },
+    tactics: tacticsAvailable(ctx.bases, ctx.outs),
+  };
+}
+
+/** 1試合の中身（種類ごと）。主人公の打席で止まるのは interactive のときだけ */
+function* gameGen(G, interactive, live, cfg) {
+  const ws = G.ws;
   const p = heroOf(G), L = G.L, rng = G.rng;
   const line = blankLine();
-  if (opts.onPA) line.onPA = opts.onPA; // 実況用（M5）
-  const hooks = heroHooks(G, line, cfg);
+  const hooks = heroHooks(G, line, cfg, live, interactive);
+  const quiet = heroHooks(G, line, cfg, null, false); // 二軍・まとめて進める試合用
   const kind = ws.plan.info.games;
   let out = null;
   const before = { s: p.s.g, fs: p.fs.g, ps: p.ps.g, se: p.s.e, fe: p.fs.e };
 
   if (kind === "league" || kind === "interleague") {
     const farmResults = [];
-    const results = playDay(L, rng, {
+    const results = yield* playDayIter(L, rng, {
       farm: [p.teamId],
       farmResults,
       sideFor: sideFor(G, cfg),
-      hooksFor: (h, a, level) => ((h === p.teamId || a === p.teamId) && level === p.level ? hooks : null),
+      hooksFor: (h, a, level) => ((h === p.teamId || a === p.teamId) && level === p.level ? (level === "active" ? hooks : quiet) : null),
     }, cfg);
     const list = p.level === "farm" ? farmResults : results;
     const g = list.find((x) => x.home === p.teamId || x.away === p.teamId);
@@ -132,20 +220,20 @@ export function nextGame(G, opts = {}, cfg = CONFIG) {
     const opp = (p.teamId + 1 + rng.int(0, cfg.teams.length - 2)) % cfg.teams.length;
     const mine = teamPlayers(L, p.teamId, "active").filter((x) => !x.injured && x !== p);
     if (!p.injured) mine.push(p);
-    const res = playGame(rng, { players: mine, teamId: p.teamId, rot: ws.gamesPlayed, force: p.injured ? null : { id: p.id, mode: "start" } },
+    const res = yield* gameIter(rng, { players: mine, teamId: p.teamId, rot: ws.gamesPlayed, force: p.injured ? null : { id: p.id, mode: "start" } },
       { players: teamPlayers(L, opp, "active").filter((x) => !x.injured), teamId: opp, rot: ws.gamesPlayed }, { stat: null, hooks }, cfg);
     out = { kind, level: "ex", result: { home: p.teamId, away: opp, ...summarize(res) } };
   } else if (kind === "allStar") {
-    const as = playAllStar(L, rng, { hooks }, cfg);
+    const as = playAllStar(L, rng, { hooks: quiet }, cfg);
     const picked = as.rosters.some((r) => r.includes(p.id));
     out = { kind, level: "allStar", picked, result: null };
-    if (picked) G.ws.news.push({ type: "allStar", text: "オールスターに選ばれた！" });
+    if (picked) ws.news.push({ type: "allStar", text: "オールスターに選ばれた！" });
   } else if (kind === "postseason") {
     // 1週目：シーズンを締めて、日本シリーズの前まで。2週目：残り全部
     if (L.phase === "regular") {
       closeRegularSeason(L, cfg);
       // タイトル・MVP・新人王・ベストナイン・守備の名手賞
-      for (const t of p.titles) if (t.year === L.year) G.ws.news.push({ type: "title", text: `${t.name}を獲得！` });
+      for (const t of p.titles) if (t.year === L.year) ws.news.push({ type: "title", text: `${t.name}を獲得！` });
       startPostseason(L, cfg);
     }
     const firstWeek = ws.plan.info.weekInPhase === 0;
@@ -154,7 +242,7 @@ export function nextGame(G, opts = {}, cfg = CONFIG) {
       const b = { ...line };
       const g = playPostseasonGame(L, rng, {
         sideFor: sideFor(G, cfg),
-        hooksFor: (h, a) => (h === p.teamId || a === p.teamId ? hooks : null),
+        hooksFor: (h, a) => (h === p.teamId || a === p.teamId ? quiet : null),
       }, cfg);
       if (!g) break;
       if (g.home === p.teamId || g.away === p.teamId) {
@@ -175,7 +263,6 @@ export function nextGame(G, opts = {}, cfg = CONFIG) {
   const lv = out.level === "active" ? "active" : out.level === "farm" ? "farm" : out.level === "ex" ? "ex" : out.level === "post" ? "post" : "allStar";
   const P = ws.perf[lv];
   for (const k in P) P[k] += line[k] || 0;
-  delete line.onPA;
   out.heroLine = line;
   ws.gamesLeft--;
   ws.games.push(out);
@@ -189,6 +276,8 @@ export function nextGame(G, opts = {}, cfg = CONFIG) {
 export function finishWeek(G, cfg = CONFIG) {
   const ws = G.ws;
   if (!ws) throw new Error("週が始まっていない");
+  // 途中の試合があれば最後まで進め、残りの試合はおまかせで
+  if (ws.session) while (stepGame(G, null, cfg).type !== "end");
   while (ws.gamesLeft > 0) nextGame(G, {}, cfg);
   const p = heroOf(G), L = G.L, rng = G.rng;
   const info = ws.plan.info;

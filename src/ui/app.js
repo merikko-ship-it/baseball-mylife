@@ -7,12 +7,13 @@ import { createScreen, draftScreen, revealScreen } from "./screens/create.js";
 import { homeScreen, actionsScreen } from "./screens/home.js";
 import { slotScreen, gamesScreen, summaryScreen, yearEndScreen } from "./screens/week.js";
 import { statsScreen, newsScreen, settingsScreen } from "./screens/tabs.js";
+import { liveScreen } from "./screens/live.js";
 
 const SCREENS = {
   title: titleScreen, slots: slotsScreen, manage: manageScreen,
   create: createScreen, draft: draftScreen, reveal: revealScreen,
   home: homeScreen, actions: actionsScreen,
-  slot: slotScreen, games: gamesScreen, summary: summaryScreen, yearEnd: yearEndScreen,
+  slot: slotScreen, games: gamesScreen, live: liveScreen, summary: summaryScreen, yearEnd: yearEndScreen,
   stats: statsScreen, news: newsScreen, settings: settingsScreen,
 };
 const TAB_SCREENS = ["home", "stats", "news", "settings"];

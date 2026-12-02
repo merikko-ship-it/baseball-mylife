@@ -1,5 +1,5 @@
 // 下タブの画面：成績・できごと・設定
-import { h, button, card, alertDialog } from "../dom.js";
+import { h, button, card } from "../dom.js";
 import { CONFIG } from "../../core/config.js";
 import { weekLabel } from "../../core/calendar.js";
 import { heroOf } from "../../core/career.js";
@@ -117,9 +117,13 @@ export function settingsScreen(app) {
       card(null,
         h("div", { class: "setting-row" }, h("span", {}, "⚾ 試合のモード"),
           seg([["auto", "おまかせ"], ["live", "実況"], ["direct", "指示"]], st.gameMode, (v) => {
-            if (v !== "auto") { alertDialog("実況・指示は準備中です。"); return; }
             app.updateSettings({ gameMode: v }); app.refresh();
           })),
+        h("p", { class: "muted small", style: "margin:2px 0 6px" }, {
+          auto: "試合は結果だけ。1週間分をまとめて見ます",
+          live: "主人公の打席ごとに、カウントの流れと結果を実況します",
+          direct: "主人公の打席の前に、狙い球・コース・打ち方・作戦を指示します",
+        }[st.gameMode]),
         h("div", { class: "setting-row" }, h("span", {}, "⏩ 演出の速さ"),
           seg([["normal", "ふつう"], ["fast", "速い"]], st.speed, (v) => { app.updateSettings({ speed: v }); app.refresh(); }))),
       card("💾 セーブ",
