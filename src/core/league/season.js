@@ -104,25 +104,31 @@ export function isRegularSeasonOver(L, cfg = CONFIG) {
 
 /**
  * 1日分の試合（一軍と二軍）を行う
- * @param {object} opts { farm: false で二軍を省く, hooksFor(homeId, awayId, level) → hooks }
- * @returns 一軍の試合結果 [{ home, away, res }]
+ * @param {object} opts
+ *   farm: false で二軍を省く。球団番号の配列なら、その球団がいる二軍の試合だけ行う
+ *   hooksFor(homeId, awayId, level) → hooks（打席ごとの補正・記録）
+ *   sideFor(teamId, level) → { force, pinch }（主人公の起用）
+ * @returns 一軍の試合結果 [{ home, away, res }]（opts.farmResults があれば二軍の結果もそこに入れる）
  */
 export function playDay(L, rng, opts = {}, cfg = CONFIG) {
   if (isRegularSeasonOver(L, cfg)) return [];
   const results = [];
+  const side = (teamId, level, rot) => ({ players: available(L, teamId, level), rot, teamId, ...(opts.sideFor ? opts.sideFor(teamId, level) : null) });
   for (const [h, a] of L.sched[L.day]) {
     const H = L.teams[h], A = L.teams[a];
     const hooks = opts.hooksFor ? opts.hooksFor(h, a, "active") : null;
-    const res = playGame(rng, { players: available(L, h, "active"), rot: H.rot, teamId: h }, { players: available(L, a, "active"), rot: A.rot, teamId: a }, { stat: "s", hooks }, cfg);
+    const res = playGame(rng, side(h, "active", H.rot), side(a, "active", A.rot), { stat: "s", hooks }, cfg);
     H.rot++; A.rot++;
     record(H.rec, A.rec, res);
     results.push({ home: h, away: a, res });
 
-    if (opts.farm !== false) {
+    const farm = opts.farm === undefined ? true : opts.farm;
+    if (farm === true || (Array.isArray(farm) && (farm.includes(h) || farm.includes(a)))) {
       const fh = opts.hooksFor ? opts.hooksFor(h, a, "farm") : null;
-      const fr = playGame(rng, { players: available(L, h, "farm"), rot: H.farmRot, teamId: h }, { players: available(L, a, "farm"), rot: A.farmRot, teamId: a }, { stat: "fs", hooks: fh }, cfg);
+      const fr = playGame(rng, side(h, "farm", H.farmRot), side(a, "farm", A.farmRot), { stat: "fs", hooks: fh }, cfg);
       H.farmRot++; A.farmRot++;
       record(H.farmRec, A.farmRec, fr);
+      if (opts.farmResults) opts.farmResults.push({ home: h, away: a, res: fr });
     }
   }
   L.day++;
@@ -400,7 +406,8 @@ export function playPostseasonGame(L, rng, opts = {}, cfg = CONFIG) {
   const h = highHome ? S.high : S.low, a = highHome ? S.low : S.high;
   const H = L.teams[h], A = L.teams[a];
   const hooks = opts.hooksFor ? opts.hooksFor(h, a, "post") : null;
-  const res = playGame(rng, { players: available(L, h, "active"), rot: H.rot, teamId: h }, { players: available(L, a, "active"), rot: A.rot, teamId: a }, { stat: "ps", hooks }, cfg);
+  const sf = (t) => (opts.sideFor ? opts.sideFor(t, "active") : null);
+  const res = playGame(rng, { players: available(L, h, "active"), rot: H.rot, teamId: h, ...sf(h) }, { players: available(L, a, "active"), rot: A.rot, teamId: a, ...sf(a) }, { stat: "ps", hooks }, cfg);
   H.rot++; A.rot++;
   if (!res.tie) {
     const winTeam = res.homeScore > res.awayScore ? h : a;

@@ -5,6 +5,7 @@
   "scripts": {
     "test": "node tests/run.js",
     "sim": "node scripts/sim-league.js",
-    "growth": "node scripts/sim-growth.js"
+    "growth": "node scripts/sim-growth.js",
+    "career": "node scripts/sim-career.js"
   }
 }

@@ -37,11 +37,17 @@ function growsOf(a, target) {
 }
 
 /**
- * 1週間を進める
+ * 1週間を進める（練習 → 試合の疲れ → 週末）。試合を別に進めるときは practiceWeek と finishHeroWeek を使う
  * @param {object} o { week, action, extra（居残り）, target（特打・特守で伸ばす能力）, games（この週に出た試合数） }
  * @returns その週のできごと（画面の「週のまとめ」に使う）
  */
 export function playWeek(p, rng, o, cfg = CONFIG) {
+  const rep = practiceWeek(p, rng, o, cfg);
+  return finishHeroWeek(p, rng, rep, o.games || 0, cfg);
+}
+
+/** 週の前半：選んだ行動（練習ならスロット）。返り値は週の記録（finishHeroWeek に渡す） */
+export function practiceWeek(p, rng, o, cfg = CONFIG) {
   const life = p.life;
   const info = weekInfo(o.week, cfg);
   const wasInjured = !!life.injury;
@@ -55,7 +61,7 @@ export function playWeek(p, rng, o, cfg = CONFIG) {
     week: o.week, phase: info.phase.name, action: a.id, extra, forcedRest: wasInjured,
     spin: null, gains: {}, cost: 0,
     fatigueBefore: life.fatigue, conditionBefore: life.condition, motivationBefore: life.motivation,
-    injury: null, healed: false, games: o.games || 0,
+    injury: null, healed: false, games: 0,
   };
 
   // ---- 行動 ----
@@ -90,6 +96,15 @@ export function playWeek(p, rng, o, cfg = CONFIG) {
     }
   }
 
+  return rep;
+}
+
+/** 週の後半：試合の疲れ、ふだんの回復、ケガの判定、体調とやる気の変化 */
+export function finishHeroWeek(p, rng, rep, games, cfg = CONFIG) {
+  const life = p.life;
+  const a = actionById(rep.action, cfg);
+  const wasInjured = rep.forcedRest;
+  rep.games = games;
   // ---- 試合の疲れと、ふだんの回復 ----
   life.fatigue += rep.games * cfg.fatigue.perGame;
   life.fatigue -= cfg.fatigue.weeklyRecovery;
@@ -117,6 +132,7 @@ export function playWeek(p, rng, o, cfg = CONFIG) {
   rep.fatigue = life.fatigue;
   rep.condition = life.condition;
   rep.motivation = life.motivation;
+  p.injured = !!life.injury; // リーグの試合に出られるか
   return rep;
 }
 

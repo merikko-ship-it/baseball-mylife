@@ -9,27 +9,33 @@ export function effectiveFielding(p, pos, cfg = CONFIG) {
   return fieldingRating(p) * positionFit(p.pos, pos, cfg);
 }
 
-/** スタメン9人を決める。返り値は [{ p, pos }] を守備の大事な順に */
-function assignPositions(fielders, cfg) {
+/** 守備位置 pos で使うときの価値（打力＋守備の大事さに応じた守備力）。スタメン選びと主人公の比較に使う */
+export function positionValue(p, pos, cfg = CONFIG) {
   const W = cfg.league.positionWeight;
-  const order = Object.keys(W).sort((a, b) => W[b] - W[a]);
-  const avgW = 1 / order.length;
-  const pool = fielders.slice();
-  const out = [];
+  const avgW = 1 / Object.keys(W).length;
+  return battingRating(p) + 0.4 * ((W[pos] || 0) / avgW) * effectiveFielding(p, pos, cfg);
+}
+
+/** スタメン9人を決める。pre は先に決まっている [{ p, pos }]（主人公など）。返り値は [{ p, pos }] */
+function assignPositions(fielders, cfg, pre = []) {
+  const W = cfg.league.positionWeight;
+  const order = Object.keys(W).sort((a, b) => W[b] - W[a]).filter((pos) => !pre.some((x) => x.pos === pos));
+  const pool = fielders.filter((p) => !pre.some((x) => x.p === p));
+  const out = pre.slice();
   for (const pos of order) {
     let best = -1, bestV = -Infinity;
     for (let i = 0; i < pool.length; i++) {
       const p = pool[i];
-      const v = battingRating(p) + 0.4 * (W[pos] / avgW) * effectiveFielding(p, pos, cfg);
+      const v = positionValue(p, pos, cfg);
       if (v > bestV) { bestV = v; best = i; }
     }
     if (best < 0) break;
     out.push({ p: pool[best], pos });
     pool.splice(best, 1);
   }
-  // 指名打者：残りでいちばん打てる選手
+  // 指名打者：残りでいちばん打てる選手（主人公が指名打者で決まっていれば足さない）
   pool.sort((a, b) => battingRating(b) - battingRating(a));
-  if (pool.length) out.push({ p: pool[0], pos: DH });
+  if (pool.length && !pre.some((x) => x.pos === DH)) out.push({ p: pool[0], pos: DH });
   return out;
 }
 
@@ -54,16 +60,26 @@ function battingOrder(starters) {
  * 1試合ぶんの起用を決める
  * @param {object[]} players その試合に出られる選手（一軍か二軍）
  * @param {number} rot 先発ローテの何番目か
+ * @param {object} force 主人公の起用 { id, mode, pos? }。pos を省くと本来の守備位置。mode は
+ *   "bench"（スタメンから外す）/ "start"（必ずスタメン）/ "top"（1〜5番）/ "bottom"（6〜9番）
  */
-export function buildLineup(players, rot = 0, cfg = CONFIG) {
+export function buildLineup(players, rot = 0, cfg = CONFIG, force = null) {
   const R = cfg.league.roster;
-  const fielders = players.filter((p) => p.role === "f");
+  let fielders = players.filter((p) => p.role === "f");
+  const forced = force ? fielders.find((p) => p.id === force.id) : null;
+  if (forced && force.mode === "bench") fielders = fielders.filter((p) => p !== forced);
   const pitchers = players
     .filter((p) => p.role === "p")
     .sort((a, b) => pitchingRating(b) + 0.25 * b.ab.stamina - (pitchingRating(a) + 0.25 * a.ab.stamina));
 
-  const lineup = battingOrder(assignPositions(fielders, cfg));
-  const bench = fielders.filter((p) => !lineup.some((x) => x.p === p));
+  const pre = forced && force.mode !== "bench" ? [{ p: forced, pos: force.pos || forced.pos }] : [];
+  const lineup = battingOrder(assignPositions(fielders, cfg, pre));
+  if (forced && (force.mode === "top" || force.mode === "bottom")) {
+    const i = lineup.findIndex((x) => x.p === forced);
+    if (force.mode === "top" && i > 4) lineup.splice(4, 0, lineup.splice(i, 1)[0]);
+    if (force.mode === "bottom" && i >= 0 && i < 5) lineup.splice(5, 0, lineup.splice(i, 1)[0]);
+  }
+  const bench = players.filter((p) => p.role === "f" && !lineup.some((x) => x.p === p));
 
   let starters = pitchers.filter((p) => p.ab.stamina >= R.starterMinStamina).slice(0, R.rotation);
   if (starters.length < R.rotation) starters = pitchers.slice(0, R.rotation);

@@ -153,6 +153,50 @@ export const CONFIG = {
     potentialMinRoom: 5, // 伸びしろは初期能力より最低これだけ上
   },
 
+  // ---- 監督の信頼度と起用 ----
+  // 立場は下から 育成 → 二軍 → 一軍ベンチ → スタメン（下位打線） → 主力（1〜5番）
+  statuses: [
+    { id: "ikusei", name: "育成" },
+    { id: "farm", name: "二軍" },
+    { id: "bench", name: "一軍ベンチ" },
+    { id: "starter", name: "スタメン" },
+    { id: "core", name: "主力" },
+  ],
+  trust: {
+    min: 0,
+    max: 100,
+    // 入団時の信頼度（ドラフト区分ごと）
+    start: { hs1: 30, hsLow: 20, col1: 45, corpHigh: 50, colLow: 30, ikusei: 15 },
+    leagueOps: 0.69, // リーグ平均のOPS（sim-league の結果）
+    // その週の成績：（OPS − リーグ平均）× perOps × 打席数の重み（fullPA 打席で満額）。二軍は farmMul 倍、
+    // 二軍で打てなかったときは farmNegMul 倍（若手が二軍で苦しむのは当たり前なので、あまり下げない）
+    perOps: 15, maxPerWeek: 4, minPA: 4, fullPA: 15, farmMul: 0.5, farmNegMul: 0.3,
+    ability: 1, // 二軍・一軍ベンチの選手が、同じポジションのスタメンと互角以上なら、練習を見て毎週これだけ上がる
+    special: 2, // 特打・特守
+    campPractice: 1, // キャンプで練習した週（アピール）
+    campRest: -1, // キャンプで休んだ週
+    clutch: 2, // チャンスでの一打（7回以降、2点差以内で打点のつく安打）
+    error: -1, // 失策1つごと
+    restStreak: 2, restStreakPenalty: -2, // 休養がこの週数続くと下がる（ケガの休養は除く）
+    injury: -5, // ケガをした週
+    // 見直しの条件
+    toBench: 40, toStarter: 60, toCore: 80,
+    benchDown: 30, starterDown: 50,
+    recentWeeks: 3, // 好成績・不振を見る直近の週数
+    goodOps: 0.05, // 好成績：直近のOPSがリーグ平均＋これ以上
+    farmGoodOps: 0.05,
+    coreOps: 0.08, // 主力へ：直近のOPSがリーグ平均＋これ以上
+    slumpOps: -0.15, // 不振：その週のOPSがリーグ平均＋これ未満（打席 slumpPA 以上）
+    slumpPA: 10,
+    benchSlumpWeeks: 4, benchSlumpPA: 12, benchSlumpOps: -0.2, // 一軍ベンチの「結果が出ない」
+    longSlumpWeeks: 4, longSlumpOps: -0.1, // 主力の長い不振
+    abilityMargin: 2, // 「同じポジションのスタメンと互角」の許し幅
+    seriousInjuryWeeks: 3, // これ以上のケガは登録抹消（二軍へ）
+  },
+  bench: { pinchChance: 0.35, pinchFromInning: 7 }, // 一軍ベンチの代打：1試合で出番がある確率
+  ikusei: { deadlineWeek: 24, minOverall: 50, minTrust: 0, farmOps: 0, releaseYears: 3, minSalary: 300 },
+  minSalary: 500, // 支配下の最低年俸（万円）
+
   // ---- 30歳を過ぎてからの衰え（毎年オフ） ----
   // start：衰えが始まる年齢。各能力が −(base) −(年齢−start)×perYear
   decline: {
@@ -209,6 +253,8 @@ export const CONFIG = {
     // 1打席の計算。「四球 → 三振 → 打球（安打か凡打）→ 安打の種類」の順
     pa: {
       avg: 62, // 能力の基準点
+      // 打者と投手の力の差が knee を超えた分は slope 倍だけ効く（極端な能力で打率が上がりすぎないように）
+      soft: { knee: 15, slope: 0.5 },
       bb: { base: 0.083, control: -0.0016, mental: 0.0005, min: 0.025, max: 0.16 },
       k: { base: 0.19, diff: 0.0045, min: 0.05, max: 0.42 },
       hit: { base: 0.305, diff: 0.0042, defense: -0.0018, min: 0.17, max: 0.47 },

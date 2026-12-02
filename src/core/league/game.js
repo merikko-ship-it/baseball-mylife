@@ -1,7 +1,7 @@
 // 1試合の計算。1打席ずつ「四球 → 三振 → 打球（安打か凡打）→ 安打の種類」の順に確率で決める。
 // 指示モード・体調・特殊能力は hooks.beforePA で ctx.mod に補正を入れて効かせる。
 import { CONFIG } from "../config.js";
-import { clamp, pitchingRating } from "./player.js";
+import { clamp, pitchingRating, battingRating } from "./player.js";
 import { buildLineup, effectiveFielding } from "./lineup.js";
 
 /** 補正なし（hooks がないときに使い回す） */
@@ -25,9 +25,16 @@ export function playGame(rng, home, away, opts = {}, cfg = CONFIG) {
   const hooks = opts.hooks || null;
 
   const mkSide = (spec) => {
-    const L = buildLineup(spec.players, spec.rot || 0, cfg);
+    const L = buildLineup(spec.players, spec.rot || 0, cfg, spec.force || null);
+    // 一軍ベンチの代打：この試合で出番があるかを先に決め、打力のいちばん低い打順で終盤に出る
+    let pinch = null;
+    if (spec.pinch && L.lineup.length && rng.chance(spec.pinch.chance)) {
+      let weak = 0;
+      L.lineup.forEach((x, i) => { if (battingRating(x.p) < battingRating(L.lineup[weak].p)) weak = i; });
+      pinch = { p: spec.pinch.p, slot: weak, fromInning: spec.pinch.fromInning, done: false };
+    }
     return {
-      spec, L, bi: 0,
+      spec, L, bi: 0, pinch,
       cur: L.starter, starter: L.starter, bf: 0, ra: 0,
       used: [L.starter], pen: L.relievers.slice(), closerUsed: false,
       winCand: null, loseCand: null, firstRelief: null, entry: {},
@@ -115,7 +122,13 @@ export function playGame(rng, home, away, opts = {}, cfg = CONFIG) {
         }
       }
 
-      // 打席
+      // 打席（一軍ベンチの代打はここで入れ替える）
+      const P2 = B.pinch;
+      if (P2 && !P2.done && inning >= P2.fromInning && B.bi % B.L.lineup.length === P2.slot) {
+        P2.done = true;
+        B.L.lineup[P2.slot] = { p: P2.p, pos: "代打" };
+        if (key) st(P2.p).g++;
+      }
       const slot = B.L.lineup[B.bi % B.L.lineup.length];
       const bt = slot.p;
       B.bi++; F.bf++;
@@ -135,13 +148,13 @@ export function playGame(rng, home, away, opts = {}, cfg = CONFIG) {
       const spd = bt.ab.speed + mod.speed, men = bt.ab.mental + mod.mental;
 
       const pBB = clamp(P.bb.base + (c.ab.control - P.avg) * P.bb.control + (men - P.avg) * P.bb.mental, P.bb.min, P.bb.max) * mod.bbMul;
-      const pK = clamp(P.k.base + (q - con) * P.k.diff, P.k.min, P.k.max) * mod.kMul;
+      const pK = clamp(P.k.base + soften(q - con, P.soft) * P.k.diff, P.k.min, P.k.max) * mod.kMul;
       const u = rng.next();
       let ev;
       if (u < pBB) ev = "BB";
       else if (u < pBB + pK) ev = "K";
       else {
-        const pH = clamp(P.hit.base + (con - q) * P.hit.diff + (F.L.def - P.avg) * P.hit.defense, P.hit.min, P.hit.max) * mod.hitMul;
+        const pH = clamp(P.hit.base + soften(con - q, P.soft) * P.hit.diff + (F.L.def - P.avg) * P.hit.defense, P.hit.min, P.hit.max) * mod.hitMul;
         if (rng.chance(pH)) {
           const hr = clamp(P.hr.base + (pw - P.avg) * P.hr.power + (q - P.avg) * P.hr.pitcher, P.hr.min, P.hr.max) * mod.hrMul;
           const tr = clamp(P.triple.base + (spd - P.avg) * P.triple.speed, P.triple.min, P.triple.max);
@@ -296,6 +309,12 @@ export function playGame(rng, home, away, opts = {}, cfg = CONFIG) {
     }
   }
   return res;
+}
+
+/** 差が knee を超えた分を slope 倍にする */
+export function soften(d, S) {
+  const a = Math.abs(d);
+  return a <= S.knee ? d : Math.sign(d) * (S.knee + (a - S.knee) * S.slope);
 }
 
 /** 盗塁を試みる確率 */
