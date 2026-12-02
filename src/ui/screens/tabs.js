@@ -7,6 +7,7 @@ import { standings, leaders, CATEGORIES } from "../../core/league/season.js";
 import { addStats, blankBatting } from "../../core/league/stats.js";
 import { team, teamShort, leagueName, avg, obp, ops, f3, statusName } from "../format.js";
 import { showExport, importDialog } from "./title.js";
+import { skillTable } from "../skillview.js";
 
 // ---------------------------------------------------------------- 成績
 
@@ -73,8 +74,9 @@ export function statsScreen(app, params) {
   const lg = params.lg ?? CONFIG.teams[heroOf(G).teamId].league;
   const cat = params.cat || "avg";
   const go = (patch) => app.go("stats", { ...params, ...patch });
-  const body = [seg([["me", "自分"], ["standings", "順位"], ["leaders", "ランキング"]], view, (v) => go({ view: v }))];
+  const body = [seg([["me", "自分"], ["skills", "特殊能力"], ["standings", "順位"], ["leaders", "ランキング"]], view, (v) => go({ view: v }))];
   if (view === "me") body.push(...myStats(G));
+  else if (view === "skills") body.push(card("✨ 特殊能力", skillTable(heroOf(G))), h("p", { class: "muted small", style: "margin:0 4px" }, "練習のスロットで金・虹が出ると、その練習に関係する特殊能力のきっかけがたまり、たまると覚えます。マイナスのものは、関係する練習の金・虹で克服できることがあります。"));
   else if (view === "standings") {
     const level = params.level || "rec";
     body.push(seg([["rec", "一軍"], ["farmRec", "二軍"]], level, (v) => go({ level: v })));

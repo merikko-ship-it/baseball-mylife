@@ -32,6 +32,11 @@ export function createHero(L, rng, o, cfg = CONFIG) {
     p.pot[k] = Math.round(clamp(Math.max(pot, p.ab[k] + H.potentialMinRoom), cfg.ability.min, genius ? cfg.genius.potentialCap : 99));
   }
 
+  // 特殊能力：タイプに合った段階型を1つ C で。まれにマイナス型を1つ
+  const TYPE_SKILL = { contact: "vsLefty", power: "durable", speed: "stealing", fielding: "throwing" };
+  p.skills = { [TYPE_SKILL[type.id]]: "C" };
+  if (rng.chance(0.2)) p.skills[rng.pick(cfg.skills.defs.filter((d) => d.kind === "minus")).id] = true;
+
   p.name = o.name || "主人公";
   p.hero = true;
   p.keepHistory = true;
@@ -59,6 +64,7 @@ export function createHero(L, rng, o, cfg = CONFIG) {
     money: dc.bonus, // 契約金がそのまま最初の貯金（万円）
     salary: dc.salary,
     slotLog: { spins: 0, gold: 0, rainbow: 0, misses: 0 },
+    cues: {}, // 特殊能力のきっかけ
     injuries: 0,
   };
   return p;

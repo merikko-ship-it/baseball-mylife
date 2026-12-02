@@ -4,6 +4,7 @@ import { CONFIG } from "../config.js";
 import { clamp } from "../league/player.js";
 import { weekInfo } from "../calendar.js";
 import { slotLuck, spinSlot, abilityGain } from "./slot.js";
+import { practiceCue, injuryMul, recoveryBonus } from "../league/skills.js";
 
 export function actionById(id, cfg = CONFIG) {
   const a = cfg.actions.find((x) => x.id === id);
@@ -80,6 +81,7 @@ export function practiceWeek(p, rng, o, cfg = CONFIG) {
       }
     }
     rep.spin = { index: spin.index, value: spin.value, tier: spin.tier };
+    rep.skillEvents = practiceCue(p, rng, keys, spin, cfg); // 金・虹で特殊能力のきっかけ
     const L = life.slotLog;
     L.spins++;
     if (spin.tier === "gold") L.gold++;
@@ -107,14 +109,14 @@ export function finishHeroWeek(p, rng, rep, games, cfg = CONFIG) {
   rep.games = games;
   // ---- 試合の疲れと、ふだんの回復 ----
   life.fatigue += rep.games * cfg.fatigue.perGame;
-  life.fatigue -= cfg.fatigue.weeklyRecovery;
+  life.fatigue -= cfg.fatigue.weeklyRecovery + recoveryBonus(p, cfg);
   life.fatigue = clamp(life.fatigue, cfg.fatigue.min, cfg.fatigue.max);
 
   // ---- ケガの判定（休んでいる週はしない） ----
   if (!wasInjured && (isPractice(a) || rep.games > 0)) {
     const I = cfg.injury;
     if (life.fatigue > I.threshold) {
-      const chance = (I.base + (life.fatigue - I.threshold) * I.perFatigue) * (a.injuryMul || 1);
+      const chance = (I.base + (life.fatigue - I.threshold) * I.perFatigue) * (a.injuryMul || 1) * injuryMul(p, cfg);
       if (rng.chance(chance)) rep.injury = injure(p, rng, cfg);
     }
   }

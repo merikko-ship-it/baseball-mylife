@@ -8,6 +8,7 @@ import { newCareer, heroOf, startWeek, nextGame, beginGame, stepGame, finishWeek
 import { serialize, deserialize, compress } from "../src/core/save.js";
 import { availableActions, needsConfirm } from "../src/core/hero/week.js";
 import { teamPlayers } from "../src/core/league/season.js";
+import { skillList } from "../src/core/league/skills.js";
 
 const args = process.argv.slice(2);
 const opt = (name, def) => {
@@ -106,7 +107,7 @@ for (const dc of CONFIG.draftClasses) {
       fail(`${dc.name}#${i} ${G.L.year}年目${G.week}週`, `エラー ${e.stack.split("\n").slice(0, 3).join(" | ")}`);
     }
     const p = heroOf(G);
-    console.log(`${dc.name}#${i}: ${p.age}歳 立場${p.life.status} 能力平均${Math.round(Object.values(p.ab).reduce((a, b) => a + b, 0) / 6)} 通算${p.c.g}試合 ${p.c.h}安打 ${p.c.hr}本 タイトル${p.titles.length} ケガ${p.life.injuries}回 お金${Math.round(p.life.money)}万円`);
+    console.log(`${dc.name}#${i}: ${p.age}歳 立場${p.life.status} 能力平均${Math.round(Object.values(p.ab).reduce((a, b) => a + b, 0) / 6)} 通算${p.c.g}試合 ${p.c.h}安打 ${p.c.hr}本 タイトル${p.titles.length} ケガ${p.life.injuries}回 お金${Math.round(p.life.money)}万円 特殊能力 ${skillList(p).map((x) => x.name + (x.label || "")).join("・") || "なし"}`);
   }
 }
 console.log(`\n${careers}人 × ${YEARS}年（${weeks}週）、圧縮したセーブの最大 ${maxKB.toFixed(0)}KB、${((Date.now() - t0) / 1000).toFixed(1)}秒`);

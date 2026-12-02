@@ -225,6 +225,18 @@ textarea.input { min-height: 120px; font-size: 13px; font-family: ui-monospace, 
 .toggle { display: flex; align-items: center; gap: 10px; min-height: 42px; font-size: 14px; }
 .toggle input { width: 22px; height: 22px; accent-color: var(--grass); }
 
+/* ---- 特殊能力のチップ ---- */
+.sk-row { display: flex; gap: 4px; flex-wrap: nowrap; overflow: hidden; align-items: center; margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--line); white-space: nowrap; }
+.sk { display: inline-block; padding: 1px 8px; border-radius: 6px; font-size: 12px; font-weight: 700; white-space: nowrap; border: 1px solid transparent; }
+.sk.plus { background: #e3f1e8; color: var(--grass-2); }
+.sk.minus { background: #f8e1de; color: var(--danger); }
+.sk.super { background: linear-gradient(90deg, #fde68a, #fbcfe8, #bfdbfe); color: #5b21b6; }
+.sk.grade { background: #eef2f7; color: var(--navy); }
+.sk.g-A, .sk.g-B { background: #fbf0cf; color: #8a6510; }
+.sk.g-E, .sk.g-F, .sk.g-G { background: #f3e8e6; color: #9a3b2f; }
+.sk-learn { font-weight: 800; color: #7c3aed; margin: 6px 0 0; }
+.sk-cue { color: #7c3aed; margin: 4px 0 0; }
+
 /* ---- 行動のタイル（3×3、スクロールなしで収める） ---- */
 .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .tile {

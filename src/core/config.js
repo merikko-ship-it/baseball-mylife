@@ -203,6 +203,47 @@ export const CONFIG = {
   // お金（万円）：年俸は月割りで毎月入る。寮費は毎月、用具代は年のはじめに
   money: { dormPerMonth: 5, equipmentPerYear: 30 },
 
+  // ---- 特殊能力（名前はすべて本作オリジナル） ----
+  // kind：grade（A〜G の段階。D が普通で効果なし）/ plus（持っていれば得）/ minus（持っていると損）/ super（plus の強い版）
+  // practice：きっかけがたまる練習（伸ばす能力）。base：上位型の元になる能力
+  // 効果の数字は「段階1つあたり」（grade）か「持っているとき」（それ以外）
+  skills: {
+    defs: [
+      { id: "clutch", name: "勝負どころ", kind: "grade", desc: "得点圏に走者がいると打てる", practice: ["contact", "mental"], effect: { contact: 1.5, power: 1 } },
+      { id: "vsLefty", name: "左腕対策", kind: "grade", desc: "左投手に強い", practice: ["contact"], effect: { contact: 1.5 } },
+      { id: "stealing", name: "盗塁センス", kind: "grade", desc: "盗塁を試みやすく、成功しやすい", practice: ["speed"], effect: { attempt: 0.12, success: 0.025 } },
+      { id: "running", name: "走塁判断", kind: "grade", desc: "ヒットで次の塁を狙える", practice: ["speed"], effect: { extraBase: 0.035 } },
+      { id: "throwing", name: "送球の精度", kind: "grade", desc: "失策が少ない", practice: ["fielding", "arm"], effect: { error: -0.08 } },
+      { id: "durable", name: "体の強さ", kind: "grade", desc: "ケガをしにくい", practice: ["power", "arm"], effect: { injury: -0.12 } },
+      { id: "recovery", name: "疲れの抜け", kind: "grade", desc: "疲れが抜けやすい", practice: ["mental"], effect: { recovery: 1.2 } },
+      { id: "slugger", name: "長打の才", kind: "plus", desc: "打球が伸び、本塁打が出やすい", practice: ["power"], effect: { hrMul: 1.1 } },
+      { id: "spray", name: "ミート巧者", kind: "plus", desc: "芯でとらえ、安打が出やすい", practice: ["contact"], effect: { hitMul: 1.025 } },
+      { id: "eye", name: "見極め上手", kind: "plus", desc: "四球を選びやすい", practice: ["contact", "mental"], effect: { bbMul: 1.15 } },
+      { id: "tough", name: "しぶとさ", kind: "plus", desc: "三振しにくい", practice: ["contact"], effect: { kMul: 0.94 } },
+      { id: "leadoff", name: "先頭打者の鑑", kind: "plus", desc: "回の先頭打者のときに打てる", practice: ["contact", "speed"], effect: { contact: 5 } },
+      { id: "legs", name: "足で稼ぐ", kind: "plus", desc: "足が速いと内野安打が増える", practice: ["speed"], effect: { hitMul: 1.03, minSpeed: 70 } },
+      { id: "sunshine", name: "チームの太陽", kind: "plus", desc: "明るさで監督の信頼を得る", practice: ["mental"], effect: { trust: 0.5 } },
+      { id: "whiffs", name: "三振グセ", kind: "minus", desc: "三振しやすい", practice: ["contact"], effect: { kMul: 1.1 } },
+      { id: "butter", name: "ポロリ癖", kind: "minus", desc: "失策しやすい", practice: ["fielding"], effect: { errorMul: 1.4 } },
+      { id: "oldInjury", name: "古傷", kind: "minus", desc: "ケガをしやすい", practice: ["power"], effect: { injuryMul: 1.4 } },
+      { id: "timid", name: "小心者", kind: "minus", desc: "得点圏で力が出ない", practice: ["mental"], effect: { contact: -4 } },
+      { id: "showman", name: "千両役者", kind: "super", base: "clutch", desc: "得点圏でめっぽう強い（勝負どころの上）", practice: ["contact", "mental"], effect: { contact: 6, power: 4 } },
+      { id: "cannon", name: "豪快弾", kind: "super", base: "slugger", desc: "とてつもない本塁打を打つ（長打の才の上）", practice: ["power"], effect: { hrMul: 1.16 } },
+    ],
+    grades: ["G", "F", "E", "D", "C", "B", "A"], // D が普通（効果 0）。A は +3、G は −3
+    // 架空選手の持ち方
+    npc: {
+      gradeChance: 0.25, // 段階型それぞれが D 以外になる確率
+      plusPerAbility: 0.004, // プラス型：関係する能力が65を超えた分 × これ（例：能力80で6%）
+      plusBase: 0.03,
+      minusChance: 0.04, // マイナス型それぞれを持つ確率
+      superChance: 0.15, // 元の能力を持っている選手が上位型も持つ確率
+    },
+    // 主人公の覚え方：スロットの金で1、虹で2、きっかけがたまる。threshold で覚える（段階は1段上がる）
+    // focus：すでにきっかけのある能力に寄せる確率
+    cue: { gold: 1, rainbow: 2, threshold: 3, focus: 0.6, removeMinusChance: 0.5, superOnRainbowChance: 0.35 },
+  },
+
   // ---- 30歳を過ぎてからの衰え（毎年オフ） ----
   // start：衰えが始まる年齢。各能力が −(base) −(年齢−start)×perYear
   decline: {

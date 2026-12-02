@@ -7,6 +7,7 @@ import { availableActions, needsConfirm } from "../../core/hero/week.js";
 import { shouldRemindExport } from "../storage.js";
 import { abilityName, abil, rank, statusName, conditionName, team, money, fatigueWord, batLine, shortLine, ACTION_ICON, ACTION_SHORT, CONDITION_ICON, STATUS_ICON } from "../format.js";
 import { avatar, numberOf } from "../avatar.js";
+import { skillRow } from "../skillview.js";
 import { beginWeek } from "./week.js";
 import { showExport } from "./title.js";
 
@@ -66,7 +67,7 @@ export function homeScreen(app) {
     miniMeter("🔥 やる気", life.motivation),
     miniMeter("🤝 信頼度", life.trust, 100, "trust")));
 
-  body.push(h("section", { class: "card" }, abilityGrid(p)));
+  body.push(h("section", { class: "card" }, abilityGrid(p), skillRow(p)));
 
   body.push(h("section", { class: "card info-grid" },
     h("div", {}, h("span", { class: "muted small" }, "⚾ 一軍"), h("div", {}, shortLine(p.s))),

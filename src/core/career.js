@@ -292,6 +292,7 @@ export function finishWeek(G, cfg = CONFIG) {
   const money = payMonth(G, info, cfg);
   const summary = { year: L.year, week: G.week, rep, perf: ws.perf, games: ws.games, trust, status, news, money, yearEnd: null };
   if (rep.injury) news.push({ type: "injury", text: `ケガ（${rep.injury.name}・${rep.injury.weeks}週）` });
+  for (const e of rep.skillEvents || []) if (e.type !== "cue") news.push({ type: "skill", text: e.text });
   // できごとの記録（画面の「できごと」に出す）
   G.log = G.log || [];
   for (const n of news) G.log.push({ year: L.year, week: G.week, ...n });

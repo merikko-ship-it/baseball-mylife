@@ -5,6 +5,7 @@ import { clamp, overall } from "../league/player.js";
 import { buildLineup, positionValue, DH } from "../league/lineup.js";
 import { teamPlayers } from "../league/season.js";
 import { battingRating, fieldingRating } from "../league/player.js";
+import { trustBonus } from "../league/skills.js";
 
 export const statusIndex = (id, cfg = CONFIG) => cfg.statuses.findIndex((s) => s.id === id);
 export const statusName = (id, cfg = CONFIG) => cfg.statuses.find((s) => s.id === id).name;
@@ -94,6 +95,7 @@ export function weeklyTrust(p, perf, rep, info, cfg = CONFIG, L = null) {
   else p.life.restStreak = 0;
   if (p.life.restStreak >= T.restStreak) add("休養が続いている", T.restStreakPenalty);
   if (rep.injury) add(`ケガ（${rep.injury.name}）`, T.injury);
+  if (trustBonus(p, cfg)) add("チームの太陽", trustBonus(p, cfg));
   // 練習での評価：二軍・一軍ベンチの選手が、同じポジションのスタメンと互角以上の力を見せている
   if (L && (p.life.status === "farm" || p.life.status === "bench") && !p.life.injury && matchesRival(L, p, cfg).ok) add("練習での評価", T.ability);
 

@@ -95,7 +95,8 @@ export function slotScreen(app) {
       gains.length
         ? h("div", {}, gains.map(([k, v]) => gainLine(k, v, p.ab[k])))
         : h("p", { class: "muted" }, noGainText(rep)),
-      rep.extra ? h("p", { class: "muted small" }, "居残り練習もした") : null);
+      rep.extra ? h("p", { class: "muted small" }, "居残り練習もした") : null,
+      (rep.skillEvents || []).map((e) => h("p", { class: e.type === "cue" ? "small sk-cue" : "sk-learn" }, `✨ ${e.text}`)));
     next.disabled = false;
   };
   win.addEventListener("click", finish);
@@ -234,7 +235,7 @@ export function summaryScreen(app) {
     body.push(h("div", { class: (up ? "banner" : "banner red") + " banner-avatar" }, avatar(p, { size: 48, condition: p.life.condition }),
       h("div", {}, h("strong", {}, `${up ? "🎉 " : ""}${s.status.reason}`), h("br"), `${STATUS_ICON[s.status.from]} ${statusName(s.status.from)} → ${STATUS_ICON[s.status.to]} ${statusName(s.status.to)}`)));
   }
-  const NEWS_ICON = { injury: "🩹", title: "🏆", allStar: "🌟" };
+  const NEWS_ICON = { injury: "🩹", title: "🏆", allStar: "🌟", skill: "✨" };
   for (const n of s.news.filter((n) => n.type !== "status")) body.push(h("div", { class: n.type === "injury" ? "banner red" : "banner" }, `${NEWS_ICON[n.type] || "📣"} ${n.text}`));
 
   // 練習と今週の成績（1枚）

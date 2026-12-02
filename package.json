@@ -8,6 +8,7 @@
     "growth": "node scripts/sim-growth.js",
     "career": "node scripts/sim-career.js",
     "modes": "node scripts/sim-modes.js",
-    "check": "node scripts/check-careers.js"
+    "check": "node scripts/check-careers.js",
+    "abilities": "node scripts/sim-abilities.js"
   }
 }
