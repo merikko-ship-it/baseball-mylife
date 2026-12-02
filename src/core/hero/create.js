@@ -1,0 +1,82 @@
+// 主人公の作成とドラフト（区分を選んで入団する）
+import { CONFIG } from "../config.js";
+import { createPlayer, clamp } from "../league/player.js";
+
+/** 区分の一覧（画面で選ぶ用） */
+export function draftClasses(cfg = CONFIG) {
+  return cfg.draftClasses;
+}
+
+/**
+ * 主人公を作り、リーグのどこかの球団に入団させる
+ * @param {object} o { name, pos, hand（"右投右打" など）, type（"contact" など）, draftClass（"hs1" など）, age?（育成など年齢を選べる区分）, teamId? }
+ */
+export function createHero(L, rng, o, cfg = CONFIG) {
+  const dc = cfg.draftClasses.find((d) => d.id === o.draftClass);
+  if (!dc) throw new Error(`ドラフト区分がない: ${o.draftClass}`);
+  const type = cfg.heroTypes.find((t) => t.id === o.type);
+  if (!type) throw new Error(`タイプがない: ${o.type}`);
+  if (!cfg.positions.includes(o.pos)) throw new Error(`守備位置がない: ${o.pos}`);
+  const age = o.age && dc.ages.includes(o.age) ? o.age : dc.ages[0];
+  const H = cfg.hero;
+
+  // 架空選手と同じ形で作ってから、主人公用に上書きする
+  const p = createPlayer(L, rng, { role: "f", pos: o.pos, age, level: dc.avg, typeWeights: dc.typeWeights }, cfg);
+  const profile = cfg.league.positionProfile[o.pos] || {};
+  for (const k of cfg.ability.keys) {
+    let v = dc.avg + rng.gauss() * H.abilitySd + (profile[k] || 0) + (type.bonus[k] || 0);
+    p.ab[k] = Math.round(clamp(v, cfg.ability.min, 95));
+    const genius = p.gtype === "genius";
+    let pot = rng.int(dc.potential[0], dc.potential[1]) + (type.bonus[k] ? H.typePotentialBonus : 0);
+    if (genius) pot += cfg.genius.potentialBonus;
+    p.pot[k] = Math.round(clamp(Math.max(pot, p.ab[k] + H.potentialMinRoom), cfg.ability.min, genius ? cfg.genius.potentialCap : 99));
+  }
+
+  p.name = o.name || "主人公";
+  p.hero = true;
+  p.keepHistory = true;
+  const hands = parseHand(o.hand);
+  p.throws = hands.throws;
+  p.bats = hands.bats;
+  p.draftClass = dc.id;
+  p.ikusei = !!dc.ikusei;
+  p.heroType = type.id;
+  p.level = "farm";
+  p.joinedYear = L.year;
+  p.rookieEligible = true;
+
+  const teamId = o.teamId != null ? o.teamId : rng.int(0, cfg.teams.length - 1);
+  p.teamId = teamId;
+  L.teams[teamId].players.push(p.id);
+
+  p.life = {
+    fatigue: cfg.fatigue.start,
+    condition: 2, // 普通
+    motivation: cfg.motivation.start,
+    injury: null, // { id, name, weeksLeft }
+    money: dc.bonus, // 契約金がそのまま最初の貯金（万円）
+    salary: dc.salary,
+    slotLog: { spins: 0, gold: 0, rainbow: 0, misses: 0 },
+    injuries: 0,
+  };
+  return p;
+}
+
+function parseHand(h) {
+  const m = /^(右|左)投(右|左|両)打$/.exec(h || "右投右打");
+  if (!m) return { throws: "R", bats: "R" };
+  return { throws: m[1] === "右" ? "R" : "L", bats: m[2] === "右" ? "R" : m[2] === "左" ? "L" : "S" };
+}
+
+/** 伸びしろの平均 */
+export function meanPotential(p) {
+  const v = Object.values(p.pot);
+  return v.reduce((a, b) => a + b, 0) / v.length;
+}
+
+/** 伸びしろまでの残りの平均（0 に近いほど完成） */
+export function meanRoom(p) {
+  let s = 0, n = 0;
+  for (const k in p.pot) { s += Math.max(0, p.pot[k] - p.ab[k]); n++; }
+  return s / n;
+}

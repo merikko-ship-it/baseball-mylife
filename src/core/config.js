@@ -74,17 +74,17 @@ export const CONFIG = {
   ],
 
   // ---- 週の行動 ----
-  // fatigue は疲労の増減、grows は伸びる能力
+  // fatigue は疲労の増減。grows は伸びる能力と、その能力への効き（1 が満額）
   actions: [
-    { id: "batting", name: "打撃練習", grows: ["contact"], fatigue: 12 },
-    { id: "slugging", name: "長打練習", grows: ["power"], fatigue: 14 },
-    { id: "baserunning", name: "走塁練習", grows: ["speed"], fatigue: 12 },
-    { id: "defense", name: "守備練習", grows: ["fielding", "arm"], fatigue: 12 },
-    { id: "weights", name: "筋トレ", grows: ["power", "arm"], fatigue: 15, injuryMul: 1.5 },
-    { id: "mental", name: "メンタルトレーニング", grows: ["mental"], fatigue: 6 },
-    { id: "special", name: "特打・特守", grows: "choose", fatigue: 20, campOnly: true, trust: true },
-    { id: "rest", name: "休養", grows: [], fatigue: -30 },
-    { id: "play", name: "遊びに行く", grows: [], fatigue: -15, cost: [3, 10] },
+    { id: "batting", name: "打撃練習", grows: { contact: 1 }, fatigue: 12 },
+    { id: "slugging", name: "長打練習", grows: { power: 1 }, fatigue: 14 },
+    { id: "baserunning", name: "走塁練習", grows: { speed: 1 }, fatigue: 12 },
+    { id: "defense", name: "守備練習", grows: { fielding: 1, arm: 0.6 }, fatigue: 12 },
+    { id: "weights", name: "筋トレ", grows: { power: 0.7, arm: 0.7 }, fatigue: 15, injuryMul: 1.5 },
+    { id: "mental", name: "メンタルトレーニング", grows: { mental: 1 }, fatigue: 6 },
+    { id: "special", name: "特打・特守", grows: "choose", fatigue: 20, campOnly: true, growthMul: 1.3, slotBonus: 0.3 },
+    { id: "rest", name: "休養", grows: null, fatigue: -30, conditionUp: 0.25, motivation: 3 },
+    { id: "play", name: "遊びに行く", grows: null, fatigue: -15, cost: [3, 10], motivation: 15 },
   ],
   extraPractice: { growthMul: 1.5, fatigueMul: 1.5 }, // 居残り練習
 
@@ -99,27 +99,67 @@ export const CONFIG = {
       { value: 8, tier: "gold" },
       { value: 12, tier: "rainbow" },
     ],
-    // 年齢の効き方 [この年齢以下, 倍率]
+    // 出やすさ：weights[i] × exp(当たりやすさ × lean[i])。当たりやすさが上がるほど右（金・虹）に寄る
+    weights: [50, 30, 10, 5, 3.5, 1.2, 0.3],
+    lean: [-1, -0.6, -0.2, 0.2, 0.8, 1.2, 1.6],
+    // 当たりやすさの足し引き
+    luck: {
+      condition: [-0.4, -0.2, 0, 0.2, 0.4], // 絶不調〜絶好調
+      motivation: 0.25, // ×（やる気−50）÷50
+      age: [[22, 0.15], [26, 0], [29, -0.15], [Infinity, -0.3]],
+      headroom: 0.5, // ×（伸びしろまでの残り÷30、最大1）
+      headroomBase: -0.3,
+    },
+    // 伸びの倍率：年齢 [この年齢以下, 倍率]
     ageMul: [[22, 1.3], [26, 1.0], [29, 0.7], [Infinity, 0.4]],
+    // 成長の型ごとの年齢の効き方（ageMul に掛ける）
+    typeAgeMul: {
+      early: [[21, 1.0], [25, 1.05], [Infinity, 0.7]],
+      normal: [[20, 0.75], [22, 0.9], [Infinity, 1.0]],
+      late: [[22, 0.55], [24, 0.8], [29, 1.45], [Infinity, 1.1]],
+      genius: [[Infinity, 1.0]],
+    },
     nearCapRange: 10, // 上限まで残りこれ未満で伸びが半分
     nearCapMul: 0.5,
+    atCapRainbow: 1, // 上限に達したら、虹のときだけこれだけ伸びる
   },
 
-  // ---- 体調・疲労・ケガ ----
+  // ---- 体調・疲労・やる気・ケガ ----
   condition: {
     levels: ["絶不調", "不調", "普通", "好調", "絶好調"],
     abilityEffect: [-5, -2, 0, 2, 5],
+    // 毎週、体調が上がる確率と下がる確率：基本 ± 調子のよさ × sens
+    up: 0.22, down: 0.22, sens: 0.25, min: 0.05, max: 0.55,
+    fatigueFrom: 70, // 疲労がこれを超えると下がりやすい
+    fatigueScale: 80,
   },
-  fatigue: { min: 0, max: 100, perGame: 4, warnAt: 70 },
+  motivation: { start: 60, min: 0, max: 100, drift: 0.1, center: 55, practice: -1, injury: -15 },
+  fatigue: { min: 0, max: 100, perGame: 4, warnAt: 70, weeklyRecovery: 6, start: 10 },
   injury: {
     threshold: 50, // 疲労がこれを超えると判定
     base: 0.01,
     perFatigue: 0.001,
     severities: [
-      { id: "minor", name: "軽傷", weeks: [1, 2] },
-      { id: "moderate", name: "中程度", weeks: [3, 6] },
-      { id: "major", name: "重傷", weeks: [8, 16], abilityLoss: [3, 5] },
+      { id: "minor", name: "軽傷", weeks: [1, 2], weight: 60 },
+      { id: "moderate", name: "中程度", weeks: [3, 6], weight: 30 },
+      { id: "major", name: "重傷", weeks: [8, 16], weight: 10, abilityLoss: [3, 5], abilitiesHit: [1, 2] },
     ],
+  },
+
+  // ---- 主人公の作成 ----
+  hero: {
+    abilitySd: 4, // 初期能力のばらつき
+    typePotentialBonus: 3, // タイプで選んだ能力の伸びしろ
+    potentialMinRoom: 5, // 伸びしろは初期能力より最低これだけ上
+  },
+
+  // ---- 30歳を過ぎてからの衰え（毎年オフ） ----
+  // start：衰えが始まる年齢。各能力が −(base) −(年齢−start)×perYear
+  decline: {
+    start: { early: 28, normal: 31, late: 33, genius: 33 },
+    base: [1, 3],
+    perYear: 0.3,
+    geniusMul: 0.7,
   },
 
   // ---- セーブ ----

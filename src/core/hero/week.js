@@ -1,0 +1,167 @@
+// 主人公の1週間：行動（練習・休養・遊び）→ スロット → 試合の疲れ → ケガの判定 → 体調・やる気の変化
+// 試合そのものは呼び出し側（M3 以降はリーグ）で行い、ここには「何試合出たか」だけを渡す
+import { CONFIG } from "../config.js";
+import { clamp } from "../league/player.js";
+import { weekInfo } from "../calendar.js";
+import { slotLuck, spinSlot, abilityGain } from "./slot.js";
+
+export function actionById(id, cfg = CONFIG) {
+  const a = cfg.actions.find((x) => x.id === id);
+  if (!a) throw new Error(`行動がない: ${id}`);
+  return a;
+}
+
+export const isPractice = (a) => a.grows !== null;
+
+/** その週に選べる行動。[{ action, ok, reason }] */
+export function availableActions(p, week, cfg = CONFIG) {
+  const info = weekInfo(week, cfg);
+  return cfg.actions.map((a) => {
+    let reason = null;
+    if (p.life.injury && a.id !== "rest") reason = "ケガで休養中";
+    else if (a.campOnly && !info.specialPractice) reason = "キャンプ中だけ";
+    else if (a.cost && p.life.money < a.cost[1]) reason = "お金が足りない";
+    return { action: a, ok: !reason, reason };
+  });
+}
+
+/** 疲れているのに練習しようとしている（「無理をしますか？」の確認が要る） */
+export function needsConfirm(p, actionId, cfg = CONFIG) {
+  return isPractice(actionById(actionId, cfg)) && p.life.fatigue > cfg.fatigue.warnAt;
+}
+
+/** 行動で伸びる能力と、その効き。特打・特守は選んだ能力 */
+function growsOf(a, target) {
+  if (a.grows === "choose") return { [target]: 1 };
+  return a.grows || {};
+}
+
+/**
+ * 1週間を進める
+ * @param {object} o { week, action, extra（居残り）, target（特打・特守で伸ばす能力）, games（この週に出た試合数） }
+ * @returns その週のできごと（画面の「週のまとめ」に使う）
+ */
+export function playWeek(p, rng, o, cfg = CONFIG) {
+  const life = p.life;
+  const info = weekInfo(o.week, cfg);
+  const wasInjured = !!life.injury;
+  const a = actionById(wasInjured ? "rest" : o.action, cfg);
+  if (!wasInjured) {
+    const av = availableActions(p, o.week, cfg).find((x) => x.action.id === a.id);
+    if (!av.ok) throw new Error(`${a.name}は選べない：${av.reason}`);
+  }
+  const extra = !!o.extra && isPractice(a);
+  const rep = {
+    week: o.week, phase: info.phase.name, action: a.id, extra, forcedRest: wasInjured,
+    spin: null, gains: {}, cost: 0,
+    fatigueBefore: life.fatigue, conditionBefore: life.condition, motivationBefore: life.motivation,
+    injury: null, healed: false, games: o.games || 0,
+  };
+
+  // ---- 行動 ----
+  if (isPractice(a)) {
+    if (a.grows === "choose" && !cfg.ability.keys.includes(o.target)) throw new Error("特打・特守で伸ばす能力を選んでいない");
+    const grows = growsOf(a, o.target);
+    const keys = Object.keys(grows);
+    const spin = spinSlot(rng, slotLuck(p, keys, a.slotBonus || 0, cfg), cfg);
+    const mul = info.growth * (extra ? cfg.extraPractice.growthMul : 1) * (a.growthMul || 1);
+    for (const k of keys) {
+      const g = abilityGain(p, k, spin, mul * grows[k], cfg);
+      if (g > 0) {
+        const before = p.ab[k];
+        p.ab[k] = Math.min(cfg.ability.max, p.ab[k] + g);
+        rep.gains[k] = p.ab[k] - before;
+      }
+    }
+    rep.spin = { index: spin.index, value: spin.value, tier: spin.tier };
+    const L = life.slotLog;
+    L.spins++;
+    if (spin.tier === "gold") L.gold++;
+    if (spin.tier === "rainbow") L.rainbow++;
+    if (spin.value <= 1) L.misses++;
+    life.fatigue += a.fatigue * (extra ? cfg.extraPractice.fatigueMul : 1);
+    life.motivation += cfg.motivation.practice;
+  } else {
+    life.fatigue += a.fatigue;
+    if (a.motivation) life.motivation += a.motivation;
+    if (a.cost && !wasInjured) {
+      rep.cost = rng.int(a.cost[0], a.cost[1]);
+      life.money -= rep.cost;
+    }
+  }
+
+  // ---- 試合の疲れと、ふだんの回復 ----
+  life.fatigue += rep.games * cfg.fatigue.perGame;
+  life.fatigue -= cfg.fatigue.weeklyRecovery;
+  life.fatigue = clamp(life.fatigue, cfg.fatigue.min, cfg.fatigue.max);
+
+  // ---- ケガの判定（休んでいる週はしない） ----
+  if (!wasInjured && (isPractice(a) || rep.games > 0)) {
+    const I = cfg.injury;
+    if (life.fatigue > I.threshold) {
+      const chance = (I.base + (life.fatigue - I.threshold) * I.perFatigue) * (a.injuryMul || 1);
+      if (rng.chance(chance)) rep.injury = injure(p, rng, cfg);
+    }
+  }
+  if (wasInjured) {
+    life.injury.weeksLeft--;
+    if (life.injury.weeksLeft <= 0) { life.injury = null; rep.healed = true; }
+  }
+
+  // ---- 体調とやる気 ----
+  updateCondition(p, rng, a, cfg);
+  const M = cfg.motivation;
+  life.motivation += (M.center - life.motivation) * M.drift;
+  life.motivation = clamp(life.motivation, M.min, M.max);
+
+  rep.fatigue = life.fatigue;
+  rep.condition = life.condition;
+  rep.motivation = life.motivation;
+  return rep;
+}
+
+function injure(p, rng, cfg) {
+  const I = cfg.injury;
+  const sev = I.severities[rng.weighted(I.severities.map((s) => s.weight))];
+  const weeks = rng.int(sev.weeks[0], sev.weeks[1]);
+  const loss = {};
+  if (sev.abilityLoss) {
+    const n = rng.int(sev.abilitiesHit[0], sev.abilitiesHit[1]);
+    for (const k of rng.shuffle(cfg.ability.keys).slice(0, n)) {
+      const d = rng.int(sev.abilityLoss[0], sev.abilityLoss[1]);
+      p.ab[k] = Math.max(cfg.ability.min, p.ab[k] - d);
+      loss[k] = -d;
+    }
+  }
+  p.life.injury = { id: sev.id, name: sev.name, weeksLeft: weeks, weeks };
+  p.life.injuries++;
+  p.life.motivation += cfg.motivation.injury;
+  return { id: sev.id, name: sev.name, weeks, loss };
+}
+
+function updateCondition(p, rng, a, cfg) {
+  const C = cfg.condition, life = p.life;
+  const score = (life.motivation - 50) / 100 - Math.max(0, life.fatigue - C.fatigueFrom) / C.fatigueScale;
+  const up = clamp(C.up + score * C.sens + (a.conditionUp || 0), C.min, C.max);
+  const down = clamp(C.down - score * C.sens, C.min, C.max);
+  const u = rng.next();
+  if (u < up) life.condition = Math.min(C.levels.length - 1, life.condition + 1);
+  else if (u < up + down) life.condition = Math.max(0, life.condition - 1);
+}
+
+/** 年の終わり：年齢を1つ足し、衰えの年齢を過ぎていれば能力が下がる。返り値は下がった量 */
+export function heroYearEnd(p, rng, cfg = CONFIG) {
+  p.age++;
+  const D = cfg.decline;
+  const start = D.start[p.gtype];
+  const loss = {};
+  if (p.age >= start) {
+    for (const k of cfg.ability.keys) {
+      let d = D.base[0] + rng.next() * (D.base[1] - D.base[0]) + (p.age - start) * D.perYear;
+      if (p.gtype === "genius") d *= D.geniusMul;
+      p.ab[k] = Math.max(cfg.ability.min, p.ab[k] - d);
+      loss[k] = -d;
+    }
+  }
+  return loss;
+}

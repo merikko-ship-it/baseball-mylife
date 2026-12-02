@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node tests/run.js",
-    "sim": "node scripts/sim-league.js"
+    "sim": "node scripts/sim-league.js",
+    "growth": "node scripts/sim-growth.js"
   }
 }

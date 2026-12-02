@@ -1,0 +1,128 @@
+// 主人公の成長のバランス確認。自動プレイで何千人もの選手生活を回す
+//   node scripts/sim-growth.js                     まじめに練習する人 × 各ドラフト区分 2000人
+//   node scripts/sim-growth.js --policy aggressive --n 500
+//   方針（policy）：diligent（まじめ）/ aggressive（攻める）/ relaxed（休み多め）
+import { Rng } from "../src/core/rng.js";
+import { CONFIG, weeksPerYear } from "../src/core/config.js";
+import { weekInfo } from "../src/core/calendar.js";
+import { createLeague } from "../src/core/league/season.js";
+import { overall } from "../src/core/league/player.js";
+import { createHero, meanRoom } from "../src/core/hero/create.js";
+import { playWeek, availableActions, heroYearEnd } from "../src/core/hero/week.js";
+
+const args = process.argv.slice(2);
+const opt = (name, def) => {
+  const i = args.indexOf(`--${name}`);
+  return i >= 0 ? args[i + 1] : def;
+};
+const N = Number(opt("n", 2000));
+const POLICY = opt("policy", "diligent");
+const SEED = opt("seed", "growth");
+const NEAR = Number(opt("near", 3)); // 伸びしろまでの残りの平均がこれ以下で「上限近く」
+const LAST_AGE = 36;
+const MAIN_OVR = 70; // 一軍の主力級の目安（レギュラーの平均は65前後）
+
+const ACTION_FOR = { contact: "batting", power: "slugging", speed: "baserunning", fielding: "defense", arm: "defense", mental: "mental" };
+
+const POLICIES = {
+  // まじめ：疲れたら休み、やる気が落ちたら遊ぶ。余裕があれば居残り
+  diligent: { rest: 65, extra: 25, play: 30, special: 40 },
+  // 攻める：限界まで練習し、居残りも多い
+  aggressive: { rest: 85, extra: 50, play: 15, special: 70 },
+  // 休み多め
+  relaxed: { rest: 40, extra: -1, play: 60, special: -1 },
+};
+
+function choose(p, week, pol) {
+  const life = p.life;
+  if (life.injury) return { action: "rest" };
+  if (life.fatigue >= pol.rest) return { action: "rest" };
+  const ok = (id) => availableActions(p, week).find((x) => x.action.id === id).ok;
+  if (life.motivation < pol.play && ok("play")) return { action: "play" };
+  // いちばん低い能力を伸ばす
+  const keys = CONFIG.ability.keys.slice().sort((a, b) => p.ab[a] - p.ab[b]);
+  const target = keys[0];
+  if (ok("special") && life.fatigue <= pol.special) return { action: "special", target };
+  return { action: ACTION_FOR[target], extra: life.fatigue <= pol.extra };
+}
+
+function gamesFor(info) {
+  if (info.games === "league" || info.games === "interleague") return 6;
+  if (info.games === "exhibition") return 4;
+  return 0;
+}
+
+function runCareer(L, rng, dc, pol) {
+  const p = createHero(L, rng, { name: "試験", pos: rng.pick(CONFIG.positions), hand: "右投右打", type: rng.pick(CONFIG.heroTypes).id, draftClass: dc.id, age: rng.pick(dc.ages) });
+  const startAge = p.age;
+  const rec = { gtype: p.gtype, startAge, startOvr: overall(p), years: [], nearAge: null, near5Age: null, mainAge: null, peakOvr: 0, peakAge: 0, injuries: 0 };
+  const W = weeksPerYear();
+  while (p.age <= LAST_AGE) {
+    let gain = 0;
+    for (let w = 0; w < W; w++) {
+      const info = weekInfo(w);
+      const c = choose(p, w, pol);
+      const r = playWeek(p, rng, { week: w, games: gamesFor(info), ...c });
+      for (const k in r.gains) gain += r.gains[k];
+    }
+    const ovr = overall(p);
+    if (ovr > rec.peakOvr) { rec.peakOvr = ovr; rec.peakAge = p.age; }
+    if (rec.nearAge === null && meanRoom(p) <= NEAR) rec.nearAge = p.age;
+    if (rec.near5Age === null && meanRoom(p) <= 5) rec.near5Age = p.age;
+    if (rec.mainAge === null && ovr >= MAIN_OVR) rec.mainAge = p.age;
+    rec.years.push({ age: p.age, gain, ovr });
+    heroYearEnd(p, rng);
+  }
+  rec.injuries = p.life.injuries;
+  rec.yearsPlayed = LAST_AGE - startAge + 1;
+  rec.slot = p.life.slotLog;
+  // 使い終わった主人公はリーグから外す（メモリ節約）
+  L.teams[p.teamId].players.pop();
+  delete L.players[p.id];
+  return rec;
+}
+
+const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN);
+const median = (a) => {
+  if (!a.length) return NaN;
+  const s = a.slice().sort((x, y) => x - y);
+  return s[Math.floor(s.length / 2)];
+};
+const pct = (x) => (x * 100).toFixed(1) + "%";
+
+const rng = Rng.fromSeed(SEED);
+const L = createLeague(rng);
+const pol = POLICIES[POLICY];
+const t0 = Date.now();
+console.log(`方針「${POLICY}」、各区分${N}人、「上限近く」＝伸びしろまでの残りの平均が${NEAR}以下`);
+
+const all = [];
+for (const dc of CONFIG.draftClasses) {
+  const recs = [];
+  for (let i = 0; i < N; i++) recs.push(runCareer(L, rng, dc, pol));
+  all.push(...recs.map((r) => ({ ...r, dc: dc.id })));
+  const first = recs.map((r) => r.years[0].gain);
+  const first3 = recs.map((r) => r.years.slice(0, 3).reduce((s, y) => s + y.gain, 0) / 3);
+  console.log(`\n■ ${dc.name}（${dc.ages.join("か")}歳・初期${dc.avg}・伸びしろ${dc.potential.join("〜")}）`);
+  console.log(`  1年目の伸び 合計${mean(first).toFixed(1)}（1項目${(mean(first) / 6).toFixed(1)}） / 最初の3年の平均 ${mean(first3).toFixed(1)} / ケガ 年${(mean(recs.map((r) => r.injuries / r.yearsPlayed))).toFixed(2)}回`);
+  for (const gt of CONFIG.growthTypes) {
+    const g = recs.filter((r) => r.gtype === gt);
+    if (!g.length) continue;
+    const reached = g.filter((r) => r.nearAge !== null);
+    const ovrAt = (age) => mean(g.map((r) => (r.years.find((y) => y.age === age) || {}).ovr).filter((x) => x !== undefined));
+    console.log(
+      `  ${CONFIG.growthTypeNames[gt].padEnd(2, "　")} ${String(g.length).padStart(4)}人: 上限近く 中央${median(reached.map((r) => r.nearAge))}歳（届いた${pct(reached.length / g.length)}、残り5なら${median(g.filter((r) => r.near5Age !== null).map((r) => r.near5Age))}歳） 主力級${median(g.filter((r) => r.mainAge !== null).map((r) => r.mainAge))}歳 ` +
+      `/ 最高 ${mean(g.map((r) => r.peakOvr)).toFixed(1)}（${median(g.map((r) => r.peakAge))}歳） ` +
+      `/ 能力 22歳${ovrAt(22).toFixed(0)} 25歳${ovrAt(25).toFixed(0)} 28歳${ovrAt(28).toFixed(0)} 31歳${ovrAt(31).toFixed(0)} 34歳${ovrAt(34).toFixed(0)}`,
+    );
+  }
+}
+
+// 18歳で入団して、20代前半（24歳まで）で完成する選手の割合
+const hs = all.filter((r) => r.startAge === 18);
+const early = hs.filter((r) => r.nearAge !== null && r.nearAge <= 24);
+const early23 = hs.filter((r) => r.nearAge !== null && r.nearAge <= 23);
+console.log(`\n18歳入団で24歳までに上限近く：${pct(early.length / hs.length)}、23歳まで：${pct(early23.length / hs.length)}（目安は1〜2%。うち天才型 ${early.filter((r) => r.gtype === "genius").length}人）`);
+const s = all.reduce((a, r) => { a.spins += r.slot.spins; a.gold += r.slot.gold; a.rainbow += r.slot.rainbow; return a; }, { spins: 0, gold: 0, rainbow: 0 });
+console.log(`スロット：金 ${pct(s.gold / s.spins)} / 虹 ${pct(s.rainbow / s.spins)}（練習 年平均${(s.spins / all.reduce((a, r) => a + r.yearsPlayed, 0)).toFixed(1)}回）`);
+console.log(`かかった時間 ${((Date.now() - t0) / 1000).toFixed(1)}秒`);
