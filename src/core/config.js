@@ -16,19 +16,20 @@ export const CONFIG = {
     { id: 0, name: "蒼星リーグ", reading: "そうせい", short: "蒼" },
     { id: 1, name: "紅陽リーグ", reading: "こうよう", short: "紅" },
   ],
+  // color：ユニフォームと帽子の色、ink：その上に書く文字の色（どちらもオリジナル）
   teams: [
-    { id: 0, league: 0, city: "札幌", nickname: "オーロラーズ" },
-    { id: 1, league: 0, city: "仙台", nickname: "スタッグス" },
-    { id: 2, league: 0, city: "新潟", nickname: "ブリザーズ" },
-    { id: 3, league: 0, city: "東京", nickname: "スカイランナーズ" },
-    { id: 4, league: 0, city: "横浜", nickname: "ハーバーシールズ" },
-    { id: 5, league: 0, city: "静岡", nickname: "フェニックス" },
-    { id: 6, league: 1, city: "名古屋", nickname: "オルカズ" },
-    { id: 7, league: 1, city: "大阪", nickname: "サンダーボルツ" },
-    { id: 8, league: 1, city: "神戸", nickname: "ポートスターズ" },
-    { id: 9, league: 1, city: "松山", nickname: "シトラス" },
-    { id: 10, league: 1, city: "福岡", nickname: "ブレイズ" },
-    { id: 11, league: 1, city: "沖縄", nickname: "マンタレイズ" },
+    { id: 0, league: 0, city: "札幌", nickname: "オーロラーズ", color: "#0f9b8e", ink: "#ffffff" },
+    { id: 1, league: 0, city: "仙台", nickname: "スタッグス", color: "#7a4a2a", ink: "#f6e7c8" },
+    { id: 2, league: 0, city: "新潟", nickname: "ブリザーズ", color: "#5b7fa6", ink: "#ffffff" },
+    { id: 3, league: 0, city: "東京", nickname: "スカイランナーズ", color: "#1e88e5", ink: "#ffffff" },
+    { id: 4, league: 0, city: "横浜", nickname: "ハーバーシールズ", color: "#1b2f5e", ink: "#9fd8f0" },
+    { id: 5, league: 0, city: "静岡", nickname: "フェニックス", color: "#e8590c", ink: "#ffffff" },
+    { id: 6, league: 1, city: "名古屋", nickname: "オルカズ", color: "#1f2328", ink: "#ffffff" },
+    { id: 7, league: 1, city: "大阪", nickname: "サンダーボルツ", color: "#f2c230", ink: "#1f2328" },
+    { id: 8, league: 1, city: "神戸", nickname: "ポートスターズ", color: "#6d3fc4", ink: "#ffffff" },
+    { id: 9, league: 1, city: "松山", nickname: "シトラス", color: "#5f9e1f", ink: "#fff7d6" },
+    { id: 10, league: 1, city: "福岡", nickname: "ブレイズ", color: "#c62828", ink: "#ffffff" },
+    { id: 11, league: 1, city: "沖縄", nickname: "マンタレイズ", color: "#d6336c", ink: "#ffffff" },
   ],
 
   positions: ["捕手", "一塁手", "二塁手", "三塁手", "遊撃手", "左翼手", "中堅手", "右翼手"],
@@ -148,6 +149,9 @@ export const CONFIG = {
 
   // ---- 主人公の作成 ----
   hero: {
+    // 背番号の範囲（ドラフト区分ごと）。育成は3桁、支配下登録されると registeredNumbers から
+    numbers: { hs1: [1, 30], col1: [1, 30], corpHigh: [1, 30], hsLow: [31, 69], colLow: [31, 69], ikusei: [100, 139] },
+    registeredNumbers: [40, 69],
     abilitySd: 4, // 初期能力のばらつき
     typePotentialBonus: 3, // タイプで選んだ能力の伸びしろ
     potentialMinRoom: 5, // 伸びしろは初期能力より最低これだけ上

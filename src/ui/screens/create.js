@@ -1,5 +1,5 @@
 // 選手作成 → ドラフト区分を選ぶ → 指名の瞬間
-import { h, button, card, sleep } from "../dom.js";
+import { h, button, card, sleep, setChildren } from "../dom.js";
 import { CONFIG } from "../../core/config.js";
 import { newCareer, heroOf } from "../../core/career.js";
 import { team, money } from "../format.js";
@@ -65,7 +65,7 @@ export function draftScreen(app) {
   const renderAge = () => {
     const dc = CONFIG.draftClasses.find((x) => x.id === d.draftClass);
     if (!dc.ages.includes(d.age)) d.age = dc.ages[0];
-    ageBox.replaceChildren(dc.ages.length > 1
+    setChildren(ageBox, dc.ages.length > 1
       ? h("div", { class: "field" }, h("span", {}, "入団するときの年齢"),
         choiceGroup(dc.ages.map((a) => ({ value: a, label: `${a}歳`, sub: a === 18 ? "高卒" : a === 22 ? "大卒" : "社会人" })), d.age, (v) => { d.age = v; }, "choices two"))
       : null);

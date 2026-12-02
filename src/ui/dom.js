@@ -26,6 +26,13 @@ function append(e, children) {
   }
 }
 
+/** 要素の中身を入れ替える（null・undefined・false は無視する。replaceChildren は "null" と表示してしまうため） */
+export function setChildren(el, ...children) {
+  el.replaceChildren();
+  append(el, children);
+  return el;
+}
+
 /** ボタン */
 export function button(label, onclick, cls = "btn", extra = {}) {
   return h("button", { class: cls, type: "button", onclick, ...extra }, label);

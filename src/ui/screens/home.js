@@ -5,7 +5,8 @@ import { weekInfo, weekLabel } from "../../core/calendar.js";
 import { heroOf, weekPlan } from "../../core/career.js";
 import { availableActions, needsConfirm } from "../../core/hero/week.js";
 import { shouldRemindExport } from "../storage.js";
-import { abilityName, abil, rank, statusName, conditionName, team, money, fatigueWord, batLine } from "../format.js";
+import { abilityName, abil, rank, statusName, conditionName, team, money, fatigueWord, batLine, ACTION_ICON, ACTION_SHORT, CONDITION_ICON, STATUS_ICON } from "../format.js";
+import { avatar, numberOf } from "../avatar.js";
 import { beginWeek } from "./week.js";
 import { showExport } from "./title.js";
 
@@ -45,34 +46,35 @@ export function homeScreen(app) {
       button("いま書き出す", () => showExport(app, G).then(() => app.refresh()), "btn small secondary")));
   }
   if (life.injury) {
-    body.push(h("div", { class: "banner red" }, `ケガ（${life.injury.name}）で離脱中。あと${life.injury.weeksLeft}週は休養しかできません。`));
+    body.push(h("div", { class: "banner red" }, `🩹 ケガ（${life.injury.name}）で離脱中。あと${life.injury.weeksLeft}週は休養しかできません。`));
   }
 
-  body.push(card(null,
-    h("div", { class: "row" },
-      h("span", { class: "chip" }, statusName(life.status)),
-      h("span", { class: "chip gray" }, info.phase.name),
-      h("span", { class: `chip ${COND_CHIP[life.condition]}` }, conditionName(life.condition))),
-    h("p", { style: "margin-top:8px" }, h("strong", {}, p.name), `　${team(p.teamId)}・${p.pos}・${p.age}歳`),
-    h("p", { class: "muted small" }, `今週：${weekGamesText(G, plan, p)}`)));
+  // 選手カード：アイコン・名前・立場・体調
+  body.push(h("section", { class: "card hero-card" },
+    avatar(p, { size: 76, condition: life.condition }),
+    h("div", { class: "hero-main" },
+      h("div", { class: "hero-name" }, p.name, h("span", { class: "hero-num" }, `#${numberOf(p)}`)),
+      h("div", { class: "muted small" }, `${team(p.teamId)}・${p.pos}・${p.age}歳`),
+      h("div", { class: "row", style: "margin-top:6px" },
+        h("span", { class: "chip" }, `${STATUS_ICON[life.status]} ${statusName(life.status)}`),
+        h("span", { class: `chip ${COND_CHIP[life.condition]}` }, `${CONDITION_ICON[life.condition]} ${conditionName(life.condition)}`))),
+    h("div", { class: "hero-week" }, h("span", { class: "chip gray" }, info.phase.name), h("span", { class: "small" }, weekGamesText(G, plan, p)))));
 
-  body.push(card("コンディション",
-    meter(`疲労（${fatigueWord(life.fatigue)}）`, life.fatigue, 100, { cls: life.fatigue > 70 ? "bad" : life.fatigue > 50 ? "warn" : "" }),
-    meter("やる気", life.motivation),
-    meter("監督の信頼度", life.trust, 100, { cls: "trust" })));
+  const fat = Math.round(life.fatigue);
+  body.push(h("section", { class: "card meters" },
+    meter("😮‍💨 疲労", fat, 100, { cls: fat > 70 ? "bad" : fat > 50 ? "warn" : "", text: `${fat}（${fatigueWord(fat)}）` }),
+    meter("🔥 やる気", life.motivation),
+    meter("🤝 監督の信頼度", life.trust, 100, { cls: "trust" })));
 
-  body.push(card("能力", abilityGrid(p)));
+  body.push(card(null, abilityGrid(p)));
 
   const s = p.s, fs = p.fs;
-  body.push(card("今季の成績",
+  body.push(h("section", { class: "card compact" },
     h("dl", { class: "kv" },
-      h("dt", {}, "一軍"), h("dd", { class: "small" }, batLine(s)),
-      h("dt", {}, "二軍"), h("dd", { class: "small" }, batLine(fs)))));
-
-  body.push(card("お金",
-    h("dl", { class: "kv" },
-      h("dt", {}, "年俸"), h("dd", {}, money(life.salary)),
-      h("dt", {}, "貯金"), h("dd", {}, money(life.money)))));
+      h("dt", {}, "⚾ 一軍"), h("dd", { class: "small" }, batLine(s)),
+      h("dt", {}, "🏟️ 二軍"), h("dd", { class: "small" }, batLine(fs)),
+      h("dt", {}, "💴 年俸"), h("dd", { class: "small" }, money(life.salary)),
+      h("dt", {}, "🏦 貯金"), h("dd", { class: "small" }, money(life.money)))));
 
   body.push(h("div", { class: "sticky-cta" }, button("行動を選ぶ", () => app.go("actions"))));
 
@@ -80,20 +82,23 @@ export function homeScreen(app) {
 }
 
 function actionEffect(a) {
-  if (!a.grows) return a.id === "rest" ? "疲れが取れる・体調が戻りやすい" : "やる気が上がる・お金がかかる";
-  if (a.grows === "choose") return "選んだ能力が大きく伸びる・信頼度も上がる";
-  return Object.keys(a.grows).map((k) => abilityName(k)).join("・") + "が伸びる" + (a.injuryMul ? "・ケガしやすい" : "");
+  if (!a.grows) return a.id === "rest" ? "疲れが取れて、体調が戻りやすい" : "やる気が上がる。お金がかかる";
+  if (a.grows === "choose") return "選んだ能力が大きく伸び、監督の信頼度も上がる";
+  return Object.keys(a.grows).map((k) => abilityName(k)).join("・") + "が伸びる" + (a.injuryMul ? "。ケガをしやすい" : "");
 }
 
 export function actionsScreen(app) {
   const G = app.S.G;
   const p = heroOf(G);
+  const life = p.life;
+  const plan = weekPlan(G);
   const sel = { action: null, extra: false, target: null };
-  const list = h("div", { class: "action-list" });
-  const extras = h("div");
-  const go = button("この行動で1週間すごす", async () => {
+  const tiles = h("div", { class: "tiles" });
+  const detail = h("p", { class: "tile-detail" }, "今週はどうすごす？");
+  const extras = h("div", { class: "action-extras" });
+  const go = button("この1週間をすごす", async () => {
     if (!sel.action) return;
-    if (needsConfirm(p, sel.action) && !(await confirmDialog(`疲れがたまっています（疲労 ${Math.round(p.life.fatigue)}）。\n無理をして練習しますか？ ケガをしやすくなります。`, "無理をする"))) return;
+    if (needsConfirm(p, sel.action) && !(await confirmDialog(`疲れがたまっています（疲労 ${Math.round(life.fatigue)}）。\n無理をして練習しますか？ ケガをしやすくなります。`, "無理をする"))) return;
     go.disabled = true;
     beginWeek(app, { action: sel.action, extra: sel.extra, target: sel.target });
   }, "btn", { disabled: true });
@@ -113,35 +118,47 @@ export function actionsScreen(app) {
         box.append(b);
       }
       extras.append(h("div", { class: "cta-extra" }, h("div", { class: "small muted" }, "どの能力を鍛える？"), box));
-    }
-    if (a.grows) {
+    } else if (a.grows) {
       const cb = h("input", { type: "checkbox", checked: sel.extra, onchange: (e) => { sel.extra = e.target.checked; } });
-      extras.append(h("div", { class: "cta-extra" }, h("label", { class: "toggle" }, cb, h("span", {}, "居残り練習もする", h("span", { class: "muted small" }, `　伸び ×${CONFIG.extraPractice.growthMul}・疲れも ×${CONFIG.extraPractice.fatigueMul}`)))));
+      extras.append(h("label", { class: "cta-extra toggle" }, cb, h("span", {}, "居残り練習もする", h("span", { class: "muted small" }, `　伸び ×${CONFIG.extraPractice.growthMul}・疲れも ×${CONFIG.extraPractice.fatigueMul}`))));
     }
     go.disabled = a.grows === "choose" && !sel.target;
   };
 
   for (const { action: a, ok, reason } of availableActions(p, G.week)) {
-    const fat = a.fatigue > 0 ? `疲労 +${a.fatigue}` : `疲労 ${a.fatigue}`;
-    const b = h("button", { class: "action", type: "button", disabled: !ok, "aria-pressed": "false", onclick: () => {
+    const sub = !ok ? reason.replace("キャンプ中だけ", "キャンプのみ").replace("ケガで休養中", "ケガ中") : a.cost ? `${a.cost[0]}〜${a.cost[1]}万円` : a.fatigue > 0 ? `疲労 +${a.fatigue}` : `疲労 ${a.fatigue}`;
+    const b = h("button", { class: "tile", type: "button", disabled: !ok, "aria-pressed": "false", onclick: () => {
       sel.action = a.id;
       sel.target = null;
-      for (const x of list.children) x.setAttribute("aria-pressed", String(x === b));
+      sel.extra = false;
+      for (const x of tiles.children) x.setAttribute("aria-pressed", String(x === b));
+      detail.textContent = `${a.name}：${actionEffect(a)}`;
       renderExtras();
     } },
-    h("span", { class: "a-name" }, a.name, h("small", {}, ok ? actionEffect(a) : reason)),
-    h("span", { class: "a-fat" }, a.cost ? `${a.cost[0]}〜${a.cost[1]}万円` : fat));
-    list.append(b);
+    h("span", { class: "tile-icon", "aria-hidden": "true" }, ACTION_ICON[a.id]),
+    h("span", { class: "tile-name" }, ACTION_SHORT[a.id]),
+    h("span", { class: "tile-sub" }, sub));
+    tiles.append(b);
   }
 
+  const fat = Math.round(life.fatigue);
   return {
     title: "今週の行動",
-    sub: `${weekLabel(G.L.year, G.week)}・疲労 ${Math.round(p.life.fatigue)}・${conditionName(p.life.condition)}`,
+    sub: weekLabel(G.L.year, G.week),
     body: [
-      list,
-      h("div", { class: "spacer" }),
-      button("もどる", () => app.go("home"), "btn secondary"),
-      h("div", { class: "sticky-cta" }, extras, go),
+      h("div", { class: "card status-strip" },
+        avatar(p, { size: 44, condition: life.condition }),
+        h("div", { class: "strip-main" },
+          h("div", { class: "strip-row" },
+            h("span", {}, `${CONDITION_ICON[life.condition]} ${conditionName(life.condition)}`),
+            h("span", { class: "muted small" }, weekGamesText(G, plan, p))),
+          meter("疲労", fat, 100, { cls: fat > 70 ? "bad" : fat > 50 ? "warn" : "", text: `${fat}（${fatigueWord(fat)}）` }))),
+      tiles,
+      detail,
+      extras,
+      h("div", { class: "btn-row wide-right" },
+        button("もどる", () => app.go("home"), "btn secondary"),
+        go),
     ],
   };
 }

@@ -1,9 +1,10 @@
 // 週の流れ：練習スロット → 試合（おまかせ） → 週のまとめ → （年の終わりなら）シーズンのまとめ
-import { h, button, card, sleep } from "../dom.js";
+import { h, button, card, setChildren } from "../dom.js";
 import { CONFIG } from "../../core/config.js";
 import { weekLabel } from "../../core/calendar.js";
 import { heroOf, startWeek, nextGame, finishWeek } from "../../core/career.js";
-import { abilityName, statusName, conditionName, team, teamShort, gameLine, batLine, leagueName, f3 } from "../format.js";
+import { abilityName, statusName, conditionName, team, teamShort, gameLine, batLine, leagueName, f3, ACTION_ICON, CONDITION_ICON, STATUS_ICON } from "../format.js";
+import { avatar } from "../avatar.js";
 import { lineOps } from "../../core/hero/trust.js";
 
 // ---------------------------------------------------------------- 週の流れ
@@ -35,6 +36,15 @@ async function finishFlow(app) {
 }
 
 // ---------------------------------------------------------------- スロット
+
+/** 伸びなかったときのひとこと。スロットが当たったのに伸びないのは、伸びしろの上限に届いているとき */
+function noGainText(rep) {
+  if (!rep.spin || rep.spin.value === 0) return "今週は伸びなかった";
+  const a = CONFIG.actions.find((x) => x.id === rep.action);
+  const keys = a && a.grows && a.grows !== "choose" ? Object.keys(a.grows) : rep.target ? [rep.target] : [];
+  const names = keys.map(abilityName).join("・");
+  return names ? `${names}は、これ以上は伸びにくいようだ…` : "今週は伸びなかった";
+}
 
 /** 「ミート +2.3（75 → 77）」 */
 function gainLine(k, v, now) {
@@ -74,13 +84,12 @@ export function slotScreen(app) {
     if (tier === "rainbow") win.classList.add("flash-rainbow");
     const gains = Object.entries(rep.gains);
     const p = heroOf(G);
-    result.replaceChildren(...[
+    setChildren(result,
       h("div", { class: `tier ${tier}` }, tier === "rainbow" ? "虹！" : tier === "gold" ? "金！" : rep.spin.value <= 1 ? "いまひとつ…" : "まずまず"),
       gains.length
         ? h("div", {}, gains.map(([k, v]) => gainLine(k, v, p.ab[k])))
-        : h("p", { class: "muted" }, "今週は伸びなかった"),
-      rep.extra ? h("p", { class: "muted small" }, "居残り練習もした") : null,
-    ].filter(Boolean));
+        : h("p", { class: "muted" }, noGainText(rep)),
+      rep.extra ? h("p", { class: "muted small" }, "居残り練習もした") : null);
     next.disabled = false;
   };
   win.addEventListener("click", finish);
@@ -97,7 +106,7 @@ export function slotScreen(app) {
     sub: weekLabel(G.L.year, G.week),
     body: [
       card(null, h("div", { class: "slot-machine" },
-        h("p", { class: "muted small" }, "練習の成果は…"),
+        h("p", { class: "muted small" }, `${ACTION_ICON[rep.action] || ""} 練習の成果は…`),
         win,
         result)),
       next,
@@ -148,7 +157,7 @@ function gameCard(G, r, heroLine, title) {
       h("span", { class: "score" }, `${mine} - ${theirs}`)),
     linescore(r),
     pitchers ? h("p", { class: "muted small" }, pitchers) : null,
-    h("p", { class: "hero-line" }, h("strong", {}, p.name), "　", heroLine ? gameLine(heroLine) : "出番なし"));
+    h("p", { class: "hero-line" }, "⚾ ", h("strong", {}, p.name), "　", heroLine ? gameLine(heroLine) : "出番なし"));
 }
 
 const STAGE = { first: "第1ステージ", final: "ファイナル", series: "日本シリーズ" };
@@ -188,7 +197,7 @@ export function gamesScreen(app) {
         l.pa ? h("p", { class: "muted small" }, `今週のOPS ${f3(lineOps(l))}`) : null));
     }
   }
-  body.push(button("週のまとめへ", () => finishFlow(app)));
+  body.push(h("div", { class: "sticky-cta" }, button("週のまとめへ", () => finishFlow(app))));
   return { title: "今週の試合", sub: weekLabel(G.L.year, G.week), body };
 }
 
@@ -205,12 +214,14 @@ export function summaryScreen(app) {
   if (flow.saveError) body.push(h("div", { class: "banner red" }, flow.saveError));
   if (s.status) {
     const up = CONFIG.statuses.findIndex((x) => x.id === s.status.to) > CONFIG.statuses.findIndex((x) => x.id === s.status.from);
-    body.push(h("div", { class: up ? "banner" : "banner red" }, h("strong", {}, s.status.reason), h("br"), `${statusName(s.status.from)} → ${statusName(s.status.to)}`));
+    body.push(h("div", { class: (up ? "banner" : "banner red") + " banner-avatar" }, avatar(p, { size: 48, condition: p.life.condition }),
+      h("div", {}, h("strong", {}, `${up ? "🎉 " : ""}${s.status.reason}`), h("br"), `${STATUS_ICON[s.status.from]} ${statusName(s.status.from)} → ${STATUS_ICON[s.status.to]} ${statusName(s.status.to)}`)));
   }
-  for (const n of s.news.filter((n) => n.type !== "status")) body.push(h("div", { class: n.type === "injury" ? "banner red" : "banner" }, n.text));
+  const NEWS_ICON = { injury: "🩹", title: "🏆", allStar: "🌟" };
+  for (const n of s.news.filter((n) => n.type !== "status")) body.push(h("div", { class: n.type === "injury" ? "banner red" : "banner" }, `${NEWS_ICON[n.type] || "📣"} ${n.text}`));
 
   const gains = Object.entries(rep.gains);
-  body.push(card("練習",
+  body.push(card(`${rep.forcedRest ? "🩹" : ACTION_ICON[rep.action] || ""} 練習`,
     h("p", {}, rep.forcedRest ? "ケガで休養" : actionName(rep.action) + (rep.extra ? "（居残りつき）" : "")),
     gains.length ? h("div", {}, gains.map(([k, v]) => gainLine(k, v, p.ab[k]))) : null,
     rep.cost ? h("p", { class: "muted small" }, `${rep.cost}万円 使った`) : null));
@@ -221,23 +232,23 @@ export function summaryScreen(app) {
     const l = s.perf[k];
     if (l && l.pa) perfRows.push(h("dt", {}, labels[k]), h("dd", { class: "small" }, `${gameLine(l)}（OPS ${f3(lineOps(l))}）`));
   }
-  if (perfRows.length) body.push(card("今週の成績", h("dl", { class: "kv" }, perfRows)));
+  if (perfRows.length) body.push(card("📈 今週の成績", h("dl", { class: "kv" }, perfRows)));
 
   const t = s.trust;
-  body.push(card(`監督の信頼度 ${Math.round(p.life.trust)}（${t.delta >= 0 ? "+" : ""}${Math.round(t.delta * 10) / 10}）`,
+  body.push(card(`🤝 監督の信頼度 ${Math.round(p.life.trust)}（${t.delta >= 0 ? "+" : ""}${Math.round(t.delta * 10) / 10}）`,
     t.reasons.length
       ? h("ul", { class: "reasons" }, t.reasons.map((r) => h("li", {}, h("span", {}, r.text), h("span", { class: r.value >= 0 ? "up" : "down" }, `${r.value >= 0 ? "+" : ""}${Math.round(r.value * 10) / 10}`))))
       : h("p", { class: "muted small" }, "今週は変化なし")));
 
-  body.push(card("コンディション", h("dl", { class: "kv" },
-    h("dt", {}, "体調"), h("dd", {}, conditionName(p.life.condition)),
+  body.push(card("🩺 コンディション", h("dl", { class: "kv" },
+    h("dt", {}, "体調"), h("dd", {}, `${CONDITION_ICON[p.life.condition]} ${conditionName(p.life.condition)}`),
     h("dt", {}, "疲労"), h("dd", {}, `${Math.round(rep.fatigueBefore)} → ${Math.round(p.life.fatigue)}`),
     h("dt", {}, "やる気"), h("dd", {}, Math.round(p.life.motivation)))));
 
-  body.push(button(s.yearEnd ? "シーズンのまとめへ" : "次の週へ", () => {
+  body.push(h("div", { class: "sticky-cta" }, button(s.yearEnd ? "シーズンのまとめへ" : "次の週へ", () => {
     if (s.yearEnd) app.go("yearEnd");
     else { app.S.flow = null; app.go("home"); }
-  }));
+  })));
   return { title: "週のまとめ", sub: weekLabel(s.year, s.week), body };
 }
 
@@ -250,8 +261,8 @@ export function yearEndScreen(app) {
   const body = [];
   const season = y.season;
 
-  if (y.heroTitles.length) body.push(h("div", { class: "banner" }, h("strong", {}, "表彰　"), y.heroTitles.join("・")));
-  body.push(card(`${y.year}年目の成績`,
+  if (y.heroTitles.length) body.push(h("div", { class: "banner" }, h("strong", {}, "🏆 表彰　"), y.heroTitles.join("・")));
+  body.push(card(`📊 ${y.year}年目の成績`,
     h("dl", { class: "kv" },
       h("dt", {}, "一軍"), h("dd", { class: "small" }, season ? batLine(season.s) : "—"),
       h("dt", {}, "二軍"), h("dd", { class: "small" }, season ? batLine(season.fs) : "—"))));
@@ -260,20 +271,20 @@ export function yearEndScreen(app) {
     const lg = CONFIG.teams[p.teamId].league;
     const rows = y.standings[lg].map((x, i) => h("tr", { class: x.teamId === p.teamId ? "me" : "" },
       h("td", {}, `${i + 1} ${teamShort(x.teamId)}`), h("td", {}, x.w), h("td", {}, x.l), h("td", {}, x.t)));
-    body.push(card(`${leagueName(lg)} 最終順位`,
+    body.push(card(`🏁 ${leagueName(lg)} 最終順位`,
       h("table", { class: "table" }, h("thead", {}, h("tr", {}, h("th", {}, "球団"), h("th", {}, "勝"), h("th", {}, "負"), h("th", {}, "分"))), h("tbody", {}, rows)),
-      y.seriesWinner !== null ? h("p", { style: "margin-top:8px" }, `日本一：${team(y.seriesWinner)}`) : null));
+      y.seriesWinner !== null ? h("p", { style: "margin-top:8px" }, `👑 日本一：${team(y.seriesWinner)}`) : null));
   }
 
   if (y.awards) {
     const items = [];
     for (const m of y.awards.mvp) items.push(h("dt", {}, `MVP（${CONFIG.leagues[m.league].short}）`), h("dd", { class: "small" }, `${m.name}（${m.teamId !== null ? teamShort(m.teamId) : ""}）`));
     for (const m of y.awards.rookie) items.push(h("dt", {}, `新人王（${CONFIG.leagues[m.league].short}）`), h("dd", { class: "small" }, `${m.name}（${m.teamId !== null ? teamShort(m.teamId) : ""}）`));
-    body.push(card("表彰", h("dl", { class: "kv" }, items)));
+    body.push(card("🎖️ 表彰", h("dl", { class: "kv" }, items)));
   }
 
   const loss = Object.entries(y.decline || {});
-  if (loss.length) body.push(card("衰え", h("p", {}, "年齢とともに、能力が少し落ちた。"), h("p", { class: "small" }, loss.map(([k, v]) => h("span", { class: "down", style: "margin-right:10px" }, `${abilityName(k)} ${Math.round(v * 10) / 10}`)))));
+  if (loss.length) body.push(card("📉 衰え", h("p", {}, "年齢とともに、能力が少し落ちた。"), h("p", { class: "small" }, loss.map(([k, v]) => h("span", { class: "down", style: "margin-right:10px" }, `${abilityName(k)} ${Math.round(v * 10) / 10}`)))));
   for (const n of y.news) body.push(h("div", { class: "banner red" }, n.text));
 
   body.push(button(`${G.L.year}年目へ（${p.age}歳）`, () => { app.S.flow = null; app.go("home"); }));

@@ -56,14 +56,18 @@ export const tests = {
     toWeek(G, SEASON_WEEK);
     const plan = weekPlan(G);
     ok(plan.games >= 5 && plan.games <= 6, `公式戦の週の試合数 ${plan.games}`);
+    // 週の始めに二軍にいるようにして確かめる
+    if (p.level !== "farm") { p.level = "farm"; p.life.status = "farm"; }
+    p.life.injury = null; p.injured = false;
+    const fs0 = p.fs.g;
     startWeek(G, { action: "batting" });
     let n = 0;
     const day0 = G.L.day;
     while (nextGame(G)) n++;
     equal(n, plan.games);
     equal(G.L.day - day0, plan.games, "リーグの日が進んでいない");
+    ok(p.fs.g - fs0 === plan.games || p.injured, `二軍の試合に出ていない（${p.fs.g - fs0}試合）`);
     const sum = finishWeek(G);
-    ok(p.level === "active" || p.fs.g > 0 || p.injured, "二軍の試合に出ていない");
     equal(sum.week, SEASON_WEEK);
     equal(G.week, SEASON_WEEK + 1);
   },

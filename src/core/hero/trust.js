@@ -212,6 +212,9 @@ export function reviewStatus(L, p, ctx, cfg = CONFIG) {
   if (from === "ikusei") {
     p.ikusei = false;
     life.salary = Math.max(life.salary, cfg.minSalary);
+    // 支配下登録で背番号が2桁に（番号は能力などから決まった形で選ぶ）
+    const [lo, hi] = cfg.hero.registeredNumbers;
+    p.number = lo + (p.id % (hi - lo + 1));
   }
   life.status = to;
   life.slumpWeeks = 0;

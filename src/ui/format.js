@@ -52,3 +52,15 @@ export function money(man) {
 export function fatigueWord(f) {
   return f >= 85 ? "限界" : f >= 70 ? "かなり疲れている" : f >= 50 ? "疲れ気味" : f >= 25 ? "ふつう" : "元気";
 }
+
+// ---- アイコン（iPhone の絵文字） ----
+export const ACTION_ICON = {
+  batting: "⚾", slugging: "💥", baserunning: "👟", defense: "🧤", weights: "🏋️",
+  mental: "🧘", special: "🔥", rest: "🛌", play: "🎡",
+};
+export const ACTION_SHORT = {
+  batting: "打撃", slugging: "長打", baserunning: "走塁", defense: "守備", weights: "筋トレ",
+  mental: "メンタル", special: "特打・特守", rest: "休養", play: "遊ぶ",
+};
+export const CONDITION_ICON = ["😫", "😣", "😐", "🙂", "😆"];
+export const STATUS_ICON = { ikusei: "🌱", farm: "🏟️", bench: "🪑", starter: "🧢", core: "⭐" };
