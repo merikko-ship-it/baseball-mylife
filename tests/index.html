@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>テスト</title>
+<style>body{font:14px/1.6 -apple-system,sans-serif;padding:12px}pre{white-space:pre-wrap}.ng{color:#c00}</style>
+<h1>テスト</h1>
+<p id="sum">実行中…</p>
+<pre id="out"></pre>
+<script type="module">
+  import { runAll } from "./all.js";
+  const { passed, failed, lines } = await runAll();
+  document.getElementById("sum").textContent = `${passed} 件成功 / ${failed} 件失敗`;
+  if (failed) document.getElementById("sum").className = "ng";
+  document.getElementById("out").textContent = lines.join("\n");
+</script>

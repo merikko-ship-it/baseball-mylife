@@ -1,0 +1,22 @@
+// テストの一覧。新しいテストファイルを作ったらここに足す
+export const files = ["./rng.test.js", "./config.test.js"];
+
+/** すべて実行して { passed, failed, lines } を返す */
+export async function runAll(base = import.meta.url) {
+  let passed = 0, failed = 0;
+  const lines = [];
+  for (const f of files) {
+    const { tests } = await import(new URL(f, base).href);
+    for (const [name, fn] of Object.entries(tests)) {
+      try {
+        await fn();
+        passed++;
+        lines.push(`✓ ${f.replace("./", "")} ${name}`);
+      } catch (e) {
+        failed++;
+        lines.push(`✗ ${f.replace("./", "")} ${name}\n    ${e.message}`);
+      }
+    }
+  }
+  return { passed, failed, lines };
+}

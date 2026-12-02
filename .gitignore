@@ -1,0 +1,5 @@
+# 実在球団データ（第2弾）。Git にも公開先にも載せない
+data/private/
+
+.DS_Store
+node_modules/
