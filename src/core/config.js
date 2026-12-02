@@ -86,6 +86,11 @@ export const CONFIG = {
     { id: "special", name: "特打・特守", grows: "choose", fatigue: 20, campOnly: true, growthMul: 1.3, slotBonus: 0.3 },
     { id: "rest", name: "休養", grows: null, fatigue: -40, conditionUp: 0.25, motivation: 3 },
     { id: "play", name: "遊びに行く", grows: null, fatigue: -15, cost: [3, 10], motivation: 15 },
+    // 先輩（ベテラン）との行動：先輩がいるときだけ
+    { id: "mentorMeal", name: "先輩と食事", grows: null, fatigue: -10, cost: [5, 12], motivation: 8, mentor: 12 },
+    { id: "mentorTraining", name: "先輩と自主トレ", grows: "mentor", fatigue: 12, selfTrainingOnly: true, mentor: 10 },
+    // ウインターリーグ中は、これしか選べない（休めない）
+    { id: "winter", name: "ウインターリーグ", grows: "winter", fatigue: 16, winterOnly: true },
   ],
   extraPractice: { growthMul: 1.5, fatigueMul: 1.5 }, // 居残り練習
 
@@ -242,6 +247,33 @@ export const CONFIG = {
     // 主人公の覚え方：スロットの金で1、虹で2、きっかけがたまる。threshold で覚える（段階は1段上がる）
     // focus：すでにきっかけのある能力に寄せる確率
     cue: { gold: 1, rainbow: 2, threshold: 3, focus: 0.6, removeMinusChance: 0.5, superOnRainbowChance: 0.35 },
+  },
+
+  // ---- 一気に伸びるイベント ----
+  events: {
+    // コーチの一言（練習した週にこの確率）
+    coach: { chance: 0.07, revealYear: 2, revealWeek: 38 },
+    // ウインターリーグ：offerWeek の週末に声がかかり、startWeek から weeks 週。手ごたえ（スロットの値）の合計で能力が伸びる
+    winter: {
+      maxAge: 24, offerWeek: 35, offerChance: 0.6, startWeek: 36, weeks: 5,
+      gain: { base: 5, perPoint: 0.4, center: 9, min: 5, max: 10 }, // 1能力の伸び = base + (合計 − center) × perPoint
+      poorScore: 7, poorTrust: -3, // 合計がこれ未満なら信頼度が下がる
+      carryFatigue: 45, // 翌年の春に残る疲れ（これ以上）
+    },
+    // 先輩（ベテラン）の指導
+    mentor: {
+      minAge: 32, playTogether: 1, full: 100, keepAfterLesson: 0,
+      lesson: { ability: 60, skill: 30, both: 10, gain: [5, 8] }, // 中身の割合と、能力の伸び
+      lastLessonAffinity: 60, // 先輩が引退するとき、これ以上なら「最後の教え」
+    },
+    // 覚醒：ゲージは 0〜100（隠し）。1人の選手生活で最大 max 回
+    awaken: {
+      // たまり方：外れ（+1）が missStreak 回以上続いた練習ごとに miss、二軍で好成績なのに上がれない週、大舞台、ケガからの復帰
+      miss: 0.4, missStreak: 3, farmStuck: 1.5, bigStage: 3, comeback: 8,
+      typeMul: { early: 0.7, normal: 1, late: 1.5, genius: 1.2 },
+      fallbackChance: 0.02, // 満タンなのにきっかけがない週に、ふと目覚める確率
+      abilities: [2, 3], gain: [10, 15], potBonus: 3, max: 2, secondMul: 0.5, // 2回目のゲージのたまる速さ
+    },
   },
 
   // ---- 30歳を過ぎてからの衰え（毎年オフ） ----

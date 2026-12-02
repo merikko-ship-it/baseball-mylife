@@ -3,7 +3,7 @@ import { h, button, card, setChildren } from "../dom.js";
 import { CONFIG } from "../../core/config.js";
 import { weekLabel } from "../../core/calendar.js";
 import { heroOf, startWeek, nextGame, finishWeek, weekIsWatchable } from "../../core/career.js";
-import { abilityName, statusName, conditionName, team, teamShort, gameLine, batLine, shortLine, leagueName, f3, money, ACTION_ICON, CONDITION_ICON, STATUS_ICON } from "../format.js";
+import { abilityName, statusName, conditionName, team, teamShort, gameLine, batLine, shortLine, leagueName, f3, money, ACTION_ICON, CONDITION_ICON, STATUS_ICON, NEWS_ICON } from "../format.js";
 import { avatar } from "../avatar.js";
 import { lineOps } from "../../core/hero/trust.js";
 
@@ -38,13 +38,14 @@ export async function finishFlow(app) {
   } catch (e) {
     app.S.flow.saveError = e.message;
   }
-  app.go("summary");
+  app.go(app.S.flow.summary.awakening ? "awaken" : "summary");
 }
 
 // ---------------------------------------------------------------- スロット
 
 /** 伸びなかったときのひとこと。スロットが当たったのに伸びないのは、伸びしろの上限に届いているとき */
 function noGainText(rep) {
+  if (rep.winterValue) return "現地の試合で手ごたえをつかんだ。成果はオフの最後にまとめて出る";
   if (!rep.spin || rep.spin.value === 0) return "今週は伸びなかった";
   const a = CONFIG.actions.find((x) => x.id === rep.action);
   const keys = a && a.grows && a.grows !== "choose" ? Object.keys(a.grows) : rep.target ? [rep.target] : [];
@@ -235,8 +236,12 @@ export function summaryScreen(app) {
     body.push(h("div", { class: (up ? "banner" : "banner red") + " banner-avatar" }, avatar(p, { size: 48, condition: p.life.condition }),
       h("div", {}, h("strong", {}, `${up ? "🎉 " : ""}${s.status.reason}`), h("br"), `${STATUS_ICON[s.status.from]} ${statusName(s.status.from)} → ${STATUS_ICON[s.status.to]} ${statusName(s.status.to)}`)));
   }
-  const NEWS_ICON = { injury: "🩹", title: "🏆", allStar: "🌟", skill: "✨" };
-  for (const n of s.news.filter((n) => n.type !== "status")) body.push(h("div", { class: n.type === "injury" ? "banner red" : "banner" }, `${NEWS_ICON[n.type] || "📣"} ${n.text}`));
+  // お知らせは大事な順に3つまで（残りは「できごと」で見られる）
+  const ORDER = { awaken: 0, injury: 1, title: 2, lesson: 3, skill: 4, winter: 5, allStar: 6, coach: 7 };
+  const news = s.news.filter((n) => n.type !== "status").sort((a, b) => (ORDER[a.type] ?? 9) - (ORDER[b.type] ?? 9));
+  const room = s.status ? 2 : 3;
+  for (const n of news.slice(0, room)) body.push(h("div", { class: n.type === "injury" ? "banner red small" : "banner small" }, `${NEWS_ICON[n.type] || "📣"} ${n.text}`));
+  if (news.length > room) body.push(h("p", { class: "muted small", style: "margin:-4px 4px 8px" }, `ほか${news.length - room}件のできごと（下の「できごと」で見られます）`));
 
   // 練習と今週の成績（1枚）
   const gains = Object.entries(rep.gains);
@@ -282,7 +287,7 @@ export function yearEndScreen(app) {
   const season = y.season;
 
   if (y.heroTitles.length) body.push(h("div", { class: "banner" }, h("strong", {}, "🏆 表彰　"), y.heroTitles.join("・")));
-  for (const n of y.news) body.push(h("div", { class: "banner red" }, n.text));
+  for (const n of y.news) body.push(h("div", { class: n.type === "danger" ? "banner red" : "banner" }, `${NEWS_ICON[n.type] || "📣"} ${n.text}`));
 
   // 自分の成績と、年齢による衰え
   const loss = Object.entries(y.decline || {});
@@ -308,4 +313,36 @@ export function yearEndScreen(app) {
 
   body.push(h("div", { class: "sticky-cta" }, button(`${G.L.year}年目へ（${p.age}歳）`, () => { app.S.flow = null; app.go("home"); })));
   return { title: "シーズン終了", sub: `${y.year}年目`, body };
+}
+
+// ---------------------------------------------------------------- 覚醒（暗転して数字が跳ね上がる）
+
+export function awakenScreen(app) {
+  const G = app.S.G;
+  const p = heroOf(G);
+  const a = app.S.flow.summary.awakening || [];
+  const fast = app.S.settings.speed === "fast";
+  const rows = a.map((c, i) => {
+    const num = h("span", { class: "aw-num" }, Math.floor(c.before));
+    // 数字をくるくる上げる
+    setTimeout(() => {
+      const from = Math.floor(c.before), to = Math.floor(c.after);
+      let v = from;
+      const t = setInterval(() => { v++; num.textContent = v; if (v >= to) { clearInterval(t); num.classList.add("done"); } }, fast ? 20 : 60);
+    }, (fast ? 400 : 1800) + i * (fast ? 200 : 700));
+    return h("div", { class: "aw-row", style: `animation-delay:${(fast ? 0.3 : 1.4) + i * (fast ? 0.15 : 0.5)}s` }, h("span", {}, c.name), h("span", {}, h("span", { class: "aw-before" }, `${Math.floor(c.before)} →`), num));
+  });
+  const next = button("週のまとめへ", () => app.go("summary"));
+  return {
+    title: "覚醒",
+    sub: weekLabel(G.L.year, G.week - 1 < 0 ? 0 : G.week - 1),
+    body: [
+      h("section", { class: "awaken" },
+        avatar(p, { size: 96, condition: 4 }),
+        h("p", { class: "aw-line", style: "animation-delay:0.2s" }, "……"),
+        h("p", { class: "aw-line big", style: `animation-delay:${fast ? 0.2 : 0.8}s` }, "何かが、目覚めた。"),
+        rows),
+      h("div", { class: "sticky-cta" }, next),
+    ],
+  };
 }

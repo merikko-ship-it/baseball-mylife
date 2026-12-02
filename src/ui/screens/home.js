@@ -9,9 +9,43 @@ import { abilityName, abil, rank, statusName, conditionName, team, money, fatigu
 import { avatar, numberOf } from "../avatar.js";
 import { skillRow } from "../skillview.js";
 import { beginWeek } from "./week.js";
+import { acceptWinter, declineWinter } from "../../core/hero/events.js";
 import { showExport } from "./title.js";
 
 const COND_CHIP = ["red", "red", "gray", "green", "gold"];
+
+/** ウインターリーグに行くか決める小窓（伸ばす能力を2つ選ぶ） */
+function winterDialog(app) {
+  const G = app.S.G;
+  const W = CONFIG.events.winter;
+  const picked = [];
+  const go = button("参加する", () => {
+    acceptWinter(G, picked);
+    overlay.remove();
+    app.save().then(() => app.refresh());
+  }, "btn", { disabled: true });
+  const box = h("div", { class: "choices three" });
+  for (const k of CONFIG.ability.keys) {
+    const b = h("button", { class: "choice", type: "button", "aria-pressed": "false", onclick: () => {
+      const i = picked.indexOf(k);
+      if (i >= 0) picked.splice(i, 1);
+      else { if (picked.length >= 2) picked.shift(); picked.push(k); }
+      for (const x of box.children) x.setAttribute("aria-pressed", String(picked.includes(x.dataset.key)));
+      go.disabled = picked.length !== 2;
+    } }, abilityName(k));
+    b.dataset.key = k;
+    box.append(b);
+  }
+  const overlay = h("div", { class: "overlay", role: "dialog", "aria-modal": "true" },
+    h("div", { class: "dialog" },
+      h("p", {}, `🌏 海外のウインターリーグに行かないか？\n秋季キャンプとオフの${W.weeks}週は現地の試合だけ（休めない）。手ごたえ次第で、選んだ2つの能力が +${W.gain.min}〜+${W.gain.max} 伸びる。翌年の春は疲れが残る。`),
+      h("p", { class: "small muted", style: "margin-bottom:6px" }, "伸ばしたい能力を2つ"),
+      box,
+      h("div", { class: "dialog-buttons", style: "margin-top:12px" },
+        button("見送る", () => { declineWinter(G); overlay.remove(); app.save().then(() => app.refresh()); }, "btn secondary"),
+        go)));
+  document.body.append(overlay);
+}
 
 export function abilityGrid(p) {
   return h("div", { class: "abilities" }, CONFIG.ability.keys.map((k) => {
@@ -49,6 +83,11 @@ export function homeScreen(app) {
   if (life.injury) {
     body.push(h("div", { class: "banner red" }, `🩹 ケガ（${life.injury.name}）で離脱中。あと${life.injury.weeksLeft}週は休養しかできません。`));
   }
+  if (life.winterOffer) {
+    body.push(h("div", { class: "banner banner-action" }, h("span", {}, "🌏 ウインターリーグの誘い"), button("答える", () => winterDialog(app), "btn small")));
+  } else if (life.winter) {
+    body.push(h("div", { class: "banner small" }, `🌏 ウインターリーグ中（${life.winter.keys.map(abilityName).join("・")}）あと${life.winter.weeksLeft}週・手ごたえ ${life.winter.score}`));
+  }
 
   // 選手カード：アイコン・名前・立場・体調
   body.push(h("section", { class: "card hero-card" },
@@ -80,7 +119,12 @@ export function homeScreen(app) {
   return { title: "ホーム", sub: weekLabel(G.L.year, G.week), body };
 }
 
-function actionEffect(a) {
+function actionEffect(a, p) {
+  const m = p && p.life.mentor;
+  const mentorText = m ? `先輩・${m.name}（親密度 ${Math.round(m.affinity)}/100）` : "";
+  if (a.id === "mentorMeal") return `${mentorText}と食事。親密度が上がる。お金がかかる`;
+  if (a.id === "mentorTraining") return `${mentorText}の得意な${abilityName(m.bestKey)}を一緒に鍛える。親密度も上がる`;
+  if (a.id === "winter") return `現地の試合で手ごたえをためる（${(p.life.winter.keys || []).map(abilityName).join("・")}、あと${p.life.winter.weeksLeft}週）`;
   if (!a.grows) return a.id === "rest" ? "疲れが取れて、体調が戻りやすい" : "やる気が上がる。お金がかかる";
   if (a.grows === "choose") return "選んだ能力が大きく伸び、監督の信頼度も上がる";
   return Object.keys(a.grows).map((k) => abilityName(k)).join("・") + "が伸びる" + (a.injuryMul ? "。ケガをしやすい" : "");
@@ -124,14 +168,16 @@ export function actionsScreen(app) {
     go.disabled = a.grows === "choose" && !sel.target;
   };
 
-  for (const { action: a, ok, reason } of availableActions(p, G.week)) {
+  const acts = availableActions(p, G.week).filter((x) => !x.hidden);
+  if (acts.length > 9) tiles.classList.add("many");
+  for (const { action: a, ok, reason } of acts) {
     const sub = !ok ? reason.replace("キャンプ中だけ", "キャンプのみ").replace("ケガで休養中", "ケガ中") : a.cost ? `${a.cost[0]}〜${a.cost[1]}万円` : a.fatigue > 0 ? `疲労 +${a.fatigue}` : `疲労 ${a.fatigue}`;
     const b = h("button", { class: "tile", type: "button", disabled: !ok, "aria-pressed": "false", onclick: () => {
       sel.action = a.id;
       sel.target = null;
       sel.extra = false;
       for (const x of tiles.children) x.setAttribute("aria-pressed", String(x === b));
-      detail.textContent = `${a.name}：${actionEffect(a)}`;
+      detail.textContent = `${a.name}：${actionEffect(a, p)}`;
       renderExtras();
     } },
     h("span", { class: "tile-icon", "aria-hidden": "true" }, ACTION_ICON[a.id]),
@@ -139,6 +185,10 @@ export function actionsScreen(app) {
     h("span", { class: "tile-sub" }, sub));
     tiles.append(b);
   }
+
+  // 選べる行動が1つだけ（ウインターリーグ中・ケガ中）なら、最初から選んでおく
+  const onlyOk = [...tiles.children].filter((t) => !t.disabled);
+  if (onlyOk.length === 1) onlyOk[0].click();
 
   const fat = Math.round(life.fatigue);
   return {

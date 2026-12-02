@@ -253,6 +253,8 @@ textarea.input { min-height: 120px; font-size: 13px; font-family: ui-monospace, 
   cursor: pointer;
 }
 .tile:disabled { opacity: 0.4; cursor: default; }
+.tiles.many .tile { min-height: 62px; }
+.tiles.many .tile-icon { font-size: 20px; }
 .tile[aria-pressed="true"] { border-color: var(--grass); background: #eef7f1; box-shadow: inset 0 0 0 2px var(--grass); }
 .tile-icon { font-size: 24px; line-height: 1.1; }
 .tile-name { font-size: 15px; font-weight: 700; }
@@ -421,6 +423,9 @@ textarea.input { min-height: 120px; font-size: 13px; font-family: ui-monospace, 
 .banner { padding: 8px 12px; border-radius: var(--radius); background: #fff6dc; border: 1px solid #f0dc9c; margin-bottom: 8px; font-size: 14px; }
 .banner.red { background: #fbe9e6; border-color: #f0c2bb; }
 .banner-avatar { display: flex; gap: 12px; align-items: center; }
+.banner-action { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 6px 8px 6px 12px; }
+.banner-action span { font-size: 13px; }
+.banner-action .btn { flex: none; width: auto; min-height: 36px; margin: 0; padding: 4px 14px; font-size: 14px; white-space: nowrap; box-shadow: 0 2px 0 var(--grass-2); }
 .banner .btn { margin-top: 8px; }
 .news-item { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 .news-item:last-child { border-bottom: 0; }
@@ -478,6 +483,20 @@ textarea.input { min-height: 120px; font-size: 13px; font-family: ui-monospace, 
 }
 .tab-icon { font-size: 20px; line-height: 1; }
 .tab[aria-current="page"] { color: var(--navy); font-weight: 700; }
+
+/* ---- 覚醒の演出（暗転） ---- */
+body.dark { background: #05070c; }
+body.dark .app-header { background: #05070c; }
+body.dark .sticky-cta { background: none; }
+.aw-before { color: #94a3b8; font-size: 15px; font-weight: 600; margin-right: 6px; }
+.awaken { text-align: center; color: #fff; padding: 24px 8px 8px; }
+.awaken .avatar { margin: 0 auto 10px; filter: drop-shadow(0 0 18px rgba(167, 139, 250, 0.7)); animation: awGlow 2.4s ease-in-out infinite; }
+@keyframes awGlow { 50% { filter: drop-shadow(0 0 30px rgba(250, 204, 21, 0.9)); } }
+.aw-line { opacity: 0; animation: feedIn 0.8s ease-out forwards; color: #cbd5e1; }
+.aw-line.big { font-size: 22px; font-weight: 900; color: #fde68a; letter-spacing: 0.08em; }
+.aw-row { display: flex; justify-content: space-between; max-width: 240px; margin: 10px auto; font-size: 20px; font-weight: 800; opacity: 0; animation: feedIn 0.5s ease-out forwards; }
+.aw-num { font-variant-numeric: tabular-nums; color: #fff; }
+.aw-num.done { color: #fde68a; text-shadow: 0 0 12px rgba(253, 230, 138, 0.9); }
 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }

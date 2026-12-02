@@ -5,7 +5,7 @@ import { loadSettings, saveSettings, saveToSlot } from "./storage.js";
 import { titleScreen, slotsScreen, manageScreen } from "./screens/title.js";
 import { createScreen, draftScreen, revealScreen } from "./screens/create.js";
 import { homeScreen, actionsScreen } from "./screens/home.js";
-import { slotScreen, gamesScreen, summaryScreen, yearEndScreen } from "./screens/week.js";
+import { slotScreen, gamesScreen, summaryScreen, yearEndScreen, awakenScreen } from "./screens/week.js";
 import { statsScreen, newsScreen, settingsScreen } from "./screens/tabs.js";
 import { liveScreen } from "./screens/live.js";
 
@@ -13,7 +13,7 @@ const SCREENS = {
   title: titleScreen, slots: slotsScreen, manage: manageScreen,
   create: createScreen, draft: draftScreen, reveal: revealScreen,
   home: homeScreen, actions: actionsScreen,
-  slot: slotScreen, games: gamesScreen, live: liveScreen, summary: summaryScreen, yearEnd: yearEndScreen,
+  slot: slotScreen, games: gamesScreen, live: liveScreen, summary: summaryScreen, yearEnd: yearEndScreen, awaken: awakenScreen,
   stats: statsScreen, news: newsScreen, settings: settingsScreen,
 };
 const TAB_SCREENS = ["home", "stats", "news", "settings"];
@@ -85,6 +85,7 @@ function render() {
   const showTabs = !!S.G && TAB_SCREENS.includes(S.screen);
   tabBar.hidden = !showTabs;
   document.body.classList.toggle("no-tabs", !showTabs);
+  document.body.classList.toggle("dark", S.screen === "awaken"); // 覚醒の演出だけ暗転
   for (const b of tabBar.querySelectorAll(".tab")) {
     if (b.dataset.tab === S.screen) b.setAttribute("aria-current", "page");
     else b.removeAttribute("aria-current");

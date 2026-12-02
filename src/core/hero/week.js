@@ -14,15 +14,28 @@ export function actionById(id, cfg = CONFIG) {
 
 export const isPractice = (a) => a.grows !== null;
 
-/** その週に選べる行動。[{ action, ok, reason }] */
+/**
+ * その週に選べる行動。[{ action, ok, reason, hidden }]
+ * hidden は「この時期には関係ないので画面に出さない」もの（キャンプ以外の特打、先輩がいないときの先輩の行動など）
+ */
 export function availableActions(p, week, cfg = CONFIG) {
   const info = weekInfo(week, cfg);
+  const life = p.life;
+  const winter = !!(life.winter && life.winter.weeksLeft > 0);
+  const mentor = !!(life.mentor && life.mentor.id);
   return cfg.actions.map((a) => {
-    let reason = null;
-    if (p.life.injury && a.id !== "rest") reason = "ケガで休養中";
-    else if (a.campOnly && !info.specialPractice) reason = "キャンプ中だけ";
-    else if (a.cost && p.life.money < a.cost[1]) reason = "お金が足りない";
-    return { action: a, ok: !reason, reason };
+    let reason = null, hidden = false;
+    if (a.winterOnly) hidden = !winter;
+    else if (winter) { reason = "ウインターリーグ中"; hidden = true; }
+    if (a.campOnly && !info.specialPractice) hidden = true;
+    if (a.selfTrainingOnly && info.phase.id !== "selfTraining") hidden = true;
+    if (a.mentor && !mentor) hidden = true;
+    // ケガのときは、いつでも休養だけ（ウインターリーグ中でも）
+    if (life.injury) {
+      if (a.id === "rest") { hidden = false; reason = null; }
+      else if (!hidden) reason = "ケガで休養中";
+    } else if (!hidden && !reason && a.cost && life.money < a.cost[1]) reason = "お金が足りない";
+    return { action: a, ok: !hidden && !reason, reason: reason || (hidden ? "この時期は選べない" : null), hidden };
   });
 }
 
@@ -31,9 +44,11 @@ export function needsConfirm(p, actionId, cfg = CONFIG) {
   return isPractice(actionById(actionId, cfg)) && p.life.fatigue > cfg.fatigue.warnAt;
 }
 
-/** 行動で伸びる能力と、その効き。特打・特守は選んだ能力 */
-function growsOf(a, target) {
+/** 行動で伸びる能力と、その効き。特打・特守は選んだ能力、先輩との自主トレは先輩の得意な能力 */
+function growsOf(a, target, p) {
   if (a.grows === "choose") return { [target]: 1 };
+  if (a.grows === "mentor") return { [(p.life.mentor && p.life.mentor.bestKey) || "contact"]: 1 };
+  if (a.grows === "winter") return Object.fromEntries(((p.life.winter && p.life.winter.keys) || []).map((k) => [k, 1]));
   return a.grows || {};
 }
 
@@ -68,11 +83,13 @@ export function practiceWeek(p, rng, o, cfg = CONFIG) {
   // ---- 行動 ----
   if (isPractice(a)) {
     if (a.grows === "choose" && !cfg.ability.keys.includes(o.target)) throw new Error("特打・特守で伸ばす能力を選んでいない");
-    const grows = growsOf(a, o.target);
+    const grows = growsOf(a, o.target, p);
     const keys = Object.keys(grows);
     const spin = spinSlot(rng, slotLuck(p, keys, a.slotBonus || 0, cfg), cfg);
     const mul = info.growth * (extra ? cfg.extraPractice.growthMul : 1) * (a.growthMul || 1);
-    for (const k of keys) {
+    // ウインターリーグはその場では伸びず、手ごたえをためて最後にまとめて効かせる
+    if (a.grows === "winter") { rep.winterValue = spin.value; life.winter.score += spin.value; }
+    for (const k of a.grows === "winter" ? [] : keys) {
       const g = abilityGain(p, k, spin, mul * grows[k], cfg);
       if (g > 0) {
         const before = p.ab[k];
@@ -131,6 +148,7 @@ export function finishHeroWeek(p, rng, rep, games, cfg = CONFIG) {
   life.motivation += (M.center - life.motivation) * M.drift;
   life.motivation = clamp(life.motivation, M.min, M.max);
 
+  if (life.winter && life.winter.weeksLeft > 0) life.winter.weeksLeft--; // ケガで休んだ週も1週と数える
   rep.fatigue = life.fatigue;
   rep.condition = life.condition;
   rep.motivation = life.motivation;

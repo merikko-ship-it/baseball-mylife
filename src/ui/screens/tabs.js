@@ -1,11 +1,11 @@
 // 下タブの画面：成績・できごと・設定
-import { h, button, card } from "../dom.js";
+import { h, button, card, meter } from "../dom.js";
 import { CONFIG } from "../../core/config.js";
 import { weekLabel } from "../../core/calendar.js";
 import { heroOf } from "../../core/career.js";
 import { standings, leaders, CATEGORIES } from "../../core/league/season.js";
 import { addStats, blankBatting } from "../../core/league/stats.js";
-import { team, teamShort, leagueName, avg, obp, ops, f3, statusName } from "../format.js";
+import { team, teamShort, leagueName, avg, obp, ops, f3, statusName, abilityName, NEWS_ICON } from "../format.js";
 import { showExport, importDialog } from "./title.js";
 import { skillTable } from "../skillview.js";
 
@@ -76,7 +76,15 @@ export function statsScreen(app, params) {
   const go = (patch) => app.go("stats", { ...params, ...patch });
   const body = [seg([["me", "自分"], ["skills", "特殊能力"], ["standings", "順位"], ["leaders", "ランキング"]], view, (v) => go({ view: v }))];
   if (view === "me") body.push(...myStats(G));
-  else if (view === "skills") body.push(card("✨ 特殊能力", skillTable(heroOf(G))), h("p", { class: "muted small", style: "margin:0 4px" }, "練習のスロットで金・虹が出ると、その練習に関係する特殊能力のきっかけがたまり、たまると覚えます。マイナスのものは、関係する練習の金・虹で克服できることがあります。"));
+  else if (view === "skills") {
+    const p = heroOf(G);
+    const m = p.life.mentor;
+    body.push(card("✨ 特殊能力", skillTable(p)));
+    body.push(card("🎓 先輩", m
+      ? [h("p", { class: "small" }, `${m.name}（得意：${abilityName(m.bestKey)}）`), meter("親密度", m.affinity)]
+      : h("p", { class: "muted small" }, "今は、指導してくれる先輩（32歳以上の野手）がいない")));
+    body.push(h("p", { class: "muted small", style: "margin:0 4px" }, "練習のスロットで金・虹が出ると、関係する特殊能力のきっかけがたまります。先輩と食事・自主トレ・一緒にプレーすると親密度がたまり、満タンで指導を受けられます。"));
+  }
   else if (view === "standings") {
     const level = params.level || "rec";
     body.push(seg([["rec", "一軍"], ["farmRec", "二軍"]], level, (v) => go({ level: v })));
@@ -101,7 +109,7 @@ export function newsScreen(app) {
     body: [
       h("div", { class: "banner" }, "スポーツ新聞は準備中です。今はできごとの記録だけを見られます。"),
       card(null, log.length
-        ? log.slice(0, 100).map((n) => h("div", { class: "news-item" }, h("div", { class: "when" }, weekLabel(n.year, Math.min(n.week, 40))), n.text))
+        ? log.slice(0, 100).map((n) => h("div", { class: "news-item" }, h("div", { class: "when" }, weekLabel(n.year, Math.min(n.week, 40))), `${NEWS_ICON[n.type] || ""} ${n.text}`))
         : h("p", { class: "muted" }, "まだ何もありません")),
     ],
   };

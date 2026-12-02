@@ -13,6 +13,7 @@ import { choosePitch, applyDirect, narrate, pitcherType, repertoire, tacticsAvai
 import { createHero } from "./hero/create.js";
 import { practiceWeek, finishHeroWeek, heroYearEnd } from "./hero/week.js";
 import { initTrust, weeklyTrust, reviewStatus, recordWeek, blankLine, tallyPA } from "./hero/trust.js";
+import { ensureMentor, weeklyEvents, finishWinter, lastLesson } from "./hero/events.js";
 
 const EXHIBITION_GAMES = 4; // オープン戦の週の試合数
 
@@ -26,7 +27,9 @@ export function newCareer(seed, heroOpts, cfg = CONFIG) {
   const L = createLeague(rng, cfg);
   const p = createHero(L, rng, heroOpts, cfg);
   initTrust(p, cfg);
-  return { version: 1, seed: String(seed), rng, L, heroId: p.id, week: 0, ws: null, retired: false, log: [] };
+  const G = { version: 1, seed: String(seed), rng, L, heroId: p.id, week: 0, ws: null, retired: false, log: [] };
+  ensureMentor(G, cfg);
+  return G;
 }
 
 export const heroOf = (G) => G.L.players[G.heroId];
@@ -106,6 +109,9 @@ export function weekPlan(G, cfg = CONFIG) {
 export function startWeek(G, choice, cfg = CONFIG) {
   if (G.ws) throw new Error("前の週が終わっていない");
   const p = heroOf(G);
+  ensureMentor(G, cfg);
+  // ウインターリーグの話に答えないまま始まりの週が来たら、見送ったことにする
+  if (p.life.winterOffer && G.week >= cfg.events.winter.startWeek) p.life.winterOffer = false;
   const rep = practiceWeek(p, G.rng, { week: G.week, ...choice }, cfg);
   const plan = weekPlan(G, cfg);
   const days = plan.info.games === "league" || plan.info.games === "interleague" ? leagueDaysForWeek(G.week, cfg) : null;
@@ -288,9 +294,11 @@ export function finishWeek(G, cfg = CONFIG) {
   const status = reviewStatus(L, p, { week: G.week, info, perf: ws.perf, inSeason }, cfg);
   const news = ws.news.slice();
   if (status) news.push({ type: "status", text: status.reason, from: status.from, to: status.to });
+  const ev = weeklyEvents(G, rep, ws.perf, info, rng, cfg);
+  news.push(...ev.news);
 
   const money = payMonth(G, info, cfg);
-  const summary = { year: L.year, week: G.week, rep, perf: ws.perf, games: ws.games, trust, status, news, money, yearEnd: null };
+  const summary = { year: L.year, week: G.week, rep, perf: ws.perf, games: ws.games, trust, status, news, money, awakening: ev.awakening, yearEnd: null };
   if (rep.injury) news.push({ type: "injury", text: `ケガ（${rep.injury.name}・${rep.injury.weeks}週）` });
   for (const e of rep.skillEvents || []) if (e.type !== "cue") news.push({ type: "skill", text: e.text });
   // できごとの記録（画面の「できごと」に出す）
@@ -344,13 +352,20 @@ function yearEnd(G, cfg) {
     seriesWinner: L.post ? L.post.champion : null,
     heroTitles: p.titles.filter((t) => t.year === L.year).map((t) => t.name),
     standings: L.history[0] && L.history[0].year === L.year ? L.history[0].standings : null,
+    news: finishWinter(p, cfg), // ウインターリーグの成果（衰えより先に）
     decline: heroYearEnd(p, G.rng, cfg),
-    news: [],
   };
+  // 先輩を控えておく（オフに引退したら「最後の教え」）
+  const m = p.life.mentor && L.players[p.life.mentor.id];
+  const savedMentor = m ? { id: m.id, name: m.name, affinity: p.life.mentor.affinity, ab: { ...m.ab }, skills: { ...(m.skills || {}) } } : null;
   if (p.life.status === "ikusei" && L.year - p.joinedYear + 1 >= cfg.ikusei.releaseYears) {
     out.news.push({ type: "danger", text: "支配下登録されないまま3年目が終わった。戦力外の危機…" });
   }
   out.leagueNews = offseason(L, G.rng, cfg); // 主人公の立場（一軍か二軍か）は次の年に持ち越す
+  out.news.push(...lastLesson(G, savedMentor, G.rng, cfg));
+  ensureMentor(G, cfg);
+  // ウインターリーグ帰りは、春に疲れが残る
+  if (p.life.winterTired) { p.life.fatigue = Math.max(p.life.fatigue, cfg.events.winter.carryFatigue); p.life.winterTired = false; }
   G.week = 0;
   return out;
 }

@@ -9,6 +9,7 @@ import { serialize, deserialize, compress } from "../src/core/save.js";
 import { availableActions, needsConfirm } from "../src/core/hero/week.js";
 import { teamPlayers } from "../src/core/league/season.js";
 import { skillList } from "../src/core/league/skills.js";
+import { acceptWinter } from "../src/core/hero/events.js";
 
 const args = process.argv.slice(2);
 const opt = (name, def) => {
@@ -52,11 +53,12 @@ function checkState(G, where) {
 function chooseAction(rng, G, week) {
   const p = heroOf(G);
   const ok = availableActions(p, week).filter((x) => x.ok).map((x) => x.action);
-  if (p.life.fatigue > 75 && ok.some((a) => a.id === "rest")) return { action: "rest" };
+  const canRest = ok.some((a) => a.id === "rest");
+  if (p.life.fatigue > 75 && canRest) return { action: "rest" };
   const a = rng.pick(ok);
   const c = { action: a.id, extra: rng.chance(0.3) };
   if (a.grows === "choose") c.target = rng.pick(CONFIG.ability.keys);
-  if (needsConfirm(p, a.id) && rng.chance(0.5)) return { action: "rest" };
+  if (needsConfirm(p, a.id) && canRest && rng.chance(0.5)) return { action: "rest" };
   return c;
 }
 
@@ -68,6 +70,7 @@ function randomInput(rng, info) {
 
 const t0 = Date.now();
 let maxKB = 0, careers = 0, weeks = 0;
+const evCount = {};
 for (const dc of CONFIG.draftClasses) {
   for (let i = 0; i < N; i++) {
     const seed = `check-${dc.id}-${i}`;
@@ -78,6 +81,7 @@ for (const dc of CONFIG.draftClasses) {
       for (let y = 0; y < YEARS; y++) {
         for (let w = 0; w < 41; w++) {
           const where = `${dc.name}#${i} ${G.L.year}年目${G.week}週`;
+          if (heroOf(G).life.winterOffer && rng.chance(0.5)) acceptWinter(G, rng.shuffle(CONFIG.ability.keys).slice(0, 2));
           startWeek(G, chooseAction(rng, G, G.week));
           const mode = (y + w) % 3; // 0 おまかせ / 1 実況 / 2 指示
           if (mode > 0 && weekIsWatchable(G)) {
@@ -93,8 +97,10 @@ for (const dc of CONFIG.draftClasses) {
           } else {
             while (nextGame(G));
           }
-          finishWeek(G);
+          const sum = finishWeek(G);
           weeks++;
+          for (const n of sum.news) if (["lesson", "awaken", "winter", "coach"].includes(n.type)) evCount[n.type] = (evCount[n.type] || 0) + 1;
+          for (const n of (sum.yearEnd ? sum.yearEnd.news : [])) if (["lesson", "winter"].includes(n.type)) evCount[n.type] = (evCount[n.type] || 0) + 1;
         }
         checkState(G, `${dc.name}#${i} ${G.L.year}年目のはじめ`);
         // 毎年セーブして読み込み直す
@@ -110,6 +116,7 @@ for (const dc of CONFIG.draftClasses) {
     console.log(`${dc.name}#${i}: ${p.age}歳 立場${p.life.status} 能力平均${Math.round(Object.values(p.ab).reduce((a, b) => a + b, 0) / 6)} 通算${p.c.g}試合 ${p.c.h}安打 ${p.c.hr}本 タイトル${p.titles.length} ケガ${p.life.injuries}回 お金${Math.round(p.life.money)}万円 特殊能力 ${skillList(p).map((x) => x.name + (x.label || "")).join("・") || "なし"}`);
   }
 }
+console.log(`イベントの回数（全員の合計）：${JSON.stringify(evCount)}`);
 console.log(`\n${careers}人 × ${YEARS}年（${weeks}週）、圧縮したセーブの最大 ${maxKB.toFixed(0)}KB、${((Date.now() - t0) / 1000).toFixed(1)}秒`);
 if (problems.length) {
   console.log(`\n問題 ${problems.length}件（最初の30件）:`);
