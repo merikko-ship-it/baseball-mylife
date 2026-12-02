@@ -1,11 +1,11 @@
 // ホーム（週の画面）と、行動を選ぶ画面
-import { h, button, card, meter, confirmDialog } from "../dom.js";
+import { h, button, card, meter, miniMeter, confirmDialog } from "../dom.js";
 import { CONFIG } from "../../core/config.js";
 import { weekInfo, weekLabel } from "../../core/calendar.js";
 import { heroOf, weekPlan } from "../../core/career.js";
 import { availableActions, needsConfirm } from "../../core/hero/week.js";
 import { shouldRemindExport } from "../storage.js";
-import { abilityName, abil, rank, statusName, conditionName, team, money, fatigueWord, batLine, ACTION_ICON, ACTION_SHORT, CONDITION_ICON, STATUS_ICON } from "../format.js";
+import { abilityName, abil, rank, statusName, conditionName, team, money, fatigueWord, batLine, shortLine, ACTION_ICON, ACTION_SHORT, CONDITION_ICON, STATUS_ICON } from "../format.js";
 import { avatar, numberOf } from "../avatar.js";
 import { beginWeek } from "./week.js";
 import { showExport } from "./title.js";
@@ -51,30 +51,28 @@ export function homeScreen(app) {
 
   // 選手カード：アイコン・名前・立場・体調
   body.push(h("section", { class: "card hero-card" },
-    avatar(p, { size: 76, condition: life.condition }),
+    avatar(p, { size: 64, condition: life.condition }),
     h("div", { class: "hero-main" },
       h("div", { class: "hero-name" }, p.name, h("span", { class: "hero-num" }, `#${numberOf(p)}`)),
       h("div", { class: "muted small" }, `${team(p.teamId)}・${p.pos}・${p.age}歳`),
-      h("div", { class: "row", style: "margin-top:6px" },
+      h("div", { class: "row", style: "margin-top:4px" },
         h("span", { class: "chip" }, `${STATUS_ICON[life.status]} ${statusName(life.status)}`),
         h("span", { class: `chip ${COND_CHIP[life.condition]}` }, `${CONDITION_ICON[life.condition]} ${conditionName(life.condition)}`))),
     h("div", { class: "hero-week" }, h("span", { class: "chip gray" }, info.phase.name), h("span", { class: "small" }, weekGamesText(G, plan, p)))));
 
   const fat = Math.round(life.fatigue);
-  body.push(h("section", { class: "card meters" },
-    meter("😮‍💨 疲労", fat, 100, { cls: fat > 70 ? "bad" : fat > 50 ? "warn" : "", text: `${fat}（${fatigueWord(fat)}）` }),
-    meter("🔥 やる気", life.motivation),
-    meter("🤝 監督の信頼度", life.trust, 100, { cls: "trust" })));
+  body.push(h("section", { class: "card minis" },
+    miniMeter("😮‍💨 疲労", fat, 100, fat > 70 ? "bad" : fat > 50 ? "warn" : ""),
+    miniMeter("🔥 やる気", life.motivation),
+    miniMeter("🤝 信頼度", life.trust, 100, "trust")));
 
-  body.push(card(null, abilityGrid(p)));
+  body.push(h("section", { class: "card" }, abilityGrid(p)));
 
-  const s = p.s, fs = p.fs;
-  body.push(h("section", { class: "card compact" },
-    h("dl", { class: "kv" },
-      h("dt", {}, "⚾ 一軍"), h("dd", { class: "small" }, batLine(s)),
-      h("dt", {}, "🏟️ 二軍"), h("dd", { class: "small" }, batLine(fs)),
-      h("dt", {}, "💴 年俸"), h("dd", { class: "small" }, money(life.salary)),
-      h("dt", {}, "🏦 貯金"), h("dd", { class: "small" }, money(life.money)))));
+  body.push(h("section", { class: "card info-grid" },
+    h("div", {}, h("span", { class: "muted small" }, "⚾ 一軍"), h("div", {}, shortLine(p.s))),
+    h("div", {}, h("span", { class: "muted small" }, "🏟️ 二軍"), h("div", {}, shortLine(p.fs))),
+    h("div", {}, h("span", { class: "muted small" }, "💴 年俸"), h("div", {}, money(life.salary))),
+    h("div", {}, h("span", { class: "muted small" }, "🏦 貯金"), h("div", {}, money(life.money)))));
 
   body.push(h("div", { class: "sticky-cta" }, button("行動を選ぶ", () => app.go("actions"))));
 

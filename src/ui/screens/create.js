@@ -5,10 +5,10 @@ import { newCareer, heroOf } from "../../core/career.js";
 import { team, money } from "../format.js";
 
 const TYPE_TEXT = {
-  contact: "ミート +8。ヒットを量産する",
-  power: "パワー +8。一発で試合を決める",
-  speed: "走力 +8。足でかき回す",
-  fielding: "守備力 +8。堅い守りで信頼を得る",
+  contact: "🎯 ミート +8",
+  power: "💪 パワー +8",
+  speed: "👟 走力 +8",
+  fielding: "🧤 守備力 +8",
 };
 
 const CLASS_TEXT = {
@@ -42,18 +42,19 @@ export function createScreen(app) {
       card(null,
         h("label", { class: "field" }, h("span", {}, "名前"), name),
         h("div", { class: "field" }, h("span", {}, "ポジション"),
-          choiceGroup(CONFIG.positions.map((p) => ({ value: p, label: p })), d.pos, (v) => { d.pos = v; }, "choices")),
+          choiceGroup(CONFIG.positions.map((p) => ({ value: p, label: p.replace("手", "") })), d.pos, (v) => { d.pos = v; }, "choices four")),
         h("div", { class: "field" }, h("span", {}, "投打"),
-          choiceGroup(CONFIG.handedness.map((x) => ({ value: x, label: x })), d.hand, (v) => { d.hand = v; }, "choices")),
+          choiceGroup(CONFIG.handedness.map((x) => ({ value: x, label: x })), d.hand, (v) => { d.hand = v; }, "choices three")),
         h("div", { class: "field" }, h("span", {}, "タイプ"),
           choiceGroup(CONFIG.heroTypes.map((t) => ({ value: t.id, label: t.name, sub: TYPE_TEXT[t.id] })), d.type, (v) => { d.type = v; }, "choices two"))),
       err,
-      button("次へ（ドラフト会議）", () => {
-        d.name = d.name.trim();
-        if (!d.name || d.name.length > 10) { err.hidden = false; name.focus(); return; }
-        app.go("draft");
-      }),
-      button("もどる", () => app.go("slots", { mode: "new" }), "btn secondary"),
+      h("div", { class: "btn-row wide-right" },
+        button("もどる", () => app.go("slots", { mode: "new" }), "btn secondary"),
+        button("ドラフト会議へ", () => {
+          d.name = d.name.trim();
+          if (!d.name || d.name.length > 10) { err.hidden = false; name.focus(); return; }
+          app.go("draft");
+        })),
     ],
   };
 }
@@ -61,37 +62,41 @@ export function createScreen(app) {
 export function draftScreen(app) {
   const d = app.S.newHero;
   if (!d.draftClass) d.draftClass = "col1";
-  const ageBox = h("div");
-  const renderAge = () => {
+  const info = h("div");
+  const renderInfo = () => {
     const dc = CONFIG.draftClasses.find((x) => x.id === d.draftClass);
     if (!dc.ages.includes(d.age)) d.age = dc.ages[0];
-    setChildren(ageBox, dc.ages.length > 1
-      ? h("div", { class: "field" }, h("span", {}, "入団するときの年齢"),
-        choiceGroup(dc.ages.map((a) => ({ value: a, label: `${a}歳`, sub: a === 18 ? "高卒" : a === 22 ? "大卒" : "社会人" })), d.age, (v) => { d.age = v; }, "choices two"))
-      : null);
+    setChildren(info, card(null,
+      h("p", { class: "small", style: "margin-bottom:6px" }, CLASS_TEXT[dc.id]),
+      h("div", { class: "info-grid-plain" },
+        h("div", {}, h("span", { class: "muted small" }, "能力の目安"), h("div", {}, dc.avg)),
+        h("div", {}, h("span", { class: "muted small" }, "1年目の年俸"), h("div", {}, money(dc.salary))),
+        h("div", {}, h("span", { class: "muted small" }, dc.ikusei ? "支度金" : "契約金"), h("div", {}, money(dc.bonus)))),
+      dc.ages.length > 1
+        ? h("div", { style: "margin-top:8px" },
+          choiceGroup(dc.ages.map((a) => ({ value: a, label: `${a}歳で入団`, sub: a === 18 ? "高卒" : a === 22 ? "大卒" : "社会人" })), d.age, (v) => { d.age = v; }, "choices two"))
+        : null));
   };
-  renderAge();
-  const list = h("div", { class: "action-list" });
+  renderInfo();
+  const list = h("div", { class: "choices two" });
   for (const dc of CONFIG.draftClasses) {
-    const b = h("button", { class: "action", type: "button", "aria-pressed": String(dc.id === d.draftClass), onclick: () => {
+    const b = h("button", { class: "choice", type: "button", "aria-pressed": String(dc.id === d.draftClass), onclick: () => {
       d.draftClass = dc.id;
       for (const x of list.children) x.setAttribute("aria-pressed", String(x === b));
-      renderAge();
-    } },
-    h("span", { class: "a-name" }, dc.name,
-      h("small", {}, `${dc.ages.join("か")}歳・能力の目安 ${dc.avg}・年俸 ${money(dc.salary)}・${dc.ikusei ? "支度金" : "契約金"} ${money(dc.bonus)}`),
-      h("small", {}, CLASS_TEXT[dc.id])));
+      renderInfo();
+    } }, dc.name.replace("（3〜5位）", "").replace("（1〜2位）", ""), h("span", { class: "sub" }, `${dc.ages.join("か")}歳・能力${dc.avg}`));
     list.append(b);
   }
   return {
     title: "ドラフト会議",
+    sub: "どの区分で入団する？（伸びしろと成長の型は入団後のお楽しみ）",
     body: [
-      h("p", { class: "muted small" }, "どの区分で入団するかを選んでください。区分で、入団時の年齢・能力・伸びしろ・年俸が決まります。伸びしろと成長の型は、入団してからのお楽しみ。"),
       list,
-      ageBox,
       h("div", { class: "spacer" }),
-      button("この区分で入団", () => { d.pending = null; app.go("reveal"); }),
-      button("もどる", () => app.go("create"), "btn secondary"),
+      info,
+      h("div", { class: "btn-row wide-right" },
+        button("もどる", () => app.go("create"), "btn secondary"),
+        button("この区分で入団", () => { d.pending = null; app.go("reveal"); })),
     ],
   };
 }

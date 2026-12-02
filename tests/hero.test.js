@@ -59,11 +59,11 @@ export const tests = {
   "スロット：確率の合計は1、当たりやすいほど金・虹が増える": () => {
     const lo = slotProbabilities(-1), mid = slotProbabilities(0), hi = slotProbabilities(1);
     for (const pr of [lo, mid, hi]) ok(Math.abs(pr.reduce((a, b) => a + b, 0) - 1) < 1e-9);
-    const goldUp = (pr) => pr[4] + pr[5] + pr[6];
+    const goldUp = (pr) => pr.reduce((a, x, i) => a + (CONFIG.slot.results[i].tier !== "normal" ? x : 0), 0);
     ok(goldUp(lo) < goldUp(mid) && goldUp(mid) < goldUp(hi));
   },
 
-  "スロット：上限の近くで半分、上限では虹のときだけ+1": () => {
+  "スロット：上限の近くで伸びが落ち、上限では虹のときだけ+1": () => {
     const { p } = newHero();
     p.age = 25; p.gtype = "normal";
     const spin = { value: 8, tier: "gold" };
@@ -73,7 +73,7 @@ export const tests = {
     p.ab.contact = 75;
     const near = abilityGain(p, "contact", spin, 1);
     equal(far, 8);
-    equal(near, 4);
+    ok(Math.abs(near - 8 * CONFIG.slot.nearCapMul) < 1e-9, `上限の近く ${near}`);
     p.ab.contact = 79;
     equal(abilityGain(p, "contact", spin, 1), 1, "上限は超えない");
     p.ab.contact = 80;
@@ -96,14 +96,16 @@ export const tests = {
     for (const k of ["power", "speed", "arm", "fielding", "mental"]) equal(p.ab[k], before[k], `${k} が変わった`);
     p.life.fatigue = 60;
     const r = playWeek(p, rng, { week: OFF_WEEK, action: "rest" });
-    equal(r.fatigue, 60 - 30 - CONFIG.fatigue.weeklyRecovery);
+    const REST = CONFIG.actions.find((a) => a.id === "rest").fatigue;
+    equal(r.fatigue, 60 + REST - CONFIG.fatigue.weeklyRecovery);
   },
 
   "週：試合に出ると1試合ごとに疲れる": () => {
     const { rng, p } = newHero("games");
     p.life.fatigue = 10;
     const r = playWeek(p, rng, { week: 15, action: "rest", games: 6 });
-    equal(r.fatigue, Math.max(0, 10 - 30 + 6 * CONFIG.fatigue.perGame - CONFIG.fatigue.weeklyRecovery));
+    const REST = CONFIG.actions.find((a) => a.id === "rest").fatigue;
+    equal(r.fatigue, Math.max(0, 10 + REST + 6 * CONFIG.fatigue.perGame - CONFIG.fatigue.weeklyRecovery));
   },
 
   "週：特打・特守はキャンプ中だけ、遊びはお金がかかる": () => {

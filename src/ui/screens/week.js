@@ -3,7 +3,7 @@ import { h, button, card, setChildren } from "../dom.js";
 import { CONFIG } from "../../core/config.js";
 import { weekLabel } from "../../core/calendar.js";
 import { heroOf, startWeek, nextGame, finishWeek } from "../../core/career.js";
-import { abilityName, statusName, conditionName, team, teamShort, gameLine, batLine, leagueName, f3, ACTION_ICON, CONDITION_ICON, STATUS_ICON } from "../format.js";
+import { abilityName, statusName, conditionName, team, teamShort, gameLine, batLine, shortLine, leagueName, f3, ACTION_ICON, CONDITION_ICON, STATUS_ICON } from "../format.js";
 import { avatar } from "../avatar.js";
 import { lineOps } from "../../core/hero/trust.js";
 
@@ -142,7 +142,8 @@ function resultMark(r, myTeam) {
   return h("span", { class: `wl ${win ? "win" : "lose"}` }, win ? "勝" : "負");
 }
 
-function gameCard(G, r, heroLine, title) {
+/** 1試合を1行で。押すとスコアの表と勝ち負けの投手が開く */
+function gameRow(G, r, heroLine, title) {
   const p = heroOf(G);
   const L = G.L;
   const pname = (id) => (id && L.players[id] ? L.players[id].name : null);
@@ -150,14 +151,22 @@ function gameCard(G, r, heroLine, title) {
   const theirs = r.home === p.teamId ? r.awayScore : r.homeScore;
   const opp = r.home === p.teamId ? r.away : r.home;
   const pitchers = [r.win && `勝 ${pname(r.win)}`, r.lose && `負 ${pname(r.lose)}`, r.save && `S ${pname(r.save)}`].filter(Boolean).join("　");
-  return h("section", { class: "card game" },
-    h("div", { class: "game-head" },
+  return h("details", { class: "game-row" },
+    h("summary", {},
       resultMark(r, p.teamId),
-      h("span", {}, `${title ? title + "　" : ""}vs ${teamShort(opp)}`),
-      h("span", { class: "score" }, `${mine} - ${theirs}`)),
-    linescore(r),
-    pitchers ? h("p", { class: "muted small" }, pitchers) : null,
-    h("p", { class: "hero-line" }, "⚾ ", h("strong", {}, p.name), "　", heroLine ? gameLine(heroLine) : "出番なし"));
+      h("span", { class: "opp" }, `${title ? title + " " : ""}vs ${teamShort(opp)}${r.walkoff ? "（サヨナラ）" : ""}`),
+      h("span", { class: "score" }, `${mine}-${theirs}`),
+      h("span", { class: "line" }, `⚾ ${heroLine ? gameLine(heroLine) : "出番なし"}`)),
+    h("div", { class: "detail" }, linescore(r), pitchers ? h("p", { class: "muted small" }, pitchers) : null));
+}
+
+/** 何試合かの一覧カード */
+function gameList(G, rows, heading) {
+  const wins = rows.filter((x) => !x.r.tie && (x.r.home === heroOf(G).teamId) === (x.r.homeScore > x.r.awayScore)).length;
+  const ties = rows.filter((x) => x.r.tie).length;
+  return h("section", { class: "card games" },
+    h("h2", { style: "margin-top:8px" }, `${heading}　${wins}勝${rows.length - wins - ties}敗${ties ? ties + "分" : ""}`),
+    rows.map((x) => gameRow(G, x.r, x.heroLine, x.title)));
 }
 
 const STAGE = { first: "第1ステージ", final: "ファイナル", series: "日本シリーズ" };
@@ -181,7 +190,7 @@ export function gamesScreen(app) {
   } else if (kind === "postseason") {
     const g = played[0];
     if (!g.games.length) body.push(card("ポストシーズン", h("p", {}, `${team(p.teamId)}は出場していない。`)));
-    for (const x of g.games) body.push(gameCard(G, x, x.heroLine, STAGE[x.stage]));
+    else body.push(gameList(G, g.games.map((x) => ({ r: x, heroLine: x.heroLine, title: STAGE[x.stage] })), "🏆 ポストシーズン"));
     const post = G.L.post;
     if (post && post.done) body.push(card("日本一", h("p", {}, `${team(post.champion)}が日本一！`)));
     const line = G.ws.perf.post;
@@ -189,7 +198,9 @@ export function gamesScreen(app) {
   } else {
     const farmGames = played.filter((g) => g.level === "farm");
     const shown = played.filter((g) => g.level !== "farm" && g.result);
-    for (const g of shown) body.push(gameCard(G, g.result, g.heroLine, g.kind === "exhibition" ? "オープン戦" : null));
+    if (shown.length) body.push(gameList(G, shown.map((g) => ({ r: g.result, heroLine: g.heroLine })), shown[0].kind === "exhibition" ? "🌸 オープン戦" : "⚾ 今週の試合"));
+    const tot = G.ws.perf[shown.length && shown[0].kind === "exhibition" ? "ex" : "active"];
+    if (shown.length && tot.pa) body.push(h("p", { class: "small", style: "margin:0 4px 8px" }, `${p.name}：${gameLine(tot)}（OPS ${f3(lineOps(tot))}）`));
     if (farmGames.length) {
       const l = G.ws.perf.farm;
       body.push(card(`二軍の試合（${farmGames.length}試合）`,
@@ -262,31 +273,30 @@ export function yearEndScreen(app) {
   const season = y.season;
 
   if (y.heroTitles.length) body.push(h("div", { class: "banner" }, h("strong", {}, "🏆 表彰　"), y.heroTitles.join("・")));
-  body.push(card(`📊 ${y.year}年目の成績`,
-    h("dl", { class: "kv" },
-      h("dt", {}, "一軍"), h("dd", { class: "small" }, season ? batLine(season.s) : "—"),
-      h("dt", {}, "二軍"), h("dd", { class: "small" }, season ? batLine(season.fs) : "—"))));
-
-  if (y.standings) {
-    const lg = CONFIG.teams[p.teamId].league;
-    const rows = y.standings[lg].map((x, i) => h("tr", { class: x.teamId === p.teamId ? "me" : "" },
-      h("td", {}, `${i + 1} ${teamShort(x.teamId)}`), h("td", {}, x.w), h("td", {}, x.l), h("td", {}, x.t)));
-    body.push(card(`🏁 ${leagueName(lg)} 最終順位`,
-      h("table", { class: "table" }, h("thead", {}, h("tr", {}, h("th", {}, "球団"), h("th", {}, "勝"), h("th", {}, "負"), h("th", {}, "分"))), h("tbody", {}, rows)),
-      y.seriesWinner !== null ? h("p", { style: "margin-top:8px" }, `👑 日本一：${team(y.seriesWinner)}`) : null));
-  }
-
-  if (y.awards) {
-    const items = [];
-    for (const m of y.awards.mvp) items.push(h("dt", {}, `MVP（${CONFIG.leagues[m.league].short}）`), h("dd", { class: "small" }, `${m.name}（${m.teamId !== null ? teamShort(m.teamId) : ""}）`));
-    for (const m of y.awards.rookie) items.push(h("dt", {}, `新人王（${CONFIG.leagues[m.league].short}）`), h("dd", { class: "small" }, `${m.name}（${m.teamId !== null ? teamShort(m.teamId) : ""}）`));
-    body.push(card("🎖️ 表彰", h("dl", { class: "kv" }, items)));
-  }
-
-  const loss = Object.entries(y.decline || {});
-  if (loss.length) body.push(card("📉 衰え", h("p", {}, "年齢とともに、能力が少し落ちた。"), h("p", { class: "small" }, loss.map(([k, v]) => h("span", { class: "down", style: "margin-right:10px" }, `${abilityName(k)} ${Math.round(v * 10) / 10}`)))));
   for (const n of y.news) body.push(h("div", { class: "banner red" }, n.text));
 
-  body.push(button(`${G.L.year}年目へ（${p.age}歳）`, () => { app.S.flow = null; app.go("home"); }));
+  // 自分の成績と、年齢による衰え
+  const loss = Object.entries(y.decline || {});
+  body.push(h("section", { class: "card info-grid" },
+    h("div", {}, h("span", { class: "muted small" }, `⚾ ${y.year}年目 一軍`), h("div", {}, season ? shortLine(season.s) : "—")),
+    h("div", {}, h("span", { class: "muted small" }, "🏟️ 二軍"), h("div", {}, season ? shortLine(season.fs) : "—")),
+    loss.length ? h("div", { class: "small", style: "grid-column:1/-1" }, "📉 衰え：", loss.map(([k, v]) => h("span", { class: "down", style: "margin-right:8px" }, `${abilityName(k)} ${Math.round(v * 10) / 10}`))) : null));
+
+  // 最終順位・日本一・MVP・新人王
+  const lg = CONFIG.teams[p.teamId].league;
+  const items = [];
+  if (y.awards) {
+    for (const m of y.awards.mvp) items.push(`MVP（${CONFIG.leagues[m.league].short}）${m.name}`);
+    for (const m of y.awards.rookie) items.push(`新人王（${CONFIG.leagues[m.league].short}）${m.name}`);
+  }
+  body.push(card(`🏁 ${leagueName(lg)} 最終順位`,
+    y.standings ? h("table", { class: "table" },
+      h("thead", {}, h("tr", {}, h("th", {}, "球団"), h("th", {}, "勝"), h("th", {}, "負"), h("th", {}, "分"))),
+      h("tbody", {}, y.standings[lg].map((x, i) => h("tr", { class: x.teamId === p.teamId ? "me" : "" },
+        h("td", {}, `${i + 1} ${teamShort(x.teamId)}`), h("td", {}, x.w), h("td", {}, x.l), h("td", {}, x.t))))) : null,
+    y.seriesWinner !== null ? h("p", { class: "small", style: "margin:6px 0 0" }, `👑 日本一：${team(y.seriesWinner)}`) : null,
+    items.length ? h("p", { class: "small muted", style: "margin:2px 0 0" }, `🎖️ ${items.join("　")}`) : null));
+
+  body.push(h("div", { class: "sticky-cta" }, button(`${G.L.year}年目へ（${p.age}歳）`, () => { app.S.flow = null; app.go("home"); })));
   return { title: "シーズン終了", sub: `${y.year}年目`, body };
 }

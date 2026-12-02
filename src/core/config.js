@@ -84,15 +84,14 @@ export const CONFIG = {
     { id: "weights", name: "筋トレ", grows: { power: 0.7, arm: 0.7 }, fatigue: 15, injuryMul: 1.5 },
     { id: "mental", name: "メンタルトレーニング", grows: { mental: 1 }, fatigue: 6 },
     { id: "special", name: "特打・特守", grows: "choose", fatigue: 20, campOnly: true, growthMul: 1.3, slotBonus: 0.3 },
-    { id: "rest", name: "休養", grows: null, fatigue: -30, conditionUp: 0.25, motivation: 3 },
+    { id: "rest", name: "休養", grows: null, fatigue: -40, conditionUp: 0.25, motivation: 3 },
     { id: "play", name: "遊びに行く", grows: null, fatigue: -15, cost: [3, 10], motivation: 15 },
   ],
   extraPractice: { growthMul: 1.5, fatigueMul: 1.5 }, // 居残り練習
 
-  // ---- スロット ----
+  // ---- スロット（6段階。外れの +0 はなし。2026-12-03 遊んでもらった感想で変更） ----
   slot: {
     results: [
-      { value: 0, tier: "normal" },
       { value: 1, tier: "normal" },
       { value: 2, tier: "normal" },
       { value: 3, tier: "normal" },
@@ -101,8 +100,8 @@ export const CONFIG = {
       { value: 12, tier: "rainbow" },
     ],
     // 出やすさ：weights[i] × exp(当たりやすさ × lean[i])。当たりやすさが上がるほど右（金・虹）に寄る
-    weights: [50, 30, 10, 5, 3.5, 1.2, 0.3],
-    lean: [-1, -0.6, -0.2, 0.2, 0.8, 1.2, 1.6],
+    weights: [80, 10.5, 3.5, 4.2, 1.4, 0.4],
+    lean: [-0.8, -0.2, 0.3, 0.8, 1.2, 1.6],
     // 当たりやすさの足し引き
     luck: {
       condition: [-0.4, -0.2, 0, 0.2, 0.4], // 絶不調〜絶好調
@@ -115,13 +114,13 @@ export const CONFIG = {
     ageMul: [[22, 1.3], [26, 1.0], [29, 0.7], [Infinity, 0.4]],
     // 成長の型ごとの年齢の効き方（ageMul に掛ける）
     typeAgeMul: {
-      early: [[21, 1.0], [25, 1.05], [Infinity, 0.7]],
-      normal: [[20, 0.75], [22, 0.9], [Infinity, 1.0]],
+      early: [[21, 0.9], [25, 1.05], [Infinity, 0.7]],
+      normal: [[20, 0.65], [22, 0.85], [Infinity, 1.0]],
       late: [[22, 0.55], [24, 0.8], [29, 1.45], [Infinity, 1.1]],
       genius: [[Infinity, 1.0]],
     },
-    nearCapRange: 10, // 上限まで残りこれ未満で伸びが半分
-    nearCapMul: 0.5,
+    nearCapRange: 20, // 上限まで残りこれ未満で伸びが nearCapMul 倍
+    nearCapMul: 0.33,
     atCapRainbow: 1, // 上限に達したら、虹のときだけこれだけ伸びる
   },
 
@@ -135,7 +134,8 @@ export const CONFIG = {
     fatigueScale: 80,
   },
   motivation: { start: 60, min: 0, max: 100, drift: 0.1, center: 55, practice: -1, injury: -15 },
-  fatigue: { min: 0, max: 100, perGame: 4, warnAt: 70, weeklyRecovery: 6, start: 10 },
+  // perGame は仕様では +4 だったが、シーズン中ほぼ毎週休養になったので +2 に（2026-12-03）
+  fatigue: { min: 0, max: 100, perGame: 2, warnAt: 70, weeklyRecovery: 6, start: 10 },
   injury: {
     threshold: 50, // 疲労がこれを超えると判定
     base: 0.01,

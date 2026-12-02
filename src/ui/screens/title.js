@@ -105,13 +105,49 @@ export async function doImport(app, text, slot) {
   }
 }
 
+/**
+ * 読み込みの小窓：文字列を貼り付けて読み込む。fixedSlot があればその枠に、なければ枠を選ぶ
+ * @returns Promise<{ G, slot } | null>
+ */
+export function importDialog(app, fixedSlot = null) {
+  return new Promise((resolve) => {
+    const slots = listSlots();
+    let target = fixedSlot ?? Math.max(0, slots.findIndex((m) => !m));
+    const area = h("textarea", { class: "input", placeholder: "YML1. で始まる文字列を貼り付け", style: "min-height:96px" });
+    const pick = fixedSlot === null ? h("div", { class: "choices three", style: "margin-top:8px" }, slots.map((m, i) => {
+      const b = h("button", { class: "choice", type: "button", "aria-pressed": String(i === target), onclick: () => {
+        target = i;
+        for (const x of pick.children) x.setAttribute("aria-pressed", String(x === b));
+      } }, `セーブ ${i + 1}`, h("span", { class: "sub" }, m ? "上書き" : "空き"));
+      return b;
+    })) : null;
+    const close = (v) => { overlay.remove(); resolve(v); };
+    const overlay = h("div", { class: "overlay", role: "dialog", "aria-modal": "true" },
+      h("div", { class: "dialog" },
+        h("p", {}, "書き出しておいた文字列を貼り付けると、その時点から再開できます。"),
+        area,
+        pick,
+        h("div", { class: "dialog-buttons", style: "margin-top:12px" },
+          button("やめる", () => close(null), "btn secondary"),
+          button("読み込む", async () => {
+            const m = listSlots()[target];
+            if (m && !(await confirmDialog(`セーブ ${target + 1} の「${m.name}」を上書きします。`, "上書きする"))) return;
+            const G = await doImport(app, area.value, target);
+            if (G) close({ G, slot: target });
+          }))));
+    document.body.append(overlay);
+  });
+}
+
 export function manageScreen(app) {
   const slots = listSlots();
-  const rows = slots.map((meta, i) => card(`セーブ ${i + 1}`,
-    meta
-      ? h("p", {}, `${meta.name}（${meta.team}）${meta.year}年目 ${meta.age}歳・${meta.status}`, h("br"), h("span", { class: "muted small" }, meta.career))
-      : h("p", { class: "muted" }, "空き"),
-    meta ? h("div", { class: "btn-row" },
+  const rows = slots.map((meta, i) => h("section", { class: "card slot-row" },
+    h("div", { class: "slot-info" },
+      h("strong", {}, `セーブ ${i + 1}`),
+      meta
+        ? h("div", { class: "small" }, `${meta.name}（${meta.team}）${meta.year}年目・${meta.status}`)
+        : h("div", { class: "muted small" }, "空き")),
+    meta ? h("div", { class: "slot-buttons" },
       button("書き出す", async () => {
         try { await showExport(app, await loadFromSlot(i)); } catch (e) { await alertDialog(e.message); }
       }, "btn small secondary"),
@@ -121,34 +157,15 @@ export function manageScreen(app) {
         app.refresh();
       }, "btn small danger")) : null));
 
-  let target = slots.findIndex((m) => !m);
-  if (target < 0) target = 0;
-  const area = h("textarea", { class: "input", placeholder: "YML1. で始まる文字列を貼り付け" });
-  const pick = h("div", { class: "choices" }, slots.map((m, i) => {
-    const b = h("button", { class: "choice", type: "button", "aria-pressed": String(i === target), onclick: () => {
-      target = i;
-      for (const x of pick.children) x.setAttribute("aria-pressed", String(x === b));
-    } }, `セーブ ${i + 1}`, h("span", { class: "sub" }, m ? "上書き" : "空き"));
-    return b;
-  }));
-  const importCard = card("読み込み",
-    h("p", { class: "muted small" }, "書き出しておいた文字列を貼り付けると、その時点から再開できます。"),
-    area,
-    h("p", { class: "muted small", style: "margin:10px 0 6px" }, "入れる枠"),
-    pick,
-    h("div", { class: "spacer" }),
-    button("読み込む", async () => {
-      const m = slots[target];
-      if (m && !(await confirmDialog(`セーブ ${target + 1} の「${m.name}」を上書きします。`, "上書きする"))) return;
-      const G = await doImport(app, area.value, target);
-      if (G) {
-        await alertDialog("読み込みました。");
-        app.refresh();
-      }
-    }));
-
   return {
     title: "セーブ管理",
-    body: [...rows, importCard, button("もどる", () => app.go("title"), "btn secondary")],
+    body: [
+      ...rows,
+      button("📋 文字列から読み込む", async () => {
+        const r = await importDialog(app);
+        if (r) { await alertDialog(`セーブ ${r.slot + 1} に読み込みました。`); app.refresh(); }
+      }, "btn secondary"),
+      button("もどる", () => app.go("title"), "btn secondary"),
+    ],
   };
 }

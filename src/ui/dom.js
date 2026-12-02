@@ -52,6 +52,15 @@ export function meter(label, value, max = 100, opts = {}) {
       h("div", { class: "meter-fill", style: `width:${pct}%` })));
 }
 
+/** 小さい横棒（3つ横に並べる用）：見出し・数字・棒 */
+export function miniMeter(label, value, max = 100, cls = "") {
+  const pct = Math.max(0, Math.min(100, (value / max) * 100));
+  return h("div", { class: "mini" + (cls ? " " + cls : "") },
+    h("div", { class: "mini-label" }, label),
+    h("div", { class: "mini-value" }, Math.round(value)),
+    h("div", { class: "meter-track" }, h("div", { class: "meter-fill", style: `width:${pct}%` })));
+}
+
 /** 確認の小窓。返り値は Promise<boolean> */
 export function confirmDialog(message, okLabel = "はい", cancelLabel = "やめる") {
   return new Promise((resolve) => {

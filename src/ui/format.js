@@ -24,6 +24,12 @@ export function batLine(s) {
   return `${s.g}試合 打率${f3(avg(s))} ${s.hr}本 ${s.rbi}打点 ${s.sb}盗塁 OPS${f3(ops(s))}`;
 }
 
+/** 短い成績：24試合 .309 3本 */
+export function shortLine(s) {
+  if (!s || !s.pa) return "出場なし";
+  return `${s.g}試合 ${f3(avg(s))} ${s.hr}本 ${s.rbi}点`;
+}
+
 /** 1試合の主人公の成績：4打数2安打1本塁打 */
 export function gameLine(l) {
   if (!l || !l.pa) return "出番なし";
