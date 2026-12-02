@@ -208,6 +208,22 @@ export const CONFIG = {
   // お金（万円）：年俸は月割りで毎月入る。寮費は毎月、用具代は年のはじめに
   money: { dormPerMonth: 5, equipmentPerYear: 30 },
 
+  // ---- 契約更改（12月のオフ） ----
+  contract: {
+    week: 38, // この週から交渉できる（最後の週までに決まらなければ、その場でサイン）
+    // 評価点（0〜100）
+    score: {
+      gamesWeight: 40, // 一軍の出場試合 ÷ 143 × これ
+      opsBase: 0.65, opsMul: 150, opsFullPA: 300, // （OPS − opsBase）× opsMul。打席が opsFullPA 未満なら打席数に比例して効かせる
+      title: 15, mvp: 20, rookie: 20, allStar: 5, bestNine: 10, goldGlove: 8,
+      trustMul: 0.1,
+    },
+    raiseCenter: 30, // 増減率 =（評価点 − 30）÷ 100
+    minRate: -0.25, maxRate: 1.0,
+    ask: { extra: 0.1, chanceMin: 0.1, chanceMax: 0.9, failTrust: -5 }, // 増額を求める：通れば +10%。通る確率 =（評価点 − 30）÷ 70
+    holdMax: 2,
+  },
+
   // ---- 特殊能力（名前はすべて本作オリジナル） ----
   // kind：grade（A〜G の段階。D が普通で効果なし）/ plus（持っていれば得）/ minus（持っていると損）/ super（plus の強い版）
   // practice：きっかけがたまる練習（伸ばす能力）。base：上位型の元になる能力

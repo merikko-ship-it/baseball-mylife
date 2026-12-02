@@ -8,6 +8,7 @@ import { addStats, blankBatting } from "../../core/league/stats.js";
 import { team, teamShort, leagueName, avg, obp, ops, f3, statusName, abilityName, NEWS_ICON } from "../format.js";
 import { showExport, importDialog } from "./title.js";
 import { skillTable } from "../skillview.js";
+import { PAPER_NAME, issueList } from "../../core/newspaper.js";
 
 // ---------------------------------------------------------------- 成績
 
@@ -98,21 +99,86 @@ export function statsScreen(app, params) {
   return { title: "成績", sub: weekLabel(G.L.year, G.week), body };
 }
 
-// ---------------------------------------------------------------- できごと（新聞は M8）
+// ---------------------------------------------------------------- 新聞（スロットスポーツ）とできごと
 
-export function newsScreen(app) {
+/** 号の日付を短く：今年なら「8月第1週」、前の年なら「2年目8月」 */
+function shortDate(G, x) {
+  const l = weekLabel(x.year, Math.min(x.week, 40));
+  const m = /^(\d+)年目 (\d+)月 第(\d+)週$/.exec(l);
+  if (!m) return l;
+  return x.year === G.L.year ? `${m[2]}月第${m[3]}週` : `${m[1]}年目${m[2]}月`;
+}
+
+function issueFront(G, x) {
+  const p = heroOf(G);
+  return [
+    h("section", { class: "paper" },
+      h("div", { class: "paper-mast" }, h("span", { class: "paper-name" }, PAPER_NAME), h("span", { class: "paper-date" }, `${weekLabel(x.year, Math.min(x.week, 40))}${x.kind === "weekly" ? "・週末号" : ""}`)),
+      h("h2", { class: "paper-head" + (x.pr <= 3 ? " big" : "") }, x.head),
+      h("p", { class: "paper-sub" }, x.sub),
+      h("div", { class: "paper-body" }, x.body.map((t) => h("p", {}, t))),
+      h("div", { class: "paper-box" },
+        h("strong", {}, `${p.name}（${teamShort(p.teamId)}）`),
+        x.box.today ? h("div", {}, `今日：${x.box.today}`) : null,
+        h("div", {}, `今季：${x.box.season}`))),
+  ];
+}
+
+function issueInside(G, x) {
+  const p = heroOf(G);
+  const out = [];
+  if (x.scores && x.scores.length) {
+    out.push(card("⚾ この日の試合", h("table", { class: "table" }, h("tbody", {}, x.scores.map(([a, as, hm, hs]) =>
+      h("tr", { class: a === p.teamId || hm === p.teamId ? "me" : "" }, h("td", {}, teamShort(a)), h("td", {}, as), h("td", { style: "text-align:center" }, "-"), h("td", {}, hs), h("td", {}, teamShort(hm))))))));
+  }
+  if (x.standings) {
+    out.push(card(`🏁 ${leagueName(CONFIG.teams[p.teamId].league)}`, h("table", { class: "table standings" }, h("tbody", {}, x.standings.map(([t, w, l, tie], i) =>
+      h("tr", { class: t === p.teamId ? "me" : "" }, h("td", {}, `${i + 1} ${teamShort(t)}`), h("td", {}, `${w}勝${l}敗${tie ? tie + "分" : ""}`)))))));
+  }
+  if (x.leaders) {
+    const NAME = { avg: "打率", hr: "本塁打", rbi: "打点" };
+    out.push(card("📊 打撃部門", h("div", { class: "leaders3" }, x.leaders.map(([cat, list]) =>
+      h("div", {}, h("div", { class: "muted small" }, NAME[cat]), list.map(([name, t, v, me]) => h("div", { class: me ? "small up" : "small" }, `${String(name).split(" ")[0]} ${v}`)))))));
+  }
+  if (!out.length) out.push(card(null, h("p", { class: "muted small" }, "この号の中面はありません（節目の号は1面だけ残しています）")));
+  return out;
+}
+
+export function newsScreen(app, params) {
   const G = app.S.G;
-  const log = (G.log || []).slice().reverse();
-  return {
-    title: "できごと",
-    sub: weekLabel(G.L.year, G.week),
-    body: [
-      h("div", { class: "banner" }, "スポーツ新聞は準備中です。今はできごとの記録だけを見られます。"),
-      card(null, log.length
-        ? log.slice(0, 100).map((n) => h("div", { class: "news-item" }, h("div", { class: "when" }, weekLabel(n.year, Math.min(n.week, 40))), `${NEWS_ICON[n.type] || ""} ${n.text}`))
-        : h("p", { class: "muted" }, "まだ何もありません")),
-    ],
-  };
+  const view = params.view || "front";
+  const list = issueList(G);
+  const cur = list.find((x) => x.id === params.issue) || list[0];
+  const go = (patch) => app.go("news", { ...params, ...patch });
+  const body = [seg([["front", "1面"], ["inside", "中面"], ["back", "過去の号"], ["log", "できごと"]], view, (v) => go({ view: v, page: 0 }))];
+  if (view === "front" || view === "inside") {
+    if (!cur) body.push(card(null, h("p", { class: "muted" }, "まだ新聞は出ていません。一軍の試合に出た日と、毎週末に発行されます。")));
+    else body.push(...(view === "front" ? issueFront(G, cur) : issueInside(G, cur)));
+  } else if (view === "back") {
+    // 7号ずつ
+    const PER = 7;
+    const pages = Math.max(1, Math.ceil(list.length / PER));
+    const page = Math.min(params.page || 0, pages - 1);
+    body.push(h("section", { class: "card compact issue-list" }, list.length
+      ? list.slice(page * PER, page * PER + PER).map((x) => h("button", { type: "button", class: "issue-row" + (cur && x.id === cur.id ? " on" : ""), onclick: () => go({ view: "front", issue: x.id }) },
+        h("span", { class: "muted small" }, shortDate(G, x)), h("span", { class: x.pr <= 3 ? "issue-big" : "" }, x.head)))
+      : h("p", { class: "muted" }, "まだありません")));
+    if (pages > 1) body.push(h("div", { class: "btn-row" },
+      button("← 新しい号", () => go({ page: page - 1 }), "btn small secondary", { disabled: page === 0 }),
+      button(`古い号 →（${page + 1}/${pages}）`, () => go({ page: page + 1 }), "btn small secondary", { disabled: page >= pages - 1 })));
+  } else {
+    const log = (G.log || []).slice().reverse();
+    const PER = 8;
+    const pages = Math.max(1, Math.ceil(log.length / PER));
+    const page = Math.min(params.page || 0, pages - 1);
+    body.push(card(null, log.length
+      ? log.slice(page * PER, page * PER + PER).map((n) => h("div", { class: "news-item" }, h("div", { class: "when" }, weekLabel(n.year, Math.min(n.week, 40))), `${NEWS_ICON[n.type] || ""} ${n.text}`))
+      : h("p", { class: "muted" }, "まだ何もありません")));
+    if (pages > 1) body.push(h("div", { class: "btn-row" },
+      button("← 新しい", () => go({ page: page - 1 }), "btn small secondary", { disabled: page === 0 }),
+      button(`古い →（${page + 1}/${pages}）`, () => go({ page: page + 1 }), "btn small secondary", { disabled: page >= pages - 1 })));
+  }
+  return { title: "新聞", sub: weekLabel(G.L.year, G.week), body };
 }
 
 // ---------------------------------------------------------------- 設定

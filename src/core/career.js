@@ -14,6 +14,8 @@ import { createHero } from "./hero/create.js";
 import { practiceWeek, finishHeroWeek, heroYearEnd } from "./hero/week.js";
 import { initTrust, weeklyTrust, reviewStatus, recordWeek, blankLine, tallyPA } from "./hero/trust.js";
 import { ensureMentor, weeklyEvents, finishWinter, lastLesson } from "./hero/events.js";
+import { openContract, closeContract } from "./hero/contract.js";
+import { gameIssue, weeklyIssue, archiveSeason, milestonesCrossed } from "./newspaper.js";
 
 const EXHIBITION_GAMES = 4; // オープン戦の週の試合数
 
@@ -75,6 +77,16 @@ function heroHooks(G, line, cfg, live = null, pause = false) {
       }
     },
     afterPA(ctx, r) {
+      // 新聞の材料：主人公の球団のリードの移り変わりと、試合の最後の打席
+      if (ctx.batting) {
+        const myTop = ctx.batting.teamId === p.teamId ? ctx.top : !ctx.top;
+        const myIdx = myTop ? 0 : 1;
+        const before = ctx.score[myIdx] - ctx.score[1 - myIdx];
+        const after = r.score[myIdx] - r.score[1 - myIdx];
+        if (before <= 0 && after > 0) line.leadBy = ctx.batter === p ? "hero" : "other";
+        else if (after <= 0) line.leadBy = null;
+        line.lastPA = { hero: ctx.batter === p, scored: r.scored, ev: r.ev };
+      }
       if (ctx.batter !== p) return;
       const diffBefore = Math.abs(ctx.score[0] - ctx.score[1]);
       tallyPA(line, r.ev, r.scored, ctx.inning >= 7 && diffBefore <= 2);
@@ -220,6 +232,7 @@ function* gameGen(G, interactive, live, cfg) {
     const list = p.level === "farm" ? farmResults : results;
     const g = list.find((x) => x.home === p.teamId || x.away === p.teamId);
     out = { kind, level: p.level, day: L.day - 1, result: g ? { home: g.home, away: g.away, ...summarize(g.res) } : null };
+    if (p.level === "active") out.dayScores = results.map((x) => ({ home: x.home, away: x.away, hs: x.res.homeScore, as: x.res.awayScore }));
     if (L.day % 6 === 0) weeklyRosterMoves(L, cfg);
   } else if (kind === "exhibition") {
     // オープン戦：主人公の球団の一軍に主人公を加えて、ほかの球団と戦う（成績には数えない）
@@ -268,8 +281,23 @@ function* gameGen(G, interactive, live, cfg) {
   line.games = appeared;
   const lv = out.level === "active" ? "active" : out.level === "farm" ? "farm" : out.level === "ex" ? "ex" : out.level === "post" ? "post" : "allStar";
   const P = ws.perf[lv];
-  for (const k in P) P[k] += line[k] || 0;
+  for (const k in P) P[k] += typeof line[k] === "number" ? line[k] : 0;
+  // 新聞の材料（一軍の公式戦に出た日）
+  if (out.level === "active" && appeared && out.result) {
+    const r = out.result, won = (r.home === p.teamId) === (r.homeScore > r.awayScore) && !r.tie;
+    out.facts = {
+      walkoff: !!(r.walkoff && r.home === p.teamId && line.lastPA && line.lastPA.hero && line.lastPA.scored > 0),
+      walkoffHr: !!(r.walkoff && line.lastPA && line.lastPA.hero && line.lastPA.ev === "HR"),
+      goAhead: won && line.leadBy === "hero",
+      firstHit: line.h > 0 && (p.c.h || 0) + p.s.h - line.h === 0,
+      firstHr: line.hr > 0 && (p.c.hr || 0) + p.s.hr - line.hr === 0,
+      milestones: milestonesCrossed(p, line),
+    };
+  }
+  delete line.leadBy;
+  delete line.lastPA;
   out.heroLine = line;
+  if (out.facts) gameIssue(G, out);
   ws.gamesLeft--;
   ws.games.push(out);
   return out;
@@ -296,9 +324,15 @@ export function finishWeek(G, cfg = CONFIG) {
   if (status) news.push({ type: "status", text: status.reason, from: status.from, to: status.to });
   const ev = weeklyEvents(G, rep, ws.perf, info, rng, cfg);
   news.push(...ev.news);
+  // 契約更改の時期（次の週から交渉できる）
+  if (G.week === cfg.contract.week - 1) {
+    const c = openContract(G, cfg);
+    news.push({ type: "contract", text: `契約更改の時期が来た（評価点 ${c.score}）` });
+  }
 
   const money = payMonth(G, info, cfg);
   const summary = { year: L.year, week: G.week, rep, perf: ws.perf, games: ws.games, trust, status, news, money, awakening: ev.awakening, yearEnd: null };
+  summary.issue = weeklyIssue(G, summary).id;
   if (rep.injury) news.push({ type: "injury", text: `ケガ（${rep.injury.name}・${rep.injury.weeks}週）` });
   for (const e of rep.skillEvents || []) if (e.type !== "cue") news.push({ type: "skill", text: e.text });
   // できごとの記録（画面の「できごと」に出す）
@@ -352,7 +386,7 @@ function yearEnd(G, cfg) {
     seriesWinner: L.post ? L.post.champion : null,
     heroTitles: p.titles.filter((t) => t.year === L.year).map((t) => t.name),
     standings: L.history[0] && L.history[0].year === L.year ? L.history[0].standings : null,
-    news: finishWinter(p, cfg), // ウインターリーグの成果（衰えより先に）
+    news: [...closeContract(p), ...finishWinter(p, cfg)], // 契約更改の締めと、ウインターリーグの成果（衰えより先に）
     decline: heroYearEnd(p, G.rng, cfg),
   };
   // 先輩を控えておく（オフに引退したら「最後の教え」）
@@ -361,6 +395,7 @@ function yearEnd(G, cfg) {
   if (p.life.status === "ikusei" && L.year - p.joinedYear + 1 >= cfg.ikusei.releaseYears) {
     out.news.push({ type: "danger", text: "支配下登録されないまま3年目が終わった。戦力外の危機…" });
   }
+  archiveSeason(G); // 新聞は節目の号だけ残す
   out.leagueNews = offseason(L, G.rng, cfg); // 主人公の立場（一軍か二軍か）は次の年に持ち越す
   out.news.push(...lastLesson(G, savedMentor, G.rng, cfg));
   ensureMentor(G, cfg);

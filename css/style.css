@@ -424,7 +424,8 @@ textarea.input { min-height: 120px; font-size: 13px; font-family: ui-monospace, 
 .banner.red { background: #fbe9e6; border-color: #f0c2bb; }
 .banner-avatar { display: flex; gap: 12px; align-items: center; }
 .banner-action { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 6px 8px 6px 12px; }
-.banner-action span { font-size: 13px; }
+.banner-action > span { font-size: 13px; flex: none; }
+.todo { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .banner-action .btn { flex: none; width: auto; min-height: 36px; margin: 0; padding: 4px 14px; font-size: 14px; white-space: nowrap; box-shadow: 0 2px 0 var(--grass-2); }
 .banner .btn { margin-top: 8px; }
 .news-item { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
@@ -483,6 +484,27 @@ textarea.input { min-height: 120px; font-size: 13px; font-family: ui-monospace, 
 }
 .tab-icon { font-size: 20px; line-height: 1; }
 .tab[aria-current="page"] { color: var(--navy); font-weight: 700; }
+
+/* ---- 新聞（スロットスポーツ） ---- */
+.paper { background: #fffdf7; border: 1px solid #e6dfc8; border-radius: 6px; padding: 10px 14px 12px; margin-bottom: 8px; box-shadow: 0 1px 0 #e6dfc8; font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; }
+.paper-mast { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 3px double #b91c1c; padding-bottom: 4px; margin-bottom: 8px; }
+.paper-name { font-family: -apple-system, "Hiragino Sans", sans-serif; font-weight: 900; font-size: 18px; color: #b91c1c; letter-spacing: 0.08em; font-style: italic; }
+.paper-date { font-size: 11px; color: var(--muted); font-family: -apple-system, sans-serif; }
+.paper-head { margin: 4px 0 2px; font-size: 24px; line-height: 1.25; font-weight: 900; color: #111; font-family: -apple-system, "Hiragino Sans", sans-serif; }
+.paper-head.big { font-size: 30px; color: #b91c1c; }
+.paper-sub { margin: 0 0 6px; font-weight: 700; font-size: 15px; border-left: 4px solid #111; padding-left: 8px; }
+.paper-body p { margin: 0 0 4px; font-size: 14px; line-height: 1.6; text-indent: 1em; }
+.paper-box { margin-top: 8px; padding: 6px 10px; background: #f3efe2; border-radius: 4px; font-size: 13px; font-family: -apple-system, sans-serif; }
+.leaders3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.issue-list { padding: 4px 10px; }
+.issue-row { display: grid; grid-template-columns: 5.5em 1fr; gap: 6px; width: 100%; padding: 7px 2px; line-height: 1.4; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; font-size: 14px; cursor: pointer; }
+.issue-row:last-child { border-bottom: 0; }
+.issue-row.on { background: #eef6f1; }
+.issue-big { font-weight: 800; color: #b91c1c; }
+
+/* ---- 契約更改 ---- */
+.offer { text-align: center; }
+.offer-amount { font-size: 30px; font-weight: 900; color: var(--navy); font-variant-numeric: tabular-nums; line-height: 1.3; }
 
 /* ---- 覚醒の演出（暗転） ---- */
 body.dark { background: #05070c; }

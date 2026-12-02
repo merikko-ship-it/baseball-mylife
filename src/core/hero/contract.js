@@ -1,0 +1,108 @@
+// 契約更改（12月のオフ）：その年の評価点から年俸の提示額を決め、3択で交渉する
+// 金額はすべてゲーム内の設定（実在のルールには合わせない）
+import { CONFIG } from "../config.js";
+import { clamp } from "../league/player.js";
+import { ops } from "../league/stats.js";
+
+/**
+ * その年の評価点（0〜100）と内訳
+ * @param season その年の一軍成績（p.history の最後の s）
+ */
+export function evaluate(p, L, season, cfg = CONFIG) {
+  const S = cfg.contract.score;
+  const parts = [];
+  const add = (text, value) => { if (value) parts.push({ text, value: Math.round(value * 10) / 10 }); };
+  const s = season || { g: 0, pa: 0 };
+  add(`出場 ${s.g}試合`, (s.g / 143) * S.gamesWeight);
+  if (s.pa > 0) add(`打撃 OPS ${ops(s).toFixed(3).replace(/^0/, "")}`, (ops(s) - S.opsBase) * S.opsMul * Math.min(1, s.pa / S.opsFullPA));
+  const titles = p.titles.filter((t) => t.year === L.year).map((t) => t.name);
+  for (const t of titles) {
+    if (t === "MVP") add("MVP", S.mvp);
+    else if (t === "新人王") add("新人王", S.rookie);
+    else if (t.startsWith("ベストナイン")) add(t, S.bestNine);
+    else if (t.startsWith("守備の名手賞")) add(t, S.goldGlove);
+    else add(t, S.title);
+  }
+  if (L.allStar && L.allStar.year === L.year && L.allStar.rosters.some((r) => r.includes(p.id))) add("オールスター出場", S.allStar);
+  add(`監督の信頼度 ${Math.round(p.life.trust)}`, p.life.trust * S.trustMul);
+  const score = clamp(parts.reduce((a, b) => a + b.value, 0), 0, 100);
+  return { score: Math.round(score * 10) / 10, parts };
+}
+
+/** 評価点から提示額（万円） */
+export function offerFor(salary, score, ikusei, cfg = CONFIG) {
+  const C = cfg.contract;
+  const rate = clamp((score - C.raiseCenter) / 100, C.minRate, C.maxRate);
+  const min = ikusei ? cfg.ikusei.minSalary : cfg.minSalary;
+  return { rate, offer: Math.max(min, Math.round((salary * (1 + rate)) / 10) * 10) };
+}
+
+/** 契約更改を始める（12月の最初の週の前に呼ぶ） */
+export function openContract(G, cfg = CONFIG) {
+  const L = G.L, p = L.players[G.heroId];
+  const last = p.history && p.history.length ? p.history[p.history.length - 1] : null;
+  const season = last && last.year === L.year ? last.s : null;
+  const ev = evaluate(p, L, season, cfg);
+  const o = offerFor(p.life.salary, ev.score, p.ikusei, cfg);
+  p.life.contract = { year: L.year, score: ev.score, parts: ev.parts, before: p.life.salary, offer: o.offer, rate: o.rate, holds: 0, asked: false, done: false };
+  return p.life.contract;
+}
+
+/** その場でサイン。新しい年俸は翌年から */
+export function signContract(G) {
+  const p = G.L.players[G.heroId];
+  const c = p.life.contract;
+  if (!c || c.done) throw new Error("契約更改は終わっている");
+  c.done = true;
+  p.life.nextSalary = c.offer;
+  return c;
+}
+
+/** 増額を求める（1回だけ）。通れば提示額が上がる。断られると信頼度が下がる */
+export function askRaise(G, rng, cfg = CONFIG) {
+  const p = G.L.players[G.heroId];
+  const c = p.life.contract;
+  if (!c || c.done || c.asked) throw new Error("増額は求められない");
+  const A = cfg.contract.ask;
+  c.asked = true;
+  const chance = clamp((c.score - cfg.contract.raiseCenter) / 70, A.chanceMin, A.chanceMax);
+  if (rng.chance(chance)) {
+    c.offer = Math.round((c.offer * (1 + A.extra)) / 10) * 10;
+    c.raised = true;
+    return { ok: true, offer: c.offer };
+  }
+  p.life.trust = clamp(p.life.trust + A.failTrust, cfg.trust.min, cfg.trust.max);
+  return { ok: false, offer: c.offer };
+}
+
+/** 保留（翌週に再交渉。2回まで） */
+export function holdContract(G, cfg = CONFIG) {
+  const p = G.L.players[G.heroId];
+  const c = p.life.contract;
+  if (!c || c.done || c.holds >= cfg.contract.holdMax) throw new Error("これ以上は保留できない");
+  c.holds++;
+  c.holdWeek = G.week;
+  return c;
+}
+
+/** 交渉できる状態か（12月で、まだ決まっていない。保留した週はもう交渉しない） */
+export function contractPending(G) {
+  const p = G.L.players[G.heroId];
+  const c = p.life.contract;
+  return !!(c && !c.done && c.year === G.L.year && c.holdWeek !== G.week);
+}
+
+/** 年の終わり：決まっていなければサインし、新しい年俸に切り替える */
+export function closeContract(p) {
+  const c = p.life.contract;
+  const out = [];
+  if (c && !c.done) { c.done = true; p.life.nextSalary = c.offer; out.push({ type: "contract", text: `契約更改：期限までに答えず、提示額の${c.offer.toLocaleString("ja-JP")}万円でサイン` }); }
+  if (p.life.nextSalary) {
+    const before = p.life.salary;
+    p.life.salary = p.life.nextSalary;
+    p.life.nextSalary = null;
+    if (c) out.push({ type: "contract", text: `来季の年俸は${p.life.salary.toLocaleString("ja-JP")}万円（${p.life.salary >= before ? "+" : ""}${Math.round(((p.life.salary - before) / before) * 100)}%）` });
+  }
+  p.life.contract = null;
+  return out;
+}

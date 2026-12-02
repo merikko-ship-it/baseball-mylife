@@ -1,0 +1,208 @@
+// スポーツ新聞「スロットスポーツ」（架空の紙面）。主人公が一軍の試合に出た日と、毎週末に発行する。
+// 1面の大見出しは、その日いちばん大きなできごとから作る（上ほど優先）：
+//   1 優勝・日本一 / 2 サヨナラ打 / 3 プロ初安打・初本塁打、タイトル / 4 一軍昇格・スタメン抜てき / 5 猛打賞・2本塁打
+//   6 決勝打 / 7 ケガ・二軍降格 / 8 記録達成 / 9 球団やリーグの話題
+// 文章はすべて本作オリジナル。セーブが膨らまないよう、紙面は必要な分だけ残す
+import { CONFIG } from "./config.js";
+import { standings, leaders } from "./league/season.js";
+import { avg, f3 } from "./league/stats.js";
+
+export const PAPER_NAME = "スロットスポーツ";
+const SEASON_MILESTONES = { h: [100, 150, 200], hr: [10, 20, 30, 40, 50, 60], rbi: [100], sb: [30, 50] };
+const CAREER_MILESTONES = { h: [500, 1000, 1500, 2000, 2500, 3000], hr: [100, 200, 300, 400, 500, 600, 700, 800] };
+const STAT_NAME = { h: "安打", hr: "本塁打", rbi: "打点", sb: "盗塁" };
+
+const teamShort = (id) => CONFIG.teams[id].nickname;
+const family = (name) => String(name).split(" ")[0];
+
+function paper(G) {
+  if (!G.paper) G.paper = { seq: 0, issues: [], archive: [] };
+  return G.paper;
+}
+
+function pick(rng, arr) {
+  return arr[Math.floor(rng() * arr.length)];
+}
+
+/** 決まった乱数（同じ号は何度作っても同じ文になる） */
+function seeded(n) {
+  let x = (n * 2654435761) >>> 0;
+  return () => { x = (x * 1664525 + 1013904223) >>> 0; return x / 4294967296; };
+}
+
+/** 主人公の成績ボックス：今日の成績と今季の通算 */
+function heroBox(p, line) {
+  const s = p.s;
+  return {
+    today: line ? `${line.ab}打数${line.h}安打${line.hr ? ` ${line.hr}本塁打` : ""}${line.rbi ? ` ${line.rbi}打点` : ""}` : null,
+    season: `${s.g}試合 打率${f3(avg(s))} ${s.hr}本 ${s.rbi}打点`,
+  };
+}
+
+/** 節目の記録（この試合で越えたもの） */
+export function milestonesCrossed(p, line) {
+  const out = [];
+  for (const [k, list] of Object.entries(SEASON_MILESTONES)) {
+    const now = p.s[k] || 0, before = now - (line[k] || 0);
+    for (const m of list) if (before < m && now >= m) out.push(`今季${m}${STAT_NAME[k]}`);
+  }
+  for (const [k, list] of Object.entries(CAREER_MILESTONES)) {
+    const now = (p.c[k] || 0) + (p.s[k] || 0), before = now - (line[k] || 0);
+    for (const m of list) if (before < m && now >= m) out.push(`通算${m}${STAT_NAME[k]}`);
+  }
+  return out;
+}
+
+/**
+ * 試合の号（主人公が一軍の試合に出た日）
+ * @param game nextGame の out（result・heroLine・dayScores・facts）
+ */
+export function gameIssue(G, game) {
+  const L = G.L, p = L.players[G.heroId];
+  const r = game.result, line = game.heroLine, f = game.facts || {};
+  if (!r) return null;
+  const P = paper(G);
+  const id = ++P.seq;
+  const rng = seeded(id + L.year * 1000);
+  const mine = r.home === p.teamId ? r.homeScore : r.awayScore;
+  const theirs = r.home === p.teamId ? r.awayScore : r.homeScore;
+  const opp = teamShort(r.home === p.teamId ? r.away : r.home);
+  const my = teamShort(p.teamId);
+  const won = mine > theirs, tie = mine === theirs;
+  const nm = family(p.name);
+  const score = `${mine}-${theirs}`;
+  let pr = 9, head, sub, body;
+
+  if (f.walkoff) {
+    pr = 2;
+    head = f.walkoffHr ? `${nm} サヨナラ弾！` : pick(rng, [`${nm} サヨナラ打！`, `${nm} 劇的サヨナラ！`]);
+    sub = pick(rng, [`${opp}を${score}で下す`, `${r.innings}回裏、${opp}を沈めた`]);
+    body = [`${my}は${r.innings}回裏、${nm}が試合を決めた。`,
+      f.walkoffHr ? "打球はそのままスタンドへ。ダイヤモンドを回る間、ベンチの仲間が本塁で待ち構えた。" : pick(rng, ["打球が外野を転がる間に走者がかえり、ベンチから仲間が飛び出した。", "スタンドが総立ちになる一打だった。"]),
+      `${nm}「みんなが回してくれた打席。打つしかなかった」`];
+  } else if (f.firstHr || f.firstHit) {
+    pr = 3;
+    head = f.firstHr ? `${nm} プロ初アーチ！` : `${nm} プロ初安打！`;
+    sub = f.firstHr ? `記念の一発で${won ? "チームの勝利に貢献" : "存在感"}` : `${won ? "チームも" + score + "で勝利" : "苦しい試合で光った一本"}`;
+    body = [`${nm}が待望の${f.firstHr ? "プロ初本塁打" : "プロ初安打"}を記録した。`, `ボールは${pick(rng, ["ベンチに届けられ", "記念にもらい受け"])}、「一生の宝物です」と笑顔を見せた。`, `チームは${opp}に${score}で${won ? "勝利" : tie ? "引き分け" : "敗れた"}。`];
+  } else if (line.h >= 3 || line.hr >= 2) {
+    pr = 5;
+    head = line.hr >= 2 ? `${nm} ${line.hr}発！ 止まらない` : `${nm} ${line.h}安打 猛打賞`;
+    sub = won ? (mine - theirs >= 3 ? `${my}、${opp}に${score}で快勝` : `${my}、${opp}との接戦を${score}で制す`) : `${my}は${score}で${tie ? "引き分け" : "惜敗"}`;
+    body = [`${nm}が${line.ab}打数${line.h}安打${line.rbi ? `${line.rbi}打点` : ""}と大当たり。`, pick(rng, ["「ボールがよく見えている」と手ごたえを口にした。", "首脳陣も「今は何を投げられても打つ」と舌を巻いた。"]), `チームは${opp}に${score}で${won ? "勝利" : tie ? "引き分け" : "敗れた"}。`];
+  } else if (f.goAhead && won) {
+    pr = 6;
+    head = pick(rng, [`${nm} 決勝打`, `${nm}の一打で勝ち越し`]);
+    sub = `${my}、${opp}に${score}`;
+    body = [`同点の場面で${nm}が勝ち越しの一打を放った。`, "このリードを投手陣が守り切った。", `${nm}「つなぐ気持ちで打席に入った」`];
+  } else if (f.milestones && f.milestones.length) {
+    pr = 8;
+    head = `${nm} ${f.milestones[0]}`;
+    sub = `節目の記録に到達`;
+    body = [`${nm}が${f.milestones[0]}に到達した。`, "「通過点。もっと積み上げたい」と前を向いた。", `チームは${opp}に${score}で${won ? "勝利" : tie ? "引き分け" : "敗れた"}。`];
+  } else {
+    head = won ? pick(rng, [`${my} ${opp}を下す`, `${my}、${score}で白星`]) : tie ? `${my} ${opp}と引き分け` : pick(rng, [`${my} ${opp}に敗れる`, `${my}、あと一本が出ず`]);
+    sub = `${nm}は${line.pa ? `${line.ab}打数${line.h}安打` : "出番なし"}`;
+    body = [`${my}は${opp}と対戦し、${score}で${won ? "勝利" : tie ? "引き分け" : "敗れた"}。`, line.pa ? `${nm}は${line.ab}打数${line.h}安打${line.rbi ? `${line.rbi}打点` : ""}。` : `${nm}に出番はなかった。`];
+  }
+  // 記録は見出しにならなくても記事に添える
+  if (pr !== 8 && f.milestones && f.milestones.length) body.push(`この日、${f.milestones.join("・")}に到達した。`);
+
+  const issue = {
+    id, kind: "game", year: L.year, week: G.week, pr, head, sub, body,
+    box: heroBox(p, line),
+    scores: (game.dayScores || []).map((x) => [x.away, x.as, x.home, x.hs]),
+    standings: compactStandings(L, CONFIG.teams[p.teamId].league),
+  };
+  P.issues.push(issue);
+  return issue;
+}
+
+function compactStandings(L, lg) {
+  return standings(L, lg).map((x) => [x.teamId, x.rec.w, x.rec.l, x.rec.t]);
+}
+
+/**
+ * 週末の号（毎週）。その週のいちばん大きなできごと（昇格・ケガ・タイトル・日本一など）か、球団の話題
+ */
+export function weeklyIssue(G, sum) {
+  const L = G.L, p = L.players[G.heroId];
+  const P = paper(G);
+  const id = ++P.seq;
+  const rng = seeded(id + L.year * 1000);
+  const nm = family(p.name), my = teamShort(p.teamId);
+  const lg = CONFIG.teams[p.teamId].league;
+  let pr = 9, head, sub, body;
+  const st = sum.status;
+  const news = sum.news || [];
+  const champ = L.post && L.post.done && L.post.champion !== null && sum.week >= 35 ? L.post.champion : null;
+  const title = news.find((n) => n.type === "title");
+  const injury = news.find((n) => n.type === "injury");
+  const awaken = news.find((n) => n.type === "awaken");
+  const up = st && CONFIG.statuses.findIndex((x) => x.id === st.to) > CONFIG.statuses.findIndex((x) => x.id === st.from);
+
+  if (champ !== null && sum.week === 35) {
+    pr = 1;
+    head = champ === p.teamId ? `${my}、歓喜の日本一！` : `${teamShort(champ)}が日本一`;
+    sub = champ === p.teamId ? `${nm}も歓喜の輪に` : `${my}の挑戦は来季へ`;
+    body = champ === p.teamId ? [`${my}が日本シリーズを制し、日本一に輝いた。`, `${nm}は「このチームで勝てて本当によかった」と声を震わせた。`] : [`日本シリーズは${teamShort(champ)}が制した。`, `${my}は来季の巻き返しを誓う。`];
+  } else if (title) {
+    pr = 3;
+    head = `${nm} ${title.text.replace("を獲得！", "")}獲得！`;
+    sub = "シーズンの表彰が決まる";
+    body = [`今季の表彰が発表され、${nm}が${title.text.replace("を獲得！", "")}に輝いた。`, "「支えてくれた人たちに感謝したい」と喜びを語った。"];
+  } else if (awaken) {
+    pr = 4;
+    head = `${nm} 覚醒`;
+    sub = "首脳陣も驚く変身ぶり";
+    body = [`${nm}の動きが見違えるように変わった。`, awaken.text.replace("覚醒！ ", "") + "。", "コーチ「何かをつかんだようだ」"];
+  } else if (st && up) {
+    pr = 4;
+    head = st.to === "bench" ? `${nm} 一軍昇格 「チャンスはつかむ」` : st.to === "starter" ? `${nm} スタメン抜てき` : st.to === "core" ? `${nm} 中軸に座る` : `${nm} 支配下登録`;
+    sub = st.reason;
+    body = [`${nm}が${st.reason.replace("！", "")}。`, pick(rng, ["「ここからが勝負」と表情を引き締めた。", "首脳陣は「結果を出し続ければ使う」と期待を込めた。"])];
+  } else if (injury || (st && !up)) {
+    pr = 7;
+    head = injury ? `${nm} 無念の離脱` : `${nm} 二軍で再調整`;
+    sub = injury ? injury.text : st.reason;
+    body = injury ? [`${nm}が${injury.text.replace("ケガ", "けが")}で離脱することになった。`, "「早く戻れるように、できることをやる」と前を向いた。"] : [`${nm}が${st.reason}。`, "「もう一度、はい上がる」と巻き返しを誓った。"];
+  } else {
+    // 球団・リーグの話題
+    const sd = standings(L, lg);
+    const rank = sd.findIndex((x) => x.teamId === p.teamId) + 1;
+    const top = sd[0];
+    if (sum.week >= 9 && sum.week <= 33) {
+      head = rank === 1 ? `${my} 首位をがっちりキープ` : `${my}は${rank}位 首位${teamShort(top.teamId)}を追う`;
+      sub = `${CONFIG.leagues[lg].name} ${top.rec.w}勝${top.rec.l}敗の${teamShort(top.teamId)}が首位`;
+      body = [`${CONFIG.leagues[lg].name}は${teamShort(top.teamId)}が首位に立つ。`, rank === 1 ? `${my}は${sd[1] ? teamShort(sd[1].teamId) + "に" + sd[1].gb.toFixed(1) + "差" : ""}をつけている。` : `${my}は${sd[rank - 1].gb.toFixed(1)}ゲーム差の${rank}位。`];
+    } else {
+      head = sum.week < 9 ? `${my} 開幕へ着々` : `${my} 来季へ始動`;
+      sub = sum.week < 9 ? "キャンプ・オープン戦で競争" : "オフも汗を流す";
+      body = [`${my}の選手たちが${sum.week < 9 ? "開幕に向けて" : "来季に向けて"}汗を流している。`, `${nm}も「やることをやるだけ」と練習に打ち込んだ。`];
+    }
+  }
+
+  const issue = {
+    id, kind: "weekly", year: L.year, week: sum.week, pr, head, sub, body,
+    box: heroBox(p, null),
+    standings: compactStandings(L, lg),
+    leaders: ["avg", "hr", "rbi"].map((cat) => [cat, leaders(L, lg, cat, 3).map((x) => [x.p.name, x.p.teamId, cat === "avg" ? f3(x.value) : x.value, x.p.id === p.id ? 1 : 0])]),
+  };
+  P.issues.push(issue);
+  return issue;
+}
+
+/** シーズンの終わり：節目の号（見出しの優先度が高い号）だけ残し、今季の号を片づける */
+export function archiveSeason(G, keepPriority = 5, maxArchive = 80) {
+  const P = paper(G);
+  const keep = P.issues.filter((x) => x.pr <= keepPriority).map((x) => ({ ...x, scores: undefined, standings: undefined, leaders: undefined }));
+  P.archive = P.archive.concat(keep);
+  if (P.archive.length > maxArchive) P.archive.splice(0, P.archive.length - maxArchive);
+  P.issues = [];
+}
+
+/** 最新号と、読み返せる号の一覧（新しい順） */
+export function issueList(G) {
+  const P = paper(G);
+  return P.issues.concat(P.archive).slice().sort((a, b) => b.id - a.id);
+}

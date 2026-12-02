@@ -10,6 +10,7 @@ import { avatar, numberOf } from "../avatar.js";
 import { skillRow } from "../skillview.js";
 import { beginWeek } from "./week.js";
 import { acceptWinter, declineWinter } from "../../core/hero/events.js";
+import { contractPending } from "../../core/hero/contract.js";
 import { showExport } from "./title.js";
 
 const COND_CHIP = ["red", "red", "gray", "green", "gold"];
@@ -83,11 +84,14 @@ export function homeScreen(app) {
   if (life.injury) {
     body.push(h("div", { class: "banner red" }, `🩹 ケガ（${life.injury.name}）で離脱中。あと${life.injury.weeksLeft}週は休養しかできません。`));
   }
-  if (life.winterOffer) {
-    body.push(h("div", { class: "banner banner-action" }, h("span", {}, "🌏 ウインターリーグの誘い"), button("答える", () => winterDialog(app), "btn small")));
-  } else if (life.winter) {
-    body.push(h("div", { class: "banner small" }, `🌏 ウインターリーグ中（${life.winter.keys.map(abilityName).join("・")}）あと${life.winter.weeksLeft}週・手ごたえ ${life.winter.score}`));
-  }
+  // やること（契約更改・ウインターリーグの誘い）と、ウインターリーグ参加中の表示は1行にまとめる
+  const todo = [];
+  if (contractPending(G)) todo.push(button("📝 契約更改", () => app.go("contract"), "btn small"));
+  if (life.winterOffer) todo.push(button(todo.length ? "🌏 ウインター" : "🌏 ウインターリーグの誘い", () => winterDialog(app), "btn small"));
+  const left = life.winter
+    ? `🌏 ウインター中 あと${life.winter.weeksLeft}週・手ごたえ${life.winter.score}`
+    : todo.length > 1 ? "" : "やること";
+  if (todo.length || life.winter) body.push(h("div", { class: "banner banner-action" }, left ? h("span", {}, left) : null, todo.length ? h("div", { class: "todo" }, todo) : null));
 
   // 選手カード：アイコン・名前・立場・体調
   body.push(h("section", { class: "card hero-card" },
@@ -95,10 +99,10 @@ export function homeScreen(app) {
     h("div", { class: "hero-main" },
       h("div", { class: "hero-name" }, p.name, h("span", { class: "hero-num" }, `#${numberOf(p)}`)),
       h("div", { class: "muted small" }, `${team(p.teamId)}・${p.pos}・${p.age}歳`),
-      h("div", { class: "row", style: "margin-top:4px" },
+      h("div", { class: "row", style: "margin-top:4px;gap:4px" },
         h("span", { class: "chip" }, `${STATUS_ICON[life.status]} ${statusName(life.status)}`),
-        h("span", { class: `chip ${COND_CHIP[life.condition]}` }, `${CONDITION_ICON[life.condition]} ${conditionName(life.condition)}`))),
-    h("div", { class: "hero-week" }, h("span", { class: "chip gray" }, info.phase.name), h("span", { class: "small" }, weekGamesText(G, plan, p)))));
+        h("span", { class: `chip ${COND_CHIP[life.condition]}` }, `${CONDITION_ICON[life.condition]} ${conditionName(life.condition)}`),
+        h("span", { class: "chip gray", title: weekGamesText(G, plan, p) }, info.phase.name)))));
 
   const fat = Math.round(life.fatigue);
   body.push(h("section", { class: "card minis" },

@@ -1,0 +1,42 @@
+// 契約更改：評価点の内訳と提示額、3択（サイン・増額を求める・保留）
+import { h, button, card, alertDialog } from "../dom.js";
+import { CONFIG } from "../../core/config.js";
+import { weekLabel } from "../../core/calendar.js";
+import { heroOf } from "../../core/career.js";
+import { signContract, askRaise, holdContract } from "../../core/hero/contract.js";
+import { money } from "../format.js";
+import { avatar } from "../avatar.js";
+
+export function contractScreen(app) {
+  const G = app.S.G;
+  const p = heroOf(G);
+  const c = p.life.contract;
+  if (!c) return { title: "契約更改", body: [card(null, h("p", {}, "今は契約更改の時期ではありません")), button("もどる", () => app.go("home"), "btn secondary")] };
+  const W = CONFIG.contract;
+  const lastWeek = G.week >= 40;
+  const pct = Math.round(((c.offer - c.before) / c.before) * 100);
+  const done = async (msg) => { await app.save(); if (msg) await alertDialog(msg); app.go("home"); };
+
+  const body = [
+    h("section", { class: "card hero-card" },
+      avatar(p, { size: 56, condition: p.life.condition }),
+      h("div", {}, h("div", { class: "hero-name" }, "契約更改"), h("div", { class: "muted small" }, `${G.L.year}年目のシーズンの評価`))),
+    card(`📋 評価点 ${c.score}`,
+      h("ul", { class: "reasons" }, c.parts.map((x) => h("li", {}, h("span", {}, x.text), h("span", { class: x.value >= 0 ? "up" : "down" }, `${x.value >= 0 ? "+" : ""}${x.value}`))))),
+    h("section", { class: "card offer" },
+      h("div", { class: "muted small" }, "球団の提示額"),
+      h("div", { class: "offer-amount" }, money(c.offer)),
+      h("div", { class: pct >= 0 ? "up" : "down" }, `今の年俸 ${money(c.before)} から ${pct >= 0 ? "+" : ""}${pct}%${c.raised ? "（増額に応じてくれた）" : ""}`)),
+    h("div", { class: "sticky-cta" },
+      button("サインする", async () => { signContract(G); await done(`${money(c.offer)}でサインした。来季から新しい年俸です。`); }),
+      h("div", { class: "btn-row" },
+        button(c.asked ? "増額は求めた" : "増額を求める", async () => {
+          const r = askRaise(G, G.rng);
+          await app.save();
+          await alertDialog(r.ok ? `球団が応じてくれた。提示額は${money(r.offer)}に上がった。` : `「今の評価ではこれが精一杯だ」…断られた。監督の信頼度が少し下がった（${W.ask.failTrust}）。`);
+          app.refresh();
+        }, "btn small secondary", { disabled: c.asked }),
+        button(c.holds >= W.holdMax || lastWeek ? "もう保留できない" : `保留（あと${W.holdMax - c.holds}回）`, async () => { holdContract(G); await done("保留した。来週また交渉する。"); }, "btn small secondary", { disabled: c.holds >= W.holdMax || lastWeek }))),
+  ];
+  return { title: "契約更改", sub: weekLabel(G.L.year, G.week), body };
+}
