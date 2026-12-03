@@ -16,6 +16,8 @@ import { showExport } from "./title.js";
 import { campOptions, chooseCamp } from "../../core/hero/life.js";
 import { heroKeys } from "../../core/hero/abilities.js";
 import { familyTodo, scandalDialog } from "./family.js";
+import { runBatch } from "./batch.js";
+import { weeksLeftInPhase } from "../../core/batch.js";
 import { partnerOf, traitDef } from "../../core/hero/family.js";
 
 const COND_CHIP = ["red", "red", "gray", "green", "gold"];
@@ -249,15 +251,23 @@ export function actionsScreen(app) {
   const p = heroOf(G);
   const life = p.life;
   const plan = weekPlan(G);
-  const sel = { action: null, extra: false, target: null, place: null, bet: null };
+  const sel = { action: null, extra: false, target: null, place: null, bet: null, weeks: 1 };
   const tiles = h("div", { class: "tiles" });
   const detail = h("p", { class: "tile-detail" }, "今週はどうすごす？");
   const extras = h("div", { class: "action-extras" });
   const go = button("この1週間をすごす", async () => {
     if (!sel.action) return;
+    const choice = { action: sel.action, extra: sel.extra, target: sel.target, place: sel.place, bet: sel.bet };
+    if (sel.weeks > 1) { // まとめて進める（疲れたら自動で休養）
+      go.disabled = true;
+      go.textContent = "進めています…";
+      await new Promise((r) => setTimeout(r, 30));
+      await runBatch(app, choice, sel.weeks);
+      return;
+    }
     if (needsConfirm(p, sel.action) && !(await confirmDialog(`疲れがたまっています（疲労 ${Math.round(life.fatigue)}）。\n無理をして練習しますか？ ケガをしやすくなります。`, "無理をする"))) return;
     go.disabled = true;
-    beginWeek(app, { action: sel.action, extra: sel.extra, target: sel.target, place: sel.place, bet: sel.bet });
+    beginWeek(app, choice);
   }, "btn", { disabled: true });
 
   const renderExtras = () => {
@@ -333,6 +343,21 @@ export function actionsScreen(app) {
     tiles.append(b);
   }
 
+  // まとめて進める週数（1週は今まで通り。ケガ中・ウインターリーグ中は出さない）
+  const phaseLeft = weeksLeftInPhase(G.week);
+  // 同じ週数なら「時期の終わり」の方を残す
+  const spans = [[1, "1週"], [4, "4週"], [8, "8週"], [phaseLeft, `時期の終わり（${phaseLeft}週）`]].filter(([n], i, arr) => i === 0 || (n > 1 && arr.findLastIndex((x) => x[0] === n) === i));
+  const spanBox = h("div", { class: "span-row" }, h("span", { class: "small muted" }, "⏩ 続ける"));
+  for (const [n, label] of spans) {
+    const b = h("button", { class: "span-btn", type: "button", "aria-pressed": String(n === 1), onclick: () => {
+      sel.weeks = n;
+      for (const x of spanBox.querySelectorAll(".span-btn")) x.setAttribute("aria-pressed", String(x === b));
+      go.textContent = n === 1 ? "この1週間をすごす" : `${n}週まとめて進める`;
+    } }, label);
+    spanBox.append(b);
+  }
+  const showSpans = !life.injury && !(life.winter && life.winter.weeksLeft > 0) && spans.length > 1;
+
   // 選べる行動が1つだけ（ウインターリーグ中・ケガ中）なら、最初から選んでおく
   const onlyOk = [...tiles.children].filter((t) => !t.disabled);
   if (onlyOk.length === 1) onlyOk[0].click();
@@ -352,6 +377,7 @@ export function actionsScreen(app) {
       tiles,
       detail,
       extras,
+      showSpans ? spanBox : null,
       h("div", { class: "btn-row wide-right" },
         button("もどる", () => app.go("home"), "btn secondary"),
         go),

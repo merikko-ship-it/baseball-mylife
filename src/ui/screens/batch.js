@@ -1,0 +1,91 @@
+// まとめて進めた週のまとめ（第2弾 2e E1）。計算は core/batch.js
+import { h, button, card, alertDialog } from "../dom.js";
+import { CONFIG } from "../../core/config.js";
+import { weekLabel, weekInfo } from "../../core/calendar.js";
+import { heroOf } from "../../core/career.js";
+import { runWeeks, batchTotals } from "../../core/batch.js";
+import { abilityName, gameLine, money, ACTION_ICON, ACTION_SHORT, NEWS_ICON } from "../format.js";
+
+/** 行動を選ぶ画面から：まとめて進めて、まとめの画面へ */
+export async function runBatch(app, choice, n) {
+  const G = app.S.G, p = heroOf(G);
+  const before = { trust: p.life.trust, money: p.life.money, ab: { ...p.ab }, year: G.L.year, week: G.week };
+  let res;
+  try { res = runWeeks(G, choice, n); } catch (e) { await alertDialog(String(e.message)); app.refresh(); return; }
+  const totals = batchTotals(G, res, before);
+  const last = res.weeks[res.weeks.length - 1];
+  app.S.flow = { batch: { res, totals, before, n }, summary: last };
+  try { await app.save(); } catch (e) { app.S.flow.saveError = e.message; }
+  app.go("batch");
+}
+
+const SLOT = (spin) => (!spin ? "" : spin.tier === "rainbow" ? `虹 +${spin.value}` : spin.tier === "gold" ? `金 +${spin.value}` : `+${spin.value}`);
+
+function perfText(s) {
+  const P = s.perf;
+  const parts = [];
+  if (P.active && P.active.pa) parts.push(`一軍 ${gameLine(P.active)}`);
+  else if (P.farm && P.farm.pa) parts.push(`二軍 ${gameLine(P.farm)}`);
+  else if (P.ex && P.ex.pa) parts.push(`OP戦 ${gameLine(P.ex)}`);
+  else if (P.post && P.post.pa) parts.push(`PS ${gameLine(P.post)}`);
+  return parts.join("");
+}
+
+/** この間の一軍（なければ二軍）の打撃成績の合計 */
+function sumLine(weeks) {
+  for (const [lv, label] of [["active", "一軍"], ["farm", "二軍"]]) {
+    const t = { pa: 0, ab: 0, h: 0, hr: 0, rbi: 0, bb: 0, so: 0 };
+    for (const s of weeks) { const l = s.perf[lv]; if (l) for (const k in t) t[k] += l[k] || 0; }
+    if (t.pa) return h("p", { class: "small", style: "margin:6px 0 0" }, `⚾ ${label}：${gameLine(t)}（打率 ${t.ab ? (t.h / t.ab).toFixed(3).replace(/^0/, "") : "—"}）`);
+  }
+  return null;
+}
+
+export function batchScreen(app) {
+  const G = app.S.G, p = heroOf(G);
+  const { res, totals, before } = app.S.flow.batch;
+  const weeks = res.weeks;
+  const body = [];
+  if (app.S.flow.saveError) body.push(h("div", { class: "banner red" }, app.S.flow.saveError));
+  if (res.stop) body.push(h("div", { class: "banner small" }, `⏸ ${weeks.length}週目で止まった：${res.stop}`));
+  if (res.autoRest) body.push(h("p", { class: "muted small", style: "margin:0 4px 6px" }, `疲れがたまった${res.autoRest}週は、休養にした`));
+
+  // できごと（3つまで、残りは開く）
+  const banner = (n) => h("div", { class: n.type === "injury" || n.type === "danger" ? "banner red small" : "banner small" }, `${NEWS_ICON[n.type] || "📣"} ${n.text}`);
+  const status = weeks.map((s) => s.status).filter(Boolean);
+  for (const st of status) body.push(h("div", { class: "banner small" }, `📋 ${st.reason}`));
+  const news = totals.news;
+  for (const n of news.slice(0, 3)) body.push(banner(n));
+  if (news.length > 3) body.push(h("details", { class: "more-news" }, h("summary", {}, `ほか${news.length - 3}件のできごと`), ...news.slice(3).map(banner)));
+
+  // 伸びた能力
+  const gains = Object.keys(totals.gains).filter((k) => Math.floor(p.ab[k] + 1e-9) > Math.floor(before.ab[k] + 1e-9) || totals.gains[k] > 0.05);
+  body.push(card(`📈 ${weeks.length}週の成果`,
+    gains.length
+      ? h("div", { class: "abilities-gain" }, gains.map((k) => {
+        const b = Math.floor(before.ab[k] + 1e-9), a = Math.floor(p.ab[k] + 1e-9);
+        return h("div", { class: "gain" }, `${abilityName(k)} ${a > b ? `+${a - b}` : ""}`, h("span", { class: "muted small", style: "font-weight:400;margin-left:6px" }, a > b ? `（${b} → ${a}）` : "（次の+1に近づいた）"));
+      }))
+      : h("p", { class: "muted small" }, "能力は伸びなかった"),
+    sumLine(weeks),
+    h("dl", { class: "kv small", style: "margin-top:6px" },
+      h("dt", {}, "🤝 信頼度"), h("dd", { class: totals.trust >= 0 ? "up" : "down" }, `${Math.round(p.life.trust)}（${totals.trust >= 0 ? "+" : ""}${Math.round(totals.trust * 10) / 10}）`),
+      h("dt", {}, "🏦 貯金"), h("dd", {}, `${money(p.life.money)}（${totals.money >= 0 ? "+" : "−"}${money(Math.abs(Math.round(totals.money)))}）`))));
+
+  // 週ごとの1行
+  const rows = weeks.map((s) => {
+    const info = weekInfo(s.week);
+    const a = s.rep.forcedRest ? "🩹 休養" : `${ACTION_ICON[s.rep.action] || ""} ${ACTION_SHORT[s.rep.action] || s.rep.action}`;
+    return h("tr", {},
+      h("td", {}, weekLabel(s.year, s.week).replace(/^\d+年目 /, "")),
+      h("td", {}, a, s.rep.spin ? h("span", { class: s.rep.spin.tier }, ` ${SLOT(s.rep.spin)}`) : null, h("div", { class: "muted" }, perfText(s) || info.phase.name)));
+  });
+  body.push(card("🗓️ 週ごと", h("table", { class: "batch-weeks" }, h("tbody", {}, rows))));
+
+  const last = weeks[weeks.length - 1];
+  const cta = last && last.awakening ? button("覚醒を見る", () => app.go("awaken"))
+    : last && last.yearEnd ? button("シーズンのまとめへ", () => app.go("yearEnd"))
+    : button("ホームへ", () => { app.S.flow = null; app.go("home"); });
+  body.push(h("div", { class: "sticky-cta" }, cta));
+  return { title: `${weeks.length}週のまとめ`, sub: `${weekLabel(before.year, before.week)} から`, body };
+}

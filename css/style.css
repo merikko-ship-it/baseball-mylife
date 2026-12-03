@@ -592,3 +592,13 @@ body.dark .sticky-cta { background: none; }
 .camp-opt:disabled { opacity: 0.5; cursor: default; }
 .camp-head { display: flex; justify-content: space-between; gap: 8px; }
 .dialog .choices.three { margin-top: 8px; }
+
+/* まとめて進める（第2弾 2e E1） */
+.span-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 4px 0 8px; }
+.span-btn { min-height: 32px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); font: inherit; font-size: 13px; color: inherit; cursor: pointer; }
+.span-btn[aria-pressed="true"] { border-color: var(--navy); background: var(--navy); color: #fff; font-weight: 700; }
+.batch-weeks { width: 100%; border-collapse: collapse; font-size: 13px; }
+.batch-weeks td { padding: 4px 2px; border-top: 1px solid var(--line); vertical-align: top; }
+.batch-weeks td:first-child { white-space: nowrap; color: var(--muted); }
+.batch-weeks .gold { color: #b8860b; font-weight: 700; }
+.batch-weeks .rainbow { color: #c2185b; font-weight: 700; }
