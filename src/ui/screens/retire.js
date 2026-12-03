@@ -47,6 +47,7 @@ export function retireScreen(app, params) {
         h("div", { class: "hero-name" }, r.name),
         h("div", { class: "muted small" }, `${team(r.teamId)}・${r.pos}・${r.age}歳で引退（プロ${r.years}年）`),
         h("div", { class: "small", style: "margin-top:4px" }, r.reason))));
+    if (r.family) body.push(h("div", { class: "banner small" }, `💐 ${r.family}`));
     body.push(h("section", { class: "card center" }, h("div", { class: "muted small" }, "称号"), honorReel(r.honor, fast)));
     const c = r.career;
     const titleCount = Object.values(r.titles).reduce((a, b) => a + b, 0);

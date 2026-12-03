@@ -7,6 +7,7 @@ import { slotLuck, spinSlot, abilityGain, atCap } from "./slot.js";
 import { practiceCue, injuryMul, recoveryBonus } from "../league/skills.js";
 import { heroKeys, addAbility, learnPitch, learnablePitches } from "./abilities.js";
 import { restMul, playBonus, keepMotivationMul, lifeInjuryMul, lifeGrowthMul, lifeDeclineMul, lifeHealMul, lifeRecovery, gearBonus, campGrowthMul, campInjuryMul, clinicOk, holdClinic } from "./life.js";
+import { partnerOf, isMarried, goOnDate, familyRestBonus, familyKeepMul } from "./family.js";
 
 export function actionById(id, cfg = CONFIG) {
   const a = cfg.actions.find((x) => x.id === id);
@@ -34,6 +35,8 @@ export function availableActions(p, week, cfg = CONFIG) {
     if (a.selfTrainingOnly && info.phase.id !== "selfTraining") hidden = true;
     if (a.mentor && !mentor) hidden = true;
     if (a.clinic && !clinicOk(p, week, cfg)) hidden = true; // 野球教室はオフと二軍の週だけ
+    if (a.love === "date" && !partnerOf(p)) hidden = true; // デートは相手がいるときだけ
+    if (a.love === "family" && !isMarried(p)) hidden = true;
     // ケガのときは、いつでも休養だけ（ウインターリーグ中でも）
     if (life.injury) {
       if (a.id === "rest") { hidden = false; reason = null; }
@@ -132,10 +135,18 @@ export function practiceWeek(p, rng, o, cfg = CONFIG) {
     life.fatigue += a.fatigue * (extra ? cfg.extraPractice.fatigueMul : 1);
     life.motivation += cfg.motivation.practice;
   } else {
-    life.fatigue += a.fatigue * (a.id === "rest" ? restMul(p, cfg) : 1); // 住まいで休養の効き目が変わる
+    life.fatigue += a.fatigue * (a.id === "rest" ? restMul(p, cfg) + familyRestBonus(p, cfg) : 1); // 住まい・家族で休養の効き目が変わる
     if (a.motivation) life.motivation += a.motivation + (a.id === "play" ? playBonus(p, cfg) : 0); // 住まい・車で遊びのやる気
     if (a.clinic && !wasInjured) rep.lifeNews = holdClinic(p, cfg); // 野球教室：ファンとイメージ
   }
+  // デート：行き先で費用と親密度が変わる
+  if (a.love === "date" && !wasInjured) {
+    const d = goOnDate(p, o.place, rng, cfg);
+    rep.cost = d.cost;
+    rep.place = d.place;
+    life.money -= rep.cost;
+    rep.lifeNews = [...(rep.lifeNews || []), ...d.news];
+  } else
   // お金のかかる行動（遊び・食事・個人トレーナー・治療院）
   if (a.cost && (!wasInjured || a.injuryOk)) {
     rep.cost = rng.int(a.cost[0], a.cost[1]);
@@ -173,7 +184,7 @@ export function finishHeroWeek(p, rng, rep, games, cfg = CONFIG) {
   updateCondition(p, rng, a, cfg);
   const M = cfg.motivation;
   // 住まいによっては、やる気が高いときに下がりにくい
-  life.motivation += (M.center - life.motivation) * M.drift * (life.motivation > M.center ? keepMotivationMul(p, cfg) : 1);
+  life.motivation += (M.center - life.motivation) * M.drift * (life.motivation > M.center ? keepMotivationMul(p, cfg) * familyKeepMul(p, cfg) : 1);
   life.motivation = clamp(life.motivation, M.min, M.max);
 
   if (life.winter && life.winter.weeksLeft > 0) life.winter.weeksLeft--; // ケガで休んだ週も1週と数える

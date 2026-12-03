@@ -251,6 +251,7 @@ export function spendingList(p, cfg = CONFIG) {
   const h = home(p, cfg);
   if (h.rent) out.push({ text: h.id === "dorm" ? "寮費" : `${h.name}の家賃`, perMonth: h.rent });
   for (const s of hired(p, cfg)) out.push({ text: s.name, perMonth: Math.round((s.perYear / 12) * 10) / 10 });
+  if (p.life.spouse) { const F = cfg.life.family; out.push({ text: "家族の生活費", perMonth: F.livingPerMonth + F.perChildMonth * (p.life.children || []).length }); }
   return out;
 }
 

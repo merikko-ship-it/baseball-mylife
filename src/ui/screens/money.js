@@ -8,6 +8,7 @@ import {
   gearItems, canBuyGear, buyGear, canBuyCar, buyCar, spendingList, fansText, donate, socialPoints, campDef,
 } from "../../core/hero/life.js";
 import { money } from "../format.js";
+import { familyLines } from "./family.js";
 
 const pct = (x) => `${Math.round(x * 100)}%`;
 
@@ -115,6 +116,9 @@ export function moneyScreen(app) {
       button(life.money >= d.amount ? "寄付する" : "お金が足りない", act(`${label}を寄付しますか？`, () => donate(p, d.amount)), "btn small", { disabled: life.money < d.amount }));
   }), h("p", { class: "muted small", style: "margin:6px 0 0" },
     `今年の社会貢献：${Math.floor(pts * 10) / 10}点（${A.need}点で年末に社会貢献賞。寄付${A.perPoint}万円で1点、野球教室1回で1点）。これまでの寄付 ${money(g.total || 0)}`)));
+
+  // 家族（L3）
+  body.push(card("👪 家族", familyLines(p).map((t) => h("p", { class: "small", style: "margin:0 0 2px" }, t))));
 
   // 決めた自主トレ先
   if (life.camp) body.push(card("🏝️ 1月の自主トレ", h("p", { class: "small", style: "margin:0" }, `${campDef(life.camp.id).name}${life.camp.star ? `（${life.camp.star.name}と）` : ""}`)));

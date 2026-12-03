@@ -3,6 +3,7 @@
 import { CONFIG } from "../config.js";
 import { overall } from "../league/player.js";
 import { addStats, blankBatting, avg, ops, f3 } from "../league/stats.js";
+import { familyFarewell } from "./family.js";
 
 /**
  * そのシーズンの終わりの判定（年齢を足す前に呼ぶ）
@@ -50,6 +51,7 @@ export function retireNow(G, reason, age = null) {
     titles: counts,
     seasons: (p.history || []).map((x) => ({ year: x.year, age: x.age, teamId: x.teamId, g: x.s.g, avg: f3(avg(x.s)), h: x.s.h, hr: x.s.hr, rbi: x.s.rbi, sb: x.s.sb, ops: f3(ops(x.s)) })),
     honor: honorTitle(career, counts, (p.history || []).length),
+    family: familyFarewell(p), // 家族の言葉（第2弾 L3）
   };
   return G.retirement;
 }

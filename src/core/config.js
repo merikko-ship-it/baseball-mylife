@@ -119,6 +119,9 @@ export const CONFIG = {
     // お金を払う行動（2026-12-03 テストプレイで「お金の使い道がない」ため追加）
     // 個人トレーナー：選んだ能力を少し効率よく、疲れにくく鍛える。治療院：疲れを大きく取り、ケガ中でも選べて治りが1週早まる
     { id: "trainer", name: "個人トレーナー", grows: "choose", fatigue: 9, cost: [80, 120], growthMul: 1.2, slotBonus: 0.25 },
+    // デート・家族と過ごす（第2弾 L3）：交際相手がいるとき・結婚したあと
+    { id: "date", name: "デート", grows: null, fatigue: -10, motivation: 8, cost: [10, 50], love: "date" },
+    { id: "family", name: "家族と過ごす", grows: null, fatigue: -20, motivation: 10, cost: [5, 20], love: "family" },
     // 野球教室（第2弾 L2）：オフと、二軍にいる週だけ。ファンとイメージが上がる
     { id: "clinic", name: "野球教室", grows: null, fatigue: 4, motivation: 5, clinic: true },
     { id: "care", name: "治療院でケア", grows: null, fatigue: -45, cost: [20, 40], conditionUp: 0.3, injuryOk: true, healBonus: 1 },
@@ -344,6 +347,53 @@ export const CONFIG = {
     clinic: { fans: 200, image: 1 }, // 野球教室1回
     // 社会貢献賞：その年の寄付 ÷ perPoint ＋ 野球教室の回数 が need 以上
     socialAward: { perPoint: 1000, need: 5, fans: 5000, image: 5 },
+    // ---- L3 交際・結婚・家族（イベント中心で軽め。文章はすべて本作オリジナル） ----
+    love: {
+      meetChance: 0.035, // 相手がいない週ごとの出会いの確率（年に1〜2回）
+      meetMinAge: 19,
+      // 出会いの相手：kind は出会い方、likes はデートで喜ぶ行き先
+      kinds: [
+        { id: "announcer", name: "取材に来たアナウンサー", text: "取材に来たアナウンサーの{name}さんと、話がはずんだ" },
+        { id: "childhood", name: "地元の幼なじみ", text: "帰省したとき、幼なじみの{name}さんと久しぶりに会った" },
+        { id: "shop", name: "行きつけの店の人", text: "行きつけの定食屋で働く{name}さんと、顔なじみになった" },
+        { id: "fan", name: "球場で出会った人", text: "球場の外でサインを頼まれた{name}さんと、連絡先を交換した" },
+        { id: "friend", name: "友人の紹介", text: "友人の紹介で、{name}さんと食事をすることになった" },
+      ],
+      traits: [
+        { id: "gourmet", name: "食べることが好き", likes: "meal" },
+        { id: "active", name: "体を動かすのが好き", likes: "park" },
+        { id: "travel", name: "旅が好き", likes: "trip" },
+      ],
+      // デートの行き先。aff は親密度の上がり方、相手の好きな行き先なら likeMul 倍
+      dates: [
+        { id: "meal", name: "食事", cost: [10, 20], aff: 12 },
+        { id: "park", name: "テーマパーク", cost: [20, 30], aff: 15 },
+        { id: "trip", name: "小旅行", cost: [40, 50], aff: 20 },
+      ],
+      likeMul: 1.5,
+      dateFatigue: -10, dateMotivation: 8,
+      metStart: 20, datingAt: 50, full: 100, // 親密度：会うと20から、50で交際、100でプロポーズできる
+      proposeAfterWeeks: 10, // 交際してからこの週数がたつとプロポーズできる
+      decayAfter: 4, decay: 4, // デートしない週がこれ以上続くと、毎週これだけ下がる。0 で自然消滅
+      rings: [
+        { id: "simple", name: "シンプルな指輪", price: 50, bonus: 0 },
+        { id: "nice", name: "ブランドの指輪", price: 300, bonus: 0.1 },
+        { id: "grand", name: "特注の大きな指輪", price: 1000, bonus: 0.15 },
+      ],
+      proposeBase: 0.65, failAffinity: -30, // うまくいく確率 = base + 指輪の bonus（親密度が満タンのとき）
+      weddings: [
+        { id: "small", name: "身内だけの式", price: 300, fans: 1000, image: 2 },
+        { id: "normal", name: "ふつうの披露宴", price: 1500, fans: 5000, image: 2 },
+        { id: "grand", name: "豪華な披露宴", price: 10000, fans: 20000, image: 3 },
+      ],
+    },
+    family: {
+      livingPerMonth: 30, perChildMonth: 10, // 家族の生活費（月）
+      restBonus: 0.1, keepMotivationMul: 0.75, // 休養 +10%、やる気が下がりにくい（住まいとかけ合わせ）
+      childChance: 0.02, childGapWeeks: 40, maxChildren: 3, childMotivation: 15, childFans: 1000,
+      bigStageMotivation: 8, // ポストシーズン・オールスターの週に家族が見に来る
+      smallEventChance: 0.03, smallEventMotivation: 5,
+    },
   },
 
   // ---- 契約更改（12月のオフ） ----

@@ -19,6 +19,7 @@ import { openContract, closeContract } from "./hero/contract.js";
 import { gameIssue, weeklyIssue, archiveSeason, milestonesCrossed } from "./newspaper.js";
 import { retirementCheck, retireNow, canAskPosting } from "./hero/retire.js";
 import { overall } from "./league/player.js";
+import { weeklyFamily, familyCost } from "./hero/family.js";
 import { monthlyCosts, checkRent, renewStaff, weeklyFans, yearEndFans, yearEndLife, openCampChoice, settleCamp, finishCamp, socialAward } from "./hero/life.js";
 
 const EXHIBITION_GAMES = 4; // オープン戦の週の試合数
@@ -411,6 +412,7 @@ export function finishWeek(G, cfg = CONFIG) {
   }
 
   news.push(...(rep.lifeNews || []));
+  news.push(...weeklyFamily(G, rep, rng, cfg)); // 出会い・交際・子ども
   // 自主トレの終わり（海外の施設・大物の教え）と、秋季キャンプの終わり（来年の自主トレ先を選べるように）
   if (info.phase.id === "selfTraining" && info.weekInPhase === info.phase.weeks - 1) news.push(...finishCamp(G, rng, cfg));
   if (G.week === cfg.life.camp.openWeek) news.push(...openCampChoice(G, cfg));
@@ -449,6 +451,7 @@ function payMonth(G, info, cfg, news = []) {
   if (last || nextMonth !== info.month) {
     out.push({ text: `${info.month}月の給料（年俸の12分の1）`, amount: Math.round((life.salary / 12) * 10) / 10 });
     out.push(...monthlyCosts(p, cfg)); // 寮費か家賃
+    if (familyCost(p, cfg)) out.push({ text: "家族の生活費", amount: -familyCost(p, cfg) });
   }
   for (const x of out) life.money += x.amount;
   news.push(...checkRent(p, cfg)); // 家賃が払えなければ寮へ

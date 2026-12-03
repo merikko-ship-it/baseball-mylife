@@ -15,3 +15,12 @@ export const GIVEN_NAMES = (
 export function randomName(rng) {
   return rng.pick(SURNAMES) + " " + rng.pick(GIVEN_NAMES);
 }
+
+// 第2弾 L3：交際相手と子どもの名前（よくある名前を組み合わせるだけ）
+export const PARTNER_NAMES = (
+  "陽菜 結衣 美咲 さくら 葵 凛 結菜 芽依 彩花 七海 真央 美月 莉子 杏 遥 千尋 明日香 舞 麻衣 優花 " +
+  "早紀 沙也加 茜 楓花 紗希 奈々 瑞希 萌 理沙 菜摘"
+).split(" ");
+export const CHILD_NAMES = (
+  "陽向 結翔 湊 芽生 葵 蓮 凪 ひかり 小春 大翔 琴音 颯 紬 晴 律 澪 一花 朔 心春 陸斗"
+).split(" ");
