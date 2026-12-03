@@ -2,8 +2,11 @@ import { CONFIG } from "../src/core/config.js";
 import { newCareer, heroOf, advanceWeek } from "../src/core/career.js";
 import { evaluate } from "../src/core/hero/contract.js";
 import { serialize, deserialize } from "../src/core/save.js";
-import { moveHome, canMove, hireStaff, dismissStaff, buyGear, buyCar, gearBonus, restMul, lifeInjuryMul, staffCostNow, staffDef, ensureLife } from "../src/core/hero/life.js";
+import { campOptions, chooseCamp, campGrowthMul, donate, socialPoints, clinicOk, moveHome, canMove, hireStaff, dismissStaff, buyGear, buyCar, gearBonus, restMul, lifeInjuryMul, staffCostNow, staffDef, ensureLife } from "../src/core/hero/life.js";
+import { availableActions } from "../src/core/hero/week.js";
 import { ok, equal } from "./assert.js";
+
+const toWeek = (G, w) => { while (G.week !== w) advanceWeek(G, { action: "rest" }); };
 
 const HERO = { name: "山田 太郎", pos: "遊撃手", hand: "右投右打", type: "contact", draftClass: "col1" };
 
@@ -124,5 +127,59 @@ export const tests = {
     ok(e.parts.some((x) => x.text.startsWith("人気")), "人気が評価にない");
     ok(e.parts.find((x) => x.text.startsWith("人気")).value <= CONFIG.life.contractFans.max, "上限を超えた");
     ensureLife(p);
+  },
+
+  "自主トレ：秋季キャンプの終わりに選べるようになり、海外の施設は年明けの2週の伸びが上がり、終わりに選んだ能力が伸びる": () => {
+    const G = newCareer("life-camp", HERO);
+    const p = heroOf(G);
+    toWeek(G, CONFIG.life.camp.openWeek);
+    equal(campOptions(p)[0].ok, false);
+    const s = advanceWeek(G, { action: "rest" });
+    ok(s.news.some((n) => n.type === "camp"), "知らせがない");
+    p.life.money = 5000;
+    chooseCamp(p, "abroad", "contact");
+    equal(p.life.money, 3500);
+    toWeek(G, 0);
+    ok(campGrowthMul(p, 0) > 1.2, "伸びの倍率が効いていない");
+    const before = p.ab.contact;
+    advanceWeek(G, { action: "rest" });
+    const s2 = advanceWeek(G, { action: "rest" });
+    ok(s2.news.some((n) => n.text.includes("海外の最新施設")), "成果の知らせがない");
+    ok(p.ab.contact > before, "能力が伸びていない");
+    equal(p.life.camp, null);
+    equal(campGrowthMul(p, 2), 1);
+  },
+
+  "自主トレ：決めないまま年を越すと地元で。大物の誘いがない年は合同自主トレを選べない": () => {
+    const G = newCareer("life-camp2", HERO);
+    const p = heroOf(G);
+    p.life.trust = 0;
+    toWeek(G, CONFIG.life.camp.openWeek + 1);
+    p.life.trust = 0;
+    if (!p.life.campChoice.star) equal(campOptions(p).find((x) => x.place.id === "star").ok, false);
+    toWeek(G, 0);
+    equal(p.life.camp.id, "home");
+  },
+
+  "寄付と野球教室：ファンとイメージが上がり、合わせて5点で社会貢献賞": () => {
+    const G = newCareer("life-give", HERO);
+    const p = heroOf(G);
+    p.life.money = 20000;
+    const f0 = p.life.fans, i0 = p.life.image;
+    donate(p, 1000);
+    ok(p.life.fans > f0 && p.life.image > i0, "上がっていない");
+    equal(socialPoints(p), 1);
+    // 野球教室はオフだけ（二軍の公式戦の週も）
+    ok(!availableActions(p, 3).find((x) => x.action.id === "clinic").ok, "キャンプ中に選べた");
+    toWeek(G, 38);
+    ok(clinicOk(p, 38), "オフに選べない");
+    advanceWeek(G, { action: "clinic" });
+    advanceWeek(G, { action: "clinic" });
+    equal(socialPoints(p), 3);
+    donate(p, 1000);
+    const s = advanceWeek(G, { action: "clinic" }); // 最後の週：年の終わりに判定
+    ok(s.yearEnd.news.some((n) => n.text.includes("社会貢献賞")), "社会貢献賞がない");
+    ok(p.titles.some((t) => t.name === "社会貢献賞"), "タイトルにない");
+    equal(socialPoints(p), 0);
   },
 };

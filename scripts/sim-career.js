@@ -9,7 +9,7 @@ import { overall } from "../src/core/league/player.js";
 import { f3, innings } from "../src/core/league/stats.js";
 import { heroKeys } from "../src/core/hero/abilities.js";
 import { statusLabel } from "../src/core/hero/trust.js";
-import { canHire, hireStaff, canMove, moveHome, canBuyGear, buyGear, gearItems } from "../src/core/hero/life.js";
+import { canHire, hireStaff, canMove, moveHome, canBuyGear, buyGear, gearItems, campOptions, chooseCamp } from "../src/core/hero/life.js";
 
 const args = process.argv.slice(2);
 const opt = (name, def) => {
@@ -28,6 +28,12 @@ function spend(G, p) {
   const keep = () => p.life.salary / 2;
   for (const s of CONFIG.life.staff) if (canHire(p, s.id, G.week).ok && p.life.money - s.perYear > keep()) hireStaff(p, s.id, G.week);
   for (const [id] of gearItems(p)) if (canBuyGear(p, id).ok && p.life.money - CONFIG.life.gear.price > keep()) buyGear(p, id);
+  // 自主トレの行き先：大物の誘い → 海外 → 島（いちばん低い能力を伸ばす）
+  if (p.life.campChoice) {
+    const o = campOptions(p).filter((x) => x.ok && p.life.money - x.place.price > keep());
+    const pick = ["star", "abroad", "island"].map((id) => o.find((x) => x.place.id === id)).find(Boolean);
+    if (pick) chooseCamp(p, pick.place.id, heroKeys(p).slice().sort((a, b) => p.ab[a] - p.ab[b])[0]);
+  }
   for (const h of CONFIG.life.homes.slice().reverse()) {
     if (h.id === p.life.home) break;
     const cost = (h.price || 0) + (h.rent || 0) * 12;

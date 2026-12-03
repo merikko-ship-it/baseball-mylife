@@ -1,5 +1,5 @@
 // ホーム（週の画面）と、行動を選ぶ画面
-import { h, button, card, meter, miniMeter, confirmDialog } from "../dom.js";
+import { h, button, card, meter, miniMeter, confirmDialog, alertDialog } from "../dom.js";
 import { CONFIG } from "../../core/config.js";
 import { weekInfo, weekLabel } from "../../core/calendar.js";
 import { heroOf, weekPlan } from "../../core/career.js";
@@ -13,6 +13,8 @@ import { acceptWinter, declineWinter } from "../../core/hero/events.js";
 import { contractPending } from "../../core/hero/contract.js";
 import { capOf, potOpenRate } from "../../core/hero/slot.js";
 import { showExport } from "./title.js";
+import { campOptions, chooseCamp } from "../../core/hero/life.js";
+import { heroKeys } from "../../core/hero/abilities.js";
 
 const COND_CHIP = ["red", "red", "gray", "green", "gold"];
 
@@ -46,6 +48,62 @@ function winterDialog(app) {
       box,
       h("div", { class: "dialog-buttons", style: "margin-top:12px" },
         button("見送る", () => { declineWinter(G); overlay.remove(); app.save().then(() => app.refresh()); }, "btn secondary"),
+        go)));
+  document.body.append(overlay);
+}
+
+/** 1月の自主トレの行き先を決める小窓（海外の施設は伸ばしたい能力を1つ選ぶ） */
+function campDialog(app) {
+  if (document.querySelector(".overlay")) return;
+  const G = app.S.G;
+  const p = heroOf(G);
+  const sel = { id: null, key: null };
+  const opts = campOptions(p);
+  const star = p.life.campChoice && p.life.campChoice.star;
+  const desc = (x) => {
+    if (x.star) return star ? `${star.name}（${team(star.teamId)}）と。伸び ×${x.growthMul}、${Math.round(x.lessonChance * 100)}%で技や特殊能力を教わる` : "リーグの大物から誘われた年だけ";
+    if (x.keyGain) return `伸び ×${x.growthMul}。選んだ能力が終わりに +${x.keyGain[0]}〜${x.keyGain[1]}`;
+    if (x.injuryMul) return `伸び ×${x.growthMul}・ケガをしにくい`;
+    return "いつもどおり";
+  };
+  const go = button("決める", async () => {
+    let msg;
+    try { msg = chooseCamp(p, sel.id, sel.key); } catch (e) { await alertDialog(String(e.message)); return; }
+    overlay.remove();
+    await app.save();
+    await alertDialog(msg);
+    app.refresh();
+  }, "btn", { disabled: true });
+  const keys = h("div", { class: "choices three", hidden: true });
+  for (const k of heroKeys(p)) {
+    const b = h("button", { class: "choice", type: "button", "aria-pressed": "false", onclick: () => {
+      sel.key = k;
+      for (const x of keys.children) x.setAttribute("aria-pressed", String(x === b));
+      go.disabled = false;
+    } }, abilityName(k));
+    keys.append(b);
+  }
+  const list = h("div", { class: "camp-list" });
+  for (const { place: x, ok, reason } of opts) {
+    const b = h("button", { class: "camp-opt", type: "button", disabled: !ok, "aria-pressed": "false", onclick: () => {
+      sel.id = x.id;
+      sel.key = null;
+      for (const y of list.children) y.setAttribute("aria-pressed", String(y === b));
+      for (const y of keys.children) y.setAttribute("aria-pressed", "false");
+      keys.hidden = !x.keyGain;
+      go.disabled = !!x.keyGain;
+    } },
+    h("span", { class: "camp-head" }, h("b", {}, x.name), h("span", { class: "small" }, ok ? (x.price ? money(x.price) : "無料") : reason)),
+    h("span", { class: "muted small" }, desc(x)));
+    list.append(b);
+  }
+  const overlay = h("div", { class: "overlay", role: "dialog", "aria-modal": "true" },
+    h("div", { class: "dialog" },
+      h("p", {}, "🏝️ 1月の自主トレ（2週）は、どこでやる？\nお金は決めたときに払う。決めないまま年を越すと地元で。"),
+      list,
+      keys,
+      h("div", { class: "dialog-buttons", style: "margin-top:12px" },
+        button("あとで", () => overlay.remove(), "btn secondary"),
         go)));
   document.body.append(overlay);
 }
@@ -120,6 +178,7 @@ export function homeScreen(app) {
   // やること（契約更改・ウインターリーグの誘い）と、ウインターリーグ参加中の表示は1行にまとめる
   const todo = [];
   if (contractPending(G)) todo.push(button("📝 契約更改", () => app.go("contract"), "btn small"));
+  if (life.campChoice) todo.push(button(todo.length ? "🏝️ 自主トレ先" : "🏝️ 1月の自主トレ先を決める", () => campDialog(app), "btn small"));
   if (life.winterOffer) todo.push(button(todo.length ? "🌏 ウインター" : "🌏 ウインターリーグの誘い", () => winterDialog(app), "btn small"));
   // ケガは赤い帯で。やることの帯と重なるときは、1つの帯にまとめて1画面に収める
   if (life.injury && !todo.length && !life.winter) {
@@ -171,6 +230,7 @@ function actionEffect(a, p) {
   if (a.id === "winter") return `現地の試合で手ごたえをためる（${(p.life.winter.keys || []).map(abilityName).join("・")}、あと${p.life.winter.weeksLeft}週）`;
   if (a.id === "care") return p.life.injury ? "ケガの治りが1週早まる。疲れもよく取れる" : "疲れが大きく取れて、体調が戻りやすい。ケガ中でも通える";
   if (a.id === "trainer") return "選んだ能力を、少し効率よく・疲れにくく鍛える";
+  if (a.id === "clinic") return "子どもたちに野球を教える。ファンとイメージが上がり、社会貢献賞に近づく（オフと二軍の週だけ）";
   if (!a.grows) return a.id === "rest" ? "疲れが取れて、体調が戻りやすい" : "やる気が上がる。お金がかかる";
   if (a.grows === "choose") return "選んだ能力が大きく伸び、監督の信頼度も上がる";
   return Object.keys(a.grows).map((k) => abilityName(k)).join("・") + "が伸びる" + (a.injuryMul ? "。ケガをしやすい" : "");

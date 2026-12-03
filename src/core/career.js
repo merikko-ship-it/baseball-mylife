@@ -19,7 +19,7 @@ import { openContract, closeContract } from "./hero/contract.js";
 import { gameIssue, weeklyIssue, archiveSeason, milestonesCrossed } from "./newspaper.js";
 import { retirementCheck, retireNow, canAskPosting } from "./hero/retire.js";
 import { overall } from "./league/player.js";
-import { monthlyCosts, checkRent, renewStaff, weeklyFans, yearEndFans, yearEndLife } from "./hero/life.js";
+import { monthlyCosts, checkRent, renewStaff, weeklyFans, yearEndFans, yearEndLife, openCampChoice, settleCamp, finishCamp, socialAward } from "./hero/life.js";
 
 const EXHIBITION_GAMES = 4; // オープン戦の週の試合数
 
@@ -410,6 +410,10 @@ export function finishWeek(G, cfg = CONFIG) {
     news.push({ type: "contract", text: `契約更改の時期が来た（評価点 ${c.score}）` });
   }
 
+  news.push(...(rep.lifeNews || []));
+  // 自主トレの終わり（海外の施設・大物の教え）と、秋季キャンプの終わり（来年の自主トレ先を選べるように）
+  if (info.phase.id === "selfTraining" && info.weekInPhase === info.phase.weeks - 1) news.push(...finishCamp(G, rng, cfg));
+  if (G.week === cfg.life.camp.openWeek) news.push(...openCampChoice(G, cfg));
   // ファン：出た試合の数で増える
   let activeG = 0, farmG = 0;
   for (const g of ws.games) { if (g.level === "active" || g.level === "post") activeG += g.heroLine ? g.heroLine.games || 0 : 0; else if (g.level === "farm") farmG += g.heroLine ? g.heroLine.games || 0 : 0; }
@@ -496,6 +500,8 @@ function yearEnd(G, cfg) {
   // ファンは1年の評価で増える。特注の道具はその年かぎり
   out.news.push(...yearEndFans(p, p.life.contract && p.life.contract.year === L.year ? p.life.contract.score : 0, cfg));
   yearEndLife(p);
+  settleCamp(p, cfg); // 自主トレ先を決めていなければ地元で
+  out.news.push(...socialAward(p, L.year, cfg));
   // 専属スタッフの来年の1年分（足りなければ契約が切れる）
   const st = renewStaff(p, cfg);
   out.news.push(...st.money.map((x) => ({ type: "money", text: `${x.text}を払った（${-x.amount}万円）` })), ...st.news);

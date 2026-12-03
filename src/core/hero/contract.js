@@ -30,6 +30,7 @@ export function evaluate(p, L, season, cfg = CONFIG, farm = null) {
     else if (t === "新人王") add("新人王", S.rookie);
     else if (t.startsWith("ベストナイン")) add(t, S.bestNine);
     else if (t.startsWith("守備の名手賞")) add(t, S.goldGlove);
+    else if (t === "社会貢献賞") add(t, S.social || 0);
     else add(t, S.title);
   }
   if (L.allStar && L.allStar.year === L.year && L.allStar.rosters.some((r) => r.includes(p.id))) add("オールスター出場", S.allStar);

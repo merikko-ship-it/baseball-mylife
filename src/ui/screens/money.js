@@ -5,7 +5,7 @@ import { weekLabel } from "../../core/calendar.js";
 import { heroOf } from "../../core/career.js";
 import {
   homeDef, canMove, moveCost, moveHome, canHire, hireStaff, dismissStaff, staffCostNow,
-  gearItems, canBuyGear, buyGear, canBuyCar, buyCar, spendingList, fansText,
+  gearItems, canBuyGear, buyGear, canBuyCar, buyCar, spendingList, fansText, donate, socialPoints, campDef,
 } from "../../core/hero/life.js";
 import { money } from "../format.js";
 
@@ -104,6 +104,20 @@ export function moneyScreen(app) {
     return row(c.name, `買うとやる気 +${c.motivation}・ファン +${fansText(c.fans)}。遊びのやる気 +${c.play}`, money(c.price),
       have ? chip("持っている") : buy("買う", canBuyCar(p, c.id), act(`${c.name}を${money(c.price)}で買いますか？`, () => buyCar(p, c.id))));
   })));
+
+  // 寄付（L2）
+  const A = L.socialAward;
+  const pts = socialPoints(p);
+  const g = life.giving || { total: 0, clinics: 0 };
+  body.push(card("🤝 寄付・社会貢献", L.donate.map((d) => {
+    const label = d.amount >= 10000 ? `${d.amount / 10000}億円` : `${d.amount}万円`;
+    return row(`${label}を寄付`, `ファン +${fansText(d.fans)}・イメージ +${d.image}`, null,
+      button(life.money >= d.amount ? "寄付する" : "お金が足りない", act(`${label}を寄付しますか？`, () => donate(p, d.amount)), "btn small", { disabled: life.money < d.amount }));
+  }), h("p", { class: "muted small", style: "margin:6px 0 0" },
+    `今年の社会貢献：${Math.floor(pts * 10) / 10}点（${A.need}点で年末に社会貢献賞。寄付${A.perPoint}万円で1点、野球教室1回で1点）。これまでの寄付 ${money(g.total || 0)}`)));
+
+  // 決めた自主トレ先
+  if (life.camp) body.push(card("🏝️ 1月の自主トレ", h("p", { class: "small", style: "margin:0" }, `${campDef(life.camp.id).name}${life.camp.star ? `（${life.camp.star.name}と）` : ""}`)));
 
   body.push(h("div", { class: "sticky-cta" }, button("もどる", () => app.go("home"), "btn secondary")));
   return { title: "お金と暮らし", sub: weekLabel(G.L.year, G.week), body };

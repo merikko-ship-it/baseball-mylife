@@ -119,6 +119,8 @@ export const CONFIG = {
     // お金を払う行動（2026-12-03 テストプレイで「お金の使い道がない」ため追加）
     // 個人トレーナー：選んだ能力を少し効率よく、疲れにくく鍛える。治療院：疲れを大きく取り、ケガ中でも選べて治りが1週早まる
     { id: "trainer", name: "個人トレーナー", grows: "choose", fatigue: 9, cost: [80, 120], growthMul: 1.2, slotBonus: 0.25 },
+    // 野球教室（第2弾 L2）：オフと、二軍にいる週だけ。ファンとイメージが上がる
+    { id: "clinic", name: "野球教室", grows: null, fatigue: 4, motivation: 5, clinic: true },
     { id: "care", name: "治療院でケア", grows: null, fatigue: -45, cost: [20, 40], conditionUp: 0.3, injuryOk: true, healBonus: 1 },
     { id: "mentorTraining", name: "先輩と自主トレ", grows: "mentor", fatigue: 12, selfTrainingOnly: true, mentor: 10 },
     // ウインターリーグ中は、これしか選べない（休めない）
@@ -320,6 +322,28 @@ export const CONFIG = {
       { id: "super", name: "スーパーカー", price: 5000, fans: 10000, motivation: 18, play: 6, attention: 3 },
     ],
     keepMotivationMul: 0.5, // やる気が高いときに下がる速さ（keepMotivation の住まい）
+    // ---- L2 オフの自主トレの行き先（秋季キャンプの終わりに選べるようになり、年が明けた自主トレの2週に効く） ----
+    //   growthMul：自主トレの練習の伸び、injuryMul：ケガのしやすさ、keyGain：選んだ能力が自主トレの終わりに伸びる
+    //   star：リーグの大物から声がかかった年だけ。lessonChance で先輩の指導と同じ「教え」（能力か特殊能力）
+    camp: {
+      openWeek: 37, // この週の終わりに選べるようになる
+      places: [
+        { id: "home", name: "地元で自主トレ", price: 0, growthMul: 1 },
+        { id: "island", name: "暖かい島で合宿", price: 300, growthMul: 1.15, injuryMul: 0.8 },
+        { id: "abroad", name: "海外の最新施設", price: 1500, growthMul: 1.3, keyGain: [2, 3] },
+        { id: "star", name: "大物と合同自主トレ", price: 800, growthMul: 1.15, star: true, lessonChance: 0.6, motivation: 10 },
+      ],
+      invite: { minTrust: 60, minScore: 40, minAge: 27 }, // 信頼度か評価点のどちらかで声がかかる。大物は27歳以上
+    },
+    // ---- L2 寄付と野球教室・社会貢献賞 ----
+    donate: [
+      { amount: 100, fans: 300, image: 1 },
+      { amount: 1000, fans: 2000, image: 4 },
+      { amount: 10000, fans: 12000, image: 10 },
+    ],
+    clinic: { fans: 200, image: 1 }, // 野球教室1回
+    // 社会貢献賞：その年の寄付 ÷ perPoint ＋ 野球教室の回数 が need 以上
+    socialAward: { perPoint: 1000, need: 5, fans: 5000, image: 5 },
   },
 
   // ---- 契約更改（12月のオフ） ----
@@ -331,6 +355,7 @@ export const CONFIG = {
       opsBase: 0.65, opsMul: 150, opsFullPA: 300, // （OPS − opsBase）× opsMul。打席が opsFullPA 未満なら打席数に比例して効かせる
       title: 15, mvp: 20, rookie: 20, allStar: 5, bestNine: 12, goldGlove: 12, // ベストナイン・守備の名手は 10・8 → 12（2026-12-03 とった実感が薄かった）
       trustMul: 0.1,
+      social: 3, // 社会貢献賞（第2弾 L2）
       // 二軍の成績も評価に入れる（一軍の出場が少ないほど重く。一軍 farmUntilGames 試合で効かなくなる）
       // 2026-12-03 提示額の決め方を変えたとき、二軍だけで大きく上がりすぎないよう 15・80 → 8・50 に
       farmGamesWeight: 8, farmGames: 110, farmOpsBase: 0.65, farmOpsMul: 50, farmUntilGames: 60,

@@ -1,6 +1,10 @@
 // 生活とお金（第2弾 2d）：住まい・専属スタッフ・特注の道具・車、ファン数とイメージ。DOM は使わない。
 // 数値は config の life。効き目は小さめ（野球7：生活3）
 import { CONFIG, weeksPerYear } from "../config.js";
+import { weekInfo } from "../calendar.js";
+import { overall } from "../league/player.js";
+import { heroKeys, abilityLabel } from "./abilities.js";
+import { teachFrom, eventRaise } from "./events.js";
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const round10 = (v) => Math.round(v / 10) * 10;
@@ -248,4 +252,151 @@ export function spendingList(p, cfg = CONFIG) {
   if (h.rent) out.push({ text: h.id === "dorm" ? "寮費" : `${h.name}の家賃`, perMonth: h.rent });
   for (const s of hired(p, cfg)) out.push({ text: s.name, perMonth: Math.round((s.perYear / 12) * 10) / 10 });
   return out;
+}
+
+// ---------------------------------------------------------------- L2 オフの自主トレの行き先
+
+export const campDef = (id, cfg = CONFIG) => cfg.life.camp.places.find((x) => x.id === id);
+
+/** 今年の自主トレ（年が明けた最初の2週）に効いている行き先 */
+function activeCamp(p, week, cfg) {
+  const c = p.life.camp;
+  if (!c || weekInfo(week, cfg).phase.id !== "selfTraining") return null;
+  return campDef(c.id, cfg) || null;
+}
+/** 自主トレの練習の伸びの倍率 */
+export const campGrowthMul = (p, week, cfg = CONFIG) => (activeCamp(p, week, cfg) || {}).growthMul || 1;
+/** 自主トレ中のケガのしやすさ */
+export const campInjuryMul = (p, week, cfg = CONFIG) => (activeCamp(p, week, cfg) || {}).injuryMul || 1;
+
+/**
+ * 秋季キャンプの終わり：行き先を選べるようにする。信頼度か評価点が高い年は、リーグの大物（同じ役割・ほかの球団）から誘いが来る
+ * @returns できごと
+ */
+export function openCampChoice(G, cfg = CONFIG) {
+  const L = G.L, p = L.players[G.heroId], life = p.life;
+  const I = cfg.life.camp.invite;
+  const score = life.contract && life.contract.year === L.year ? life.contract.score : 0;
+  let star = null;
+  if (life.trust >= I.minTrust || score >= I.minScore) {
+    const role = p.role === "p" ? "p" : "f";
+    const cand = L.teams.filter((T) => T.id !== p.teamId).flatMap((T) => T.players.map((id) => L.players[id])).filter((x) => x && !x.hero && (x.role === "p" ? "p" : "f") === role && x.age >= I.minAge);
+    cand.sort((a, b) => overall(b) - overall(a));
+    if (cand.length) star = { id: cand[0].id, name: cand[0].name, teamId: cand[0].teamId };
+  }
+  life.campChoice = { year: L.year, star };
+  life.camp = null;
+  const news = [{ type: "camp", text: "オフの自主トレの行き先を決める時期だ（ホームの「自主トレ先」から）" }];
+  if (star) news.push({ type: "camp", text: `${star.name}から「1月の自主トレ、一緒にやらないか」と誘われた` });
+  return news;
+}
+
+/** 選べる行き先 [{ place, ok, reason }] */
+export function campOptions(p, cfg = CONFIG) {
+  const ch = p.life.campChoice;
+  return cfg.life.camp.places.map((x) => {
+    let reason = null;
+    if (!ch) reason = "今は選べない";
+    else if (x.star && !ch.star) reason = "誘いが来ていない";
+    else if (p.life.money < x.price) reason = "お金が足りない";
+    return { place: x, ok: !reason, reason };
+  });
+}
+
+/** 行き先を決める（その場で払う）。海外の施設は伸ばしたい能力 key を選ぶ */
+export function chooseCamp(p, id, key, cfg = CONFIG) {
+  const o = campOptions(p, cfg).find((x) => x.place.id === id);
+  if (!o) throw new Error("その行き先はない");
+  if (!o.ok) throw new Error(o.reason);
+  const x = o.place;
+  if (x.keyGain && !heroKeys(p, cfg).includes(key)) throw new Error("伸ばしたい能力を選んでください");
+  p.life.money -= x.price;
+  p.life.camp = { id, key: x.keyGain ? key : null, star: x.star ? p.life.campChoice.star : null };
+  p.life.campChoice = null;
+  if (x.star) return `${p.life.camp.star.name}との合同自主トレに決めた`;
+  return `1月の自主トレは「${x.name}」に決めた`;
+}
+
+/** 年の終わり：決めていなければ地元で */
+export function settleCamp(p, cfg = CONFIG) {
+  if (p.life.campChoice && !p.life.camp) p.life.camp = { id: "home", key: null, star: null };
+  p.life.campChoice = null;
+}
+
+/** 自主トレの終わり：海外の施設の上乗せ・大物の教え。返り値はできごと */
+export function finishCamp(G, rng, cfg = CONFIG) {
+  const p = G.L.players[G.heroId], life = p.life;
+  const c = life.camp;
+  life.camp = null;
+  if (!c) return [];
+  const x = campDef(c.id, cfg);
+  const news = [];
+  if (x.keyGain && c.key) {
+    const g = eventRaise(p, c.key, rng.int(x.keyGain[0], x.keyGain[1]), cfg);
+    news.push({ type: "camp", text: g > 0 ? `海外の最新施設での自主トレの成果：${abilityLabel(c.key, cfg)} +${Math.round(g * 10) / 10}` : "海外の最新施設で刺激を受けた（これ以上は伸びなかった）" });
+  }
+  if (x.star && c.star) {
+    const m = G.L.players[c.star.id];
+    if (x.motivation) life.motivation = clamp(life.motivation + x.motivation, cfg.motivation.min, cfg.motivation.max);
+    if (m && rng.chance(x.lessonChance)) for (const t of teachFrom(p, m, rng, `合同自主トレ・${c.star.name}の教え`, cfg)) news.push({ type: "lesson", text: t });
+    else news.push({ type: "camp", text: `${c.star.name}との合同自主トレで大いに刺激を受けた（やる気が上がった）` });
+  }
+  return news;
+}
+
+// ---------------------------------------------------------------- L2 寄付・野球教室・社会貢献賞
+
+function giving(p) {
+  if (!p.life.giving) p.life.giving = { donated: 0, clinics: 0, total: 0 };
+  return p.life.giving;
+}
+
+/** 寄付する（金額は config の donate から） */
+export function donate(p, amount, cfg = CONFIG) {
+  const d = cfg.life.donate.find((x) => x.amount === amount);
+  if (!d) throw new Error("その金額は選べない");
+  if (p.life.money < amount) throw new Error("お金が足りない");
+  p.life.money -= amount;
+  const g = giving(p);
+  g.donated += amount;
+  g.total += amount;
+  addImage(p, d.image, cfg);
+  const ms = addFans(p, d.fans, cfg);
+  return [`${amount >= 10000 ? `${amount / 10000}億円` : `${amount}万円`}を寄付した。ファンとイメージが上がった`, ...ms.map((x) => `ファンが${fansText(x)}を超えた！`)].join("\n");
+}
+
+/** 野球教室を開いた週（week.js から） */
+export function holdClinic(p, cfg = CONFIG) {
+  const C = cfg.life.clinic;
+  giving(p).clinics++;
+  addImage(p, C.image, cfg);
+  return milestoneNews(addFans(p, C.fans, cfg));
+}
+
+/** 野球教室ができる週か（オフか、二軍・育成で公式戦の時期） */
+export function clinicOk(p, week, cfg = CONFIG) {
+  const info = weekInfo(week, cfg);
+  if (info.phase.id === "offseason") return true;
+  const inSeason = info.games === "league" || info.games === "interleague";
+  return inSeason && (p.life.status === "farm" || p.life.status === "ikusei");
+}
+
+/** 社会貢献の点（その年の寄付と野球教室） */
+export function socialPoints(p, cfg = CONFIG) {
+  const g = giving(p), A = cfg.life.socialAward;
+  return g.donated / A.perPoint + g.clinics;
+}
+
+/** 年の終わり：社会貢献賞の判定（その年の分はここで0に戻す）。返り値はできごと */
+export function socialAward(p, year, cfg = CONFIG) {
+  const A = cfg.life.socialAward;
+  const won = socialPoints(p, cfg) >= A.need;
+  const g = giving(p);
+  g.donated = 0;
+  g.clinics = 0;
+  if (!won) return [];
+  p.titles.push({ year, name: "社会貢献賞" });
+  addImage(p, A.image, cfg);
+  addFans(p, A.fans, cfg);
+  return [{ type: "title", text: "社会貢献賞を受賞！ 寄付や野球教室が認められた" }];
 }

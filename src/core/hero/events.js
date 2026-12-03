@@ -52,9 +52,9 @@ export function ensureMentor(G, cfg = CONFIG) {
  * @param kind "ability" | "skill" | "both"
  * @returns できごとの文の一覧
  */
-function lesson(p, m, kind, rng, cfg, last = false) {
+function lesson(p, m, kind, rng, cfg, last = false, headText = null) {
   const out = [];
-  const head = last ? `先輩・${m.name}の最後の教え` : `先輩・${m.name}の指導`;
+  const head = headText || (last ? `先輩・${m.name}の最後の教え` : `先輩・${m.name}の指導`);
   const doAbility = () => {
     const k = bestKey(m, cfg);
     const E = cfg.events.mentor.lesson;
@@ -82,6 +82,18 @@ function lesson(p, m, kind, rng, cfg, last = false) {
   else { doAbility(); doSkill(); }
   if (!out.length) out.push(`${head}：教わることは、もう残っていないようだ`);
   return out;
+}
+
+/** 先輩以外から教わる（合同自主トレの大物）。教わった文の一覧 */
+export function teachFrom(p, m, rng, head, cfg = CONFIG) {
+  const W = cfg.events.mentor.lesson;
+  const kind = ["ability", "skill", "both"][rng.weighted([W.ability, W.skill, W.both])];
+  return lesson(p, m, kind, rng, cfg, false, head);
+}
+
+/** イベントで能力を伸ばす（外から使う。上限の扱いは先輩の指導と同じ） */
+export function eventRaise(p, k, amount, cfg = CONFIG) {
+  return raise(p, k, amount, cfg);
 }
 
 // ---------------------------------------------------------------- 覚醒

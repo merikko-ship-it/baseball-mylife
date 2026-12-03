@@ -6,7 +6,7 @@ import { weekInfo } from "../calendar.js";
 import { slotLuck, spinSlot, abilityGain, atCap } from "./slot.js";
 import { practiceCue, injuryMul, recoveryBonus } from "../league/skills.js";
 import { heroKeys, addAbility, learnPitch, learnablePitches } from "./abilities.js";
-import { restMul, playBonus, keepMotivationMul, lifeInjuryMul, lifeGrowthMul, lifeDeclineMul, lifeHealMul, lifeRecovery, gearBonus } from "./life.js";
+import { restMul, playBonus, keepMotivationMul, lifeInjuryMul, lifeGrowthMul, lifeDeclineMul, lifeHealMul, lifeRecovery, gearBonus, campGrowthMul, campInjuryMul, clinicOk, holdClinic } from "./life.js";
 
 export function actionById(id, cfg = CONFIG) {
   const a = cfg.actions.find((x) => x.id === id);
@@ -33,6 +33,7 @@ export function availableActions(p, week, cfg = CONFIG) {
     if (a.campOnly && !info.specialPractice) hidden = true;
     if (a.selfTrainingOnly && info.phase.id !== "selfTraining") hidden = true;
     if (a.mentor && !mentor) hidden = true;
+    if (a.clinic && !clinicOk(p, week, cfg)) hidden = true; // 野球教室はオフと二軍の週だけ
     // ケガのときは、いつでも休養だけ（ウインターリーグ中でも）
     if (life.injury) {
       if (a.id === "rest") { hidden = false; reason = null; }
@@ -97,7 +98,7 @@ export function practiceWeek(p, rng, o, cfg = CONFIG) {
     const grows = growsOf(a, o.target, p, cfg);
     const keys = Object.keys(grows);
     const spin = spinSlot(rng, slotLuck(p, keys.length ? keys : ["breaking"], (a.slotBonus || 0) + gearBonus(p, cfg), cfg), cfg);
-    const mul = info.growth * (extra ? cfg.extraPractice.growthMul : 1) * (a.growthMul || 1) * lifeGrowthMul(p, cfg); // 専属トレーナー
+    const mul = info.growth * (extra ? cfg.extraPractice.growthMul : 1) * (a.growthMul || 1) * lifeGrowthMul(p, cfg) * campGrowthMul(p, o.week, cfg); // 専属トレーナー・自主トレの行き先
     // ウインターリーグはその場では伸びず、手ごたえをためて最後にまとめて効かせる
     if (a.grows === "winter") { rep.winterValue = spin.value; life.winter.score += spin.value; }
     for (const k of a.grows === "winter" ? [] : keys) {
@@ -133,6 +134,7 @@ export function practiceWeek(p, rng, o, cfg = CONFIG) {
   } else {
     life.fatigue += a.fatigue * (a.id === "rest" ? restMul(p, cfg) : 1); // 住まいで休養の効き目が変わる
     if (a.motivation) life.motivation += a.motivation + (a.id === "play" ? playBonus(p, cfg) : 0); // 住まい・車で遊びのやる気
+    if (a.clinic && !wasInjured) rep.lifeNews = holdClinic(p, cfg); // 野球教室：ファンとイメージ
   }
   // お金のかかる行動（遊び・食事・個人トレーナー・治療院）
   if (a.cost && (!wasInjured || a.injuryOk)) {
@@ -158,7 +160,7 @@ export function finishHeroWeek(p, rng, rep, games, cfg = CONFIG) {
   if (!wasInjured && (isPractice(a) || rep.games > 0)) {
     const I = cfg.injury;
     if (life.fatigue > I.threshold) {
-      const chance = (I.base + (life.fatigue - I.threshold) * I.perFatigue) * (a.injuryMul || 1) * injuryMul(p, cfg) * lifeInjuryMul(p, cfg);
+      const chance = (I.base + (life.fatigue - I.threshold) * I.perFatigue) * (a.injuryMul || 1) * injuryMul(p, cfg) * lifeInjuryMul(p, cfg) * campInjuryMul(p, rep.week, cfg);
       if (rng.chance(chance)) rep.injury = injure(p, rng, cfg);
     }
   }
