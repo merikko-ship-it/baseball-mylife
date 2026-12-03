@@ -3,6 +3,11 @@ import { CONFIG } from "../config.js";
 import { createPlayer, clamp } from "../league/player.js";
 
 /** 区分の一覧（画面で選ぶ用） */
+/** 年齢で中身が変わる区分（育成の高卒・大卒・社会人）の、その年齢の値 */
+export function classForAge(dc, age) {
+  return dc.byAge && dc.byAge[age] ? { ...dc, ...dc.byAge[age] } : dc;
+}
+
 export function draftClasses(cfg = CONFIG) {
   return cfg.draftClasses;
 }
@@ -12,8 +17,9 @@ export function draftClasses(cfg = CONFIG) {
  * @param {object} o { name, pos, hand（"右投右打" など）, type（"contact" など）, draftClass（"hs1" など）, age?（育成など年齢を選べる区分）, teamId? }
  */
 export function createHero(L, rng, o, cfg = CONFIG) {
-  const dc = cfg.draftClasses.find((d) => d.id === o.draftClass);
-  if (!dc) throw new Error(`ドラフト区分がない: ${o.draftClass}`);
+  const base = cfg.draftClasses.find((d) => d.id === o.draftClass);
+  if (!base) throw new Error(`ドラフト区分がない: ${o.draftClass}`);
+  const dc = classForAge(base, o.age && base.ages.includes(o.age) ? o.age : base.ages[0]);
   const type = cfg.heroTypes.find((t) => t.id === o.type);
   if (!type) throw new Error(`タイプがない: ${o.type}`);
   if (!cfg.positions.includes(o.pos)) throw new Error(`守備位置がない: ${o.pos}`);

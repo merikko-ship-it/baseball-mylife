@@ -59,7 +59,9 @@ export const CONFIG = {
     { id: "col1", name: "大卒1位", ages: [22], avg: 60, potential: [62, 88], talentSkew: 5, typeWeights: [30, 60, 8, 2], salary: 1500, bonus: 10000 },
     { id: "corpHigh", name: "社会人上位（1〜2位）", ages: [24], avg: 63, potential: [64, 90], talentSkew: 3, typeWeights: [55, 39, 4, 2], salary: 1500, bonus: 8000 },
     { id: "colLow", name: "大卒・社会人下位", ages: [22, 24], avg: 52, potential: [58, 90], talentSkew: 3, typeWeights: [30, 54, 14, 2], salary: 800, bonus: 2000 },
-    { id: "ikusei", name: "育成", ages: [18, 22], avg: 38, potential: [50, 87], talentSkew: 3, typeWeights: [20, 36, 42, 2], salary: 300, bonus: 300, ikusei: true },
+    { id: "ikusei", name: "育成", ages: [18, 22, 24], avg: 36, potential: [50, 87], talentSkew: 7, typeWeights: [20, 36, 42, 2], salary: 300, bonus: 300, ikusei: true,
+      // 年齢（高卒・大卒・社会人）ごとに上書きする値
+      byAge: { 18: { avg: 36, longevity: 3 }, 22: { avg: 45 }, 24: { avg: 50 } } },
   ],
 
   // ---- 1年の暦（1ターン＝1週） ----

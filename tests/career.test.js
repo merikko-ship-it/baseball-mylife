@@ -153,6 +153,16 @@ export const tests = {
     equal(weekPlan(G).games, 0, "育成なのにオープン戦がある");
   },
 
+  "育成は高卒・大卒・社会人で、入団時の能力と選手生命が変わる": () => {
+    const ovr = (p) => Object.values(p.ab).reduce((a, b) => a + b, 0) / 6;
+    const hs = heroOf(newCareer("ik18", { ...HERO, draftClass: "ikusei", age: 18 }));
+    const corp = heroOf(newCareer("ik24", { ...HERO, draftClass: "ikusei", age: 24 }));
+    equal(hs.age, 18); equal(corp.age, 24);
+    ok(ovr(corp) > ovr(hs) + 8, `能力 18歳${ovr(hs)} 24歳${ovr(corp)}`);
+    equal(hs.longevity, 3); equal(corp.longevity, 0);
+    ok(hs.ikusei && corp.ikusei);
+  },
+
   "同じシード・同じ選択なら、同じ選手生活になる": () => {
     const run = () => {
       const G = newCareer("same", HERO);

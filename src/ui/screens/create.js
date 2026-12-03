@@ -2,6 +2,7 @@
 import { h, button, card, sleep, setChildren } from "../dom.js";
 import { CONFIG } from "../../core/config.js";
 import { newCareer, heroOf } from "../../core/career.js";
+import { classForAge } from "../../core/hero/create.js";
 import { team, money } from "../format.js";
 
 const TYPE_TEXT = {
@@ -18,6 +19,11 @@ const CLASS_TEXT = {
   corpHigh: "完成度の高い社会人。1年目からレギュラーを狙える",
   colLow: "地道に力をつけて、はい上がる",
   ikusei: "背番号は3桁。まずは支配下登録を目指す。3年目のオフまでに登録されないと…",
+};
+
+// 年齢を選べる区分の、年齢ごとのひとこと
+const AGE_TEXT = {
+  ikusei: { 18: "いちばん遠回り。そのぶん選手生命が長い", 22: "体はできている。伸びる期間は短め", 24: "すぐ二軍の戦力。早く結果を出したい" },
 };
 
 function choiceGroup(options, current, onpick, cls = "choices") {
@@ -64,8 +70,9 @@ export function draftScreen(app) {
   if (!d.draftClass) d.draftClass = "col1";
   const info = h("div");
   const renderInfo = () => {
-    const dc = CONFIG.draftClasses.find((x) => x.id === d.draftClass);
-    if (!dc.ages.includes(d.age)) d.age = dc.ages[0];
+    const base = CONFIG.draftClasses.find((x) => x.id === d.draftClass);
+    if (!base.ages.includes(d.age)) d.age = base.ages[0];
+    const dc = classForAge(base, d.age);
     setChildren(info, card(null,
       h("p", { class: "small", style: "margin-bottom:6px" }, CLASS_TEXT[dc.id]),
       h("div", { class: "info-grid-plain" },
@@ -74,7 +81,8 @@ export function draftScreen(app) {
         h("div", {}, h("span", { class: "muted small" }, dc.ikusei ? "支度金" : "契約金"), h("div", {}, money(dc.bonus)))),
       dc.ages.length > 1
         ? h("div", { style: "margin-top:8px" },
-          choiceGroup(dc.ages.map((a) => ({ value: a, label: `${a}歳で入団`, sub: a === 18 ? "高卒" : a === 22 ? "大卒" : "社会人" })), d.age, (v) => { d.age = v; }, "choices two"))
+          choiceGroup(dc.ages.map((a) => ({ value: a, label: `${a}歳で入団`, sub: (a === 18 ? "高卒" : a === 22 ? "大卒" : "社会人") + (base.byAge ? `・能力${classForAge(base, a).avg}` : "") })), d.age, (v) => { d.age = v; if (base.byAge) renderInfo(); }, dc.ages.length > 2 ? "choices three" : "choices two"),
+          AGE_TEXT[dc.id] ? h("p", { class: "muted small", style: "margin-top:6px" }, AGE_TEXT[dc.id][d.age]) : null)
         : null));
   };
   renderInfo();
@@ -84,7 +92,7 @@ export function draftScreen(app) {
       d.draftClass = dc.id;
       for (const x of list.children) x.setAttribute("aria-pressed", String(x === b));
       renderInfo();
-    } }, dc.name.replace("（3〜5位）", "").replace("（1〜2位）", ""), h("span", { class: "sub" }, `${dc.ages.join("か")}歳・能力${dc.avg}`));
+    } }, dc.name.replace("（3〜5位）", "").replace("（1〜2位）", ""), h("span", { class: "sub" }, dc.byAge ? `${dc.ages.join("・")}歳` : `${dc.ages.join("か")}歳・能力${dc.avg}`));
     list.append(b);
   }
   return {
