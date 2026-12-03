@@ -43,14 +43,15 @@ function personal(p, cfg) {
 /**
  * 変化球の数値に合わせて、球種の変化量を決め直す（架空の投手）
  * 今持っている球種は消さない。数値が上がって球種が足りなくなったら、決まった順番で覚える
+ * @param o { fixedCount: 球種の数を増やさない（主人公の最初の球種） }
  */
-export function fitPitches(p, cfg = CONFIG) {
+export function fitPitches(p, cfg = CONFIG, o = {}) {
   if (p.role !== "p") return p;
   const P = cfg.league.pitches;
   const target = Math.max(0, (p.ab.breaking - P.derive.base) / P.derive.per);
   const { order, jitter } = personal(p, cfg);
   const pitches = (p.pitches || []).map((x) => ({ ...x }));
-  const n = Math.max(pitches.length, countFor(target, jitter, cfg));
+  const n = o.fixedCount ? pitches.length : Math.max(pitches.length, countFor(target, jitter, cfg));
   for (const name of order) {
     if (pitches.length >= n) break;
     if (!pitches.some((x) => x.name === name)) pitches.push({ name, lv: 1 });

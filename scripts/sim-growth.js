@@ -1,6 +1,7 @@
 // 主人公の成長のバランス確認。自動プレイで何千人もの選手生活を回す
 //   node scripts/sim-growth.js                     まじめに練習する人 × 各ドラフト区分 2000人
 //   node scripts/sim-growth.js --policy aggressive --n 500
+//   node scripts/sim-growth.js --role p            投手（第2弾）
 //   方針（policy）：diligent（まじめ）/ aggressive（攻める）/ relaxed（休み多め）
 import { Rng } from "../src/core/rng.js";
 import { CONFIG, weeksPerYear } from "../src/core/config.js";
@@ -9,6 +10,7 @@ import { createLeague } from "../src/core/league/season.js";
 import { overall } from "../src/core/league/player.js";
 import { createHero, meanRoom } from "../src/core/hero/create.js";
 import { playWeek, availableActions, heroYearEnd } from "../src/core/hero/week.js";
+import { heroKeys } from "../src/core/hero/abilities.js";
 
 const args = process.argv.slice(2);
 const opt = (name, def) => {
@@ -18,11 +20,15 @@ const opt = (name, def) => {
 const N = Number(opt("n", 2000));
 const POLICY = opt("policy", "diligent");
 const SEED = opt("seed", "growth");
+const ROLE = opt("role", "f") === "p" ? "p" : "f";
 const NEAR = Number(opt("near", 3)); // 伸びしろまでの残りの平均がこれ以下で「上限近く」
 const LAST_AGE = 36;
 const MAIN_OVR = 70; // 一軍の主力級の目安（レギュラーの平均は65前後）
 
-const ACTION_FOR = { contact: "batting", power: "slugging", speed: "baserunning", fielding: "defense", arm: "defense", mental: "mental" };
+const ACTION_FOR = {
+  contact: "batting", power: "slugging", speed: "baserunning", fielding: "defense", arm: "defense", mental: "mental",
+  velocity: "longToss", control: "pitching", stamina: "roadwork", breaking: "breakingBall",
+};
 
 const POLICIES = {
   // まじめ：疲れたら休み、やる気が落ちたら遊ぶ。余裕があれば居残り
@@ -40,10 +46,13 @@ function choose(p, week, pol) {
   const ok = (id) => availableActions(p, week).find((x) => x.action.id === id).ok;
   if (life.motivation < pol.play && ok("play")) return { action: "play" };
   // いちばん低い能力を伸ばす
-  const keys = CONFIG.ability.keys.slice().sort((a, b) => p.ab[a] - p.ab[b]);
+  const keys = heroKeys(p).slice().sort((a, b) => p.ab[a] - p.ab[b]);
   const target = keys[0];
-  if (ok("special") && life.fatigue <= pol.special) return { action: "special", target };
-  return { action: ACTION_FOR[target], extra: life.fatigue <= pol.extra };
+  // 投手：変化球は、まだ7に届いていない中でいちばん大きい球種を磨く。変化球が3つより少なければ、ときどき新しい球種
+  const pitch = p.role === "p" ? (p.pitches.filter((x) => x.lv < 7).sort((a, b) => b.lv - a.lv)[0] || p.pitches[0]).name : undefined;
+  if (p.role === "p" && p.pitches.length < 3 && week % 4 === 0 && ok("newPitch")) return { action: "newPitch", extra: life.fatigue <= pol.extra };
+  if (ok("special") && life.fatigue <= pol.special) return { action: "special", target, pitch };
+  return { action: ACTION_FOR[target], extra: life.fatigue <= pol.extra, pitch };
 }
 
 function gamesFor(info) {
@@ -53,7 +62,8 @@ function gamesFor(info) {
 }
 
 function runCareer(L, rng, dc, pol) {
-  const p = createHero(L, rng, { name: "試験", pos: rng.pick(CONFIG.positions), hand: "右投右打", type: rng.pick(CONFIG.heroTypes).id, draftClass: dc.id, age: rng.pick(dc.ages) });
+  const types = ROLE === "p" ? CONFIG.pitcherTypes : CONFIG.heroTypes;
+  const p = createHero(L, rng, { role: ROLE, name: "試験", pos: rng.pick(CONFIG.positions), hand: "右投右打", type: rng.pick(types).id, draftClass: dc.id, age: rng.pick(dc.ages) });
   const startAge = p.age;
   const rec = { gtype: p.gtype, startAge, startOvr: overall(p), years: [], nearAge: null, near5Age: null, mainAge: null, peakOvr: 0, peakAge: 0, injuries: 0, star: !!p.star };
   const W = weeksPerYear();
@@ -94,7 +104,7 @@ const rng = Rng.fromSeed(SEED);
 const L = createLeague(rng);
 const pol = POLICIES[POLICY];
 const t0 = Date.now();
-console.log(`方針「${POLICY}」、各区分${N}人、「上限近く」＝伸びしろまでの残りの平均が${NEAR}以下`);
+console.log(`${ROLE === "p" ? "投手" : "野手"}・方針「${POLICY}」、各区分${N}人、「上限近く」＝伸びしろまでの残りの平均が${NEAR}以下`);
 
 const all = [];
 for (const dc of CONFIG.draftClasses) {
@@ -106,7 +116,7 @@ for (const dc of CONFIG.draftClasses) {
   console.log(`\n■ ${dc.name}（${dc.ages.join("か")}歳・初期${dc.avg}・伸びしろ${dc.potential.join("〜")}）`);
   const big = (t) => recs.filter((r) => r.peakOvr >= t).length / recs.length;
   console.log(`  最高能力 80以上 ${pct(big(80))}・85以上 ${pct(big(85))}・90以上 ${pct(big(90))}（大器 ${pct(recs.filter((r) => r.star).length / recs.length)}、大器の最高 平均${mean(recs.filter((r) => r.star).map((r) => r.peakOvr)).toFixed(1)}・${median(recs.filter((r) => r.star).map((r) => r.peakAge))}歳）`);
-  console.log(`  1年目の伸び 合計${mean(first).toFixed(1)}（1項目${(mean(first) / 6).toFixed(1)}） / 最初の3年の平均 ${mean(first3).toFixed(1)} / ケガ 年${(mean(recs.map((r) => r.injuries / r.yearsPlayed))).toFixed(2)}回`);
+  console.log(`  1年目の伸び 合計${mean(first).toFixed(1)}（1項目${(mean(first) / (ROLE === "p" ? 5 : 6)).toFixed(1)}） / 最初の3年の平均 ${mean(first3).toFixed(1)} / ケガ 年${(mean(recs.map((r) => r.injuries / r.yearsPlayed))).toFixed(2)}回`);
   for (const gt of CONFIG.growthTypes) {
     const g = recs.filter((r) => r.gtype === gt);
     if (!g.length) continue;

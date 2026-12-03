@@ -42,6 +42,19 @@ export const CONFIG = {
     { id: "speed", name: "俊足", bonus: { speed: 8 } },
     { id: "fielding", name: "守備職人", bonus: { fielding: 8 } },
   ],
+  // 投手のタイプ（第2弾）。変化球派は最初の変化球が1つ多く、決め球の変化量+1
+  pitcherTypes: [
+    { id: "fastball", name: "速球派", bonus: { velocity: 8 } },
+    { id: "control", name: "技巧派", bonus: { control: 8 } },
+    { id: "breaker", name: "変化球派", bonus: {}, extraPitch: 1, lvBonus: 1 },
+    { id: "stamina", name: "スタミナ型", bonus: { stamina: 8 } },
+  ],
+  // 投手の主人公（第2弾）
+  heroPitch: {
+    kmh: { base: 125, per: 0.4 }, // 球速の表示：能力1＝125km/h、100＝165km/h
+    startPitches: 2, // 最初の変化球の数
+    learn: { need: 10, max: 5 }, // 新しい球種：スロットの目の合計（時期・居残りの倍率込み）が need で1つ覚える。変化球は最大5つ
+  },
 
   // ---- 成長の型 ----
   growthTypes: ["early", "normal", "late", "genius"],
@@ -82,13 +95,21 @@ export const CONFIG = {
   // ---- 週の行動 ----
   // fatigue は疲労の増減。grows は伸びる能力と、その能力への効き（1 が満額）
   actions: [
-    { id: "batting", name: "打撃練習", grows: { contact: 1 }, fatigue: 12 },
-    { id: "slugging", name: "長打練習", grows: { power: 1 }, fatigue: 14 },
-    { id: "baserunning", name: "走塁練習", grows: { speed: 1 }, fatigue: 12 },
-    { id: "defense", name: "守備練習", grows: { fielding: 1, arm: 0.6 }, fatigue: 12 },
-    { id: "weights", name: "筋トレ", grows: { power: 0.7, arm: 0.7 }, fatigue: 15, injuryMul: 1.5 },
+    // role があるものは野手（f）か投手（p）だけの練習
+    { id: "batting", name: "打撃練習", grows: { contact: 1 }, fatigue: 12, role: "f" },
+    { id: "slugging", name: "長打練習", grows: { power: 1 }, fatigue: 14, role: "f" },
+    { id: "baserunning", name: "走塁練習", grows: { speed: 1 }, fatigue: 12, role: "f" },
+    { id: "defense", name: "守備練習", grows: { fielding: 1, arm: 0.6 }, fatigue: 12, role: "f" },
+    { id: "weights", name: "筋トレ", grows: { power: 0.7, arm: 0.7 }, fatigue: 15, injuryMul: 1.5, role: "f" },
+    // 投手の練習（第2弾）。変化球の練習は選んだ球種の変化量が上がる。新しい球種はスロットの目をためて覚える
+    { id: "pitching", name: "投げ込み", grows: { control: 1, stamina: 0.4 }, fatigue: 12, role: "p" },
+    { id: "longToss", name: "遠投・体幹", grows: { velocity: 1 }, fatigue: 12, role: "p" },
+    { id: "roadwork", name: "走り込み", grows: { stamina: 1 }, fatigue: 15, role: "p" },
+    { id: "breakingBall", name: "変化球の練習", grows: { breaking: 1 }, fatigue: 12, role: "p", pitch: true },
+    { id: "newPitch", name: "新しい球種", grows: "newPitch", fatigue: 12, role: "p" },
+    { id: "pWeights", name: "筋トレ", grows: { velocity: 0.7, stamina: 0.7 }, fatigue: 15, injuryMul: 1.5, role: "p" },
     { id: "mental", name: "メンタルトレーニング", grows: { mental: 1 }, fatigue: 6 },
-    { id: "special", name: "特打・特守", grows: "choose", fatigue: 20, campOnly: true, growthMul: 1.3, slotBonus: 0.3 },
+    { id: "special", name: "特打・特守", nameP: "ブルペン特訓", grows: "choose", fatigue: 20, campOnly: true, growthMul: 1.3, slotBonus: 0.3 },
     { id: "rest", name: "休養", grows: null, fatigue: -40, conditionUp: 0.25, motivation: 3 },
     { id: "play", name: "遊びに行く", grows: null, fatigue: -15, cost: [3, 10], motivation: 15 },
     // 先輩（ベテラン）との行動：先輩がいるときだけ
@@ -158,6 +179,12 @@ export const CONFIG = {
       { id: "minor", name: "軽傷", weeks: [1, 2], weight: 60 },
       { id: "moderate", name: "中程度", weeks: [3, 6], weight: 30 },
       { id: "major", name: "重傷", weeks: [8, 16], weight: 10, abilityLoss: [3, 5], abilitiesHit: [1, 2] },
+    ],
+    // 投手は肩・ひじ。野手より重め（第2弾）
+    pitcher: [
+      { id: "minor", name: "肩の張り", weeks: [1, 2], weight: 55 },
+      { id: "moderate", name: "ひじの炎症", weeks: [3, 8], weight: 33 },
+      { id: "major", name: "肩の故障", weeks: [12, 30], weight: 12, abilityLoss: [3, 6], abilitiesHit: [1, 2], keys: ["velocity", "control", "stamina"] },
     ],
   },
 

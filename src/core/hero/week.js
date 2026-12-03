@@ -5,6 +5,7 @@ import { clamp } from "../league/player.js";
 import { weekInfo } from "../calendar.js";
 import { slotLuck, spinSlot, abilityGain, atCap } from "./slot.js";
 import { practiceCue, injuryMul, recoveryBonus } from "../league/skills.js";
+import { heroKeys, addAbility, learnPitch, learnablePitches } from "./abilities.js";
 
 export function actionById(id, cfg = CONFIG) {
   const a = cfg.actions.find((x) => x.id === id);
@@ -25,7 +26,8 @@ export function availableActions(p, week, cfg = CONFIG) {
   const mentor = !!(life.mentor && life.mentor.id);
   return cfg.actions.map((a) => {
     let reason = null, hidden = false;
-    if (a.winterOnly) hidden = !winter;
+    if (a.role && a.role !== (p.role || "f")) hidden = true; // 野手だけ・投手だけの練習
+    if (a.winterOnly) hidden = hidden || !winter;
     else if (winter) { reason = "ウインターリーグ中"; hidden = true; }
     if (a.campOnly && !info.specialPractice) hidden = true;
     if (a.selfTrainingOnly && info.phase.id !== "selfTraining") hidden = true;
@@ -36,6 +38,7 @@ export function availableActions(p, week, cfg = CONFIG) {
       else if (a.injuryOk && !hidden) reason = life.money < a.cost[1] ? "お金が足りない" : null;
       else if (!hidden) reason = "ケガで休養中";
     } else if (!hidden && !reason && a.cost && life.money < a.cost[1]) reason = "お金が足りない";
+    if (!hidden && !reason && a.grows === "newPitch" && (!learnablePitches(p, cfg).length || (p.pitches || []).length >= cfg.heroPitch.learn.max)) reason = "変化球はこれ以上覚えられない";
     return { action: a, ok: !hidden && !reason, reason: reason || (hidden ? "この時期は選べない" : null), hidden };
   });
 }
@@ -46,16 +49,20 @@ export function needsConfirm(p, actionId, cfg = CONFIG) {
 }
 
 /** 行動で伸びる能力と、その効き。特打・特守は選んだ能力、先輩との自主トレは先輩の得意な能力 */
-function growsOf(a, target, p) {
+function growsOf(a, target, p, cfg = CONFIG) {
   if (a.grows === "choose") return { [target]: 1 };
-  if (a.grows === "mentor") return { [(p.life.mentor && p.life.mentor.bestKey) || "contact"]: 1 };
+  if (a.grows === "newPitch") return {}; // 能力は伸びず、新しい球種の手ごたえがたまる
+  if (a.grows === "mentor") {
+    const k = p.life.mentor && p.life.mentor.bestKey;
+    return { [heroKeys(p, cfg).includes(k) ? k : heroKeys(p, cfg)[0]]: 1 };
+  }
   if (a.grows === "winter") return Object.fromEntries(((p.life.winter && p.life.winter.keys) || []).map((k) => [k, 1]));
   return a.grows || {};
 }
 
 /**
  * 1週間を進める（練習 → 試合の疲れ → 週末）。試合を別に進めるときは practiceWeek と finishHeroWeek を使う
- * @param {object} o { week, action, extra（居残り）, target（特打・特守で伸ばす能力）, games（この週に出た試合数） }
+ * @param {object} o { week, action, extra（居残り）, target（特打・特守で伸ばす能力）, pitch（投手：磨く球種・覚えたい球種）, games（この週に出た試合数） }
  * @returns その週のできごと（画面の「週のまとめ」に使う）
  */
 export function playWeek(p, rng, o, cfg = CONFIG) {
@@ -85,19 +92,29 @@ export function practiceWeek(p, rng, o, cfg = CONFIG) {
 
   // ---- 行動 ----
   if (isPractice(a)) {
-    if (a.grows === "choose" && !cfg.ability.keys.includes(o.target)) throw new Error("特打・特守で伸ばす能力を選んでいない");
-    const grows = growsOf(a, o.target, p);
+    if (a.grows === "choose" && !heroKeys(p, cfg).includes(o.target)) throw new Error("特打・特守で伸ばす能力を選んでいない");
+    const grows = growsOf(a, o.target, p, cfg);
     const keys = Object.keys(grows);
-    const spin = spinSlot(rng, slotLuck(p, keys, a.slotBonus || 0, cfg), cfg);
+    const spin = spinSlot(rng, slotLuck(p, keys.length ? keys : ["breaking"], a.slotBonus || 0, cfg), cfg);
     const mul = info.growth * (extra ? cfg.extraPractice.growthMul : 1) * (a.growthMul || 1);
     // ウインターリーグはその場では伸びず、手ごたえをためて最後にまとめて効かせる
     if (a.grows === "winter") { rep.winterValue = spin.value; life.winter.score += spin.value; }
     for (const k of a.grows === "winter" ? [] : keys) {
       const g = abilityGain(p, k, spin, mul * grows[k], cfg);
       if (g > 0) {
-        const before = p.ab[k];
-        p.ab[k] = Math.min(cfg.ability.max, p.ab[k] + g);
-        rep.gains[k] = p.ab[k] - before;
+        const d = addAbility(p, k, g, cfg, { pitch: o.pitch });
+        if (d > 0) rep.gains[k] = d;
+      }
+    }
+    // 投手の変化球の練習：どの球種を磨いたか
+    if (keys.includes("breaking") && p.role === "p" && p.pitches) rep.pitch = (p.pitches.find((x) => x.name === o.pitch) || p.pitches.slice().sort((x, y) => y.lv - x.lv)[0]).name;
+    // 新しい球種：スロットの目（時期・居残りの倍率込み）をためて、たまったら覚える
+    if (a.grows === "newPitch") {
+      life.pitchCue = (life.pitchCue || 0) + spin.value * mul;
+      rep.pitchCue = life.pitchCue;
+      if (life.pitchCue >= cfg.heroPitch.learn.need) {
+        const x = learnPitch(p, o.pitch, rng, cfg);
+        if (x) { rep.newPitch = x.name; life.pitchCue = 0; }
       }
     }
     rep.spin = { index: spin.index, value: spin.value, tier: spin.tier };
@@ -165,15 +182,15 @@ export function finishHeroWeek(p, rng, rep, games, cfg = CONFIG) {
 
 function injure(p, rng, cfg) {
   const I = cfg.injury;
-  const sev = I.severities[rng.weighted(I.severities.map((s) => s.weight))];
+  const list = p.role === "p" ? I.pitcher : I.severities; // 投手は肩・ひじ
+  const sev = list[rng.weighted(list.map((s) => s.weight))];
   const weeks = rng.int(sev.weeks[0], sev.weeks[1]);
   const loss = {};
   if (sev.abilityLoss) {
     const n = rng.int(sev.abilitiesHit[0], sev.abilitiesHit[1]);
-    for (const k of rng.shuffle(cfg.ability.keys).slice(0, n)) {
+    for (const k of rng.shuffle(sev.keys || heroKeys(p, cfg)).slice(0, n)) {
       const d = rng.int(sev.abilityLoss[0], sev.abilityLoss[1]);
-      p.ab[k] = Math.max(cfg.ability.min, p.ab[k] - d);
-      loss[k] = -d;
+      loss[k] = addAbility(p, k, -d, cfg);
     }
   }
   p.life.injury = { id: sev.id, name: sev.name, weeksLeft: weeks, weeks };
@@ -199,11 +216,10 @@ export function heroYearEnd(p, rng, cfg = CONFIG) {
   const start = D.start[p.gtype] + (p.longevity || 0); // 選手生命が長い区分は衰えが遅い
   const loss = {};
   if (p.age >= start) {
-    for (const k of cfg.ability.keys) {
+    for (const k of heroKeys(p, cfg)) {
       let d = D.base[0] + rng.next() * (D.base[1] - D.base[0]) + (p.age - start) * D.perYear;
       if (p.gtype === "genius") d *= D.geniusMul;
-      p.ab[k] = Math.max(cfg.ability.min, p.ab[k] - d);
-      loss[k] = -d;
+      loss[k] = addAbility(p, k, -d, cfg);
     }
   }
   return loss;

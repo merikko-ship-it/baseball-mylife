@@ -6,8 +6,9 @@ import { teamPlayers } from "../league/season.js";
 import { skillDef, grade, has } from "../league/skills.js";
 import { lineOps } from "./trust.js";
 import { breakWall } from "./slot.js";
+import { heroKeys, abilityLabel, addAbility } from "./abilities.js";
 
-const abilityName = (k, cfg) => cfg.ability.names[k];
+const abilityName = (k, cfg) => abilityLabel(k, cfg);
 const room = (p, k) => p.pot[k] - p.ab[k]; // 本当の伸びしろまでの残り（コーチの一言・覚醒で伸ばす能力選び）
 
 /**
@@ -18,12 +19,12 @@ function raise(p, k, amount, cfg) {
   const cap = Math.max(p.pot[k], p.ab[k]);
   const before = p.ab[k];
   if (p.pot[k] - before < cfg.slot.nearCapRange) amount *= cfg.slot.nearCapMul;
-  p.ab[k] = Math.min(cfg.ability.max, Math.min(cap, p.ab[k] + amount));
+  addAbility(p, k, Math.min(amount, Math.max(0, Math.min(cap, cfg.ability.max) - before)), cfg);
   breakWall(p, k, p.ab[k] - before);
   return p.ab[k] - before;
 }
 
-const bestKey = (x, cfg) => cfg.ability.keys.reduce((a, b) => (x.ab[b] > x.ab[a] ? b : a));
+const bestKey = (x) => Object.keys(x.ab).reduce((a, b) => (x.ab[b] > x.ab[a] ? b : a));
 
 // ---------------------------------------------------------------- 先輩
 
@@ -38,7 +39,7 @@ export function ensureMentor(G, cfg = CONFIG) {
     cur.name = curP.name;
     return cur;
   }
-  const cand = teamPlayers(L, p.teamId).filter((x) => x.role === "f" && !x.hero && x.age >= M.minAge);
+  const cand = teamPlayers(L, p.teamId).filter((x) => x.role === (p.role || "f") && !x.hero && x.age >= M.minAge); // 投手の先輩は投手
   if (!cand.length) { p.life.mentor = null; return null; }
   const m = cand.reduce((a, b) => (overall(b) > overall(a) ? b : a));
   p.life.mentor = { id: m.id, name: m.name, affinity: 0, bestKey: bestKey(m, cfg) };
@@ -87,12 +88,12 @@ function lesson(p, m, kind, rng, cfg, last = false) {
 
 function awaken(p, rng, cfg) {
   const A = cfg.events.awaken;
-  const keys = cfg.ability.keys.slice().sort((a, b) => room(p, b) - room(p, a)).slice(0, rng.int(A.abilities[0], A.abilities[1]));
+  const keys = heroKeys(p, cfg).slice().sort((a, b) => room(p, b) - room(p, a)).slice(0, rng.int(A.abilities[0], A.abilities[1]));
   const changes = [];
   for (const k of keys) {
     const before = p.ab[k];
     p.pot[k] = Math.min(99, p.pot[k] + A.potBonus);
-    p.ab[k] = Math.min(cfg.ability.max, p.ab[k] + rng.int(A.gain[0], A.gain[1]));
+    addAbility(p, k, rng.int(A.gain[0], A.gain[1]), cfg);
     p.pot[k] = Math.max(p.pot[k], p.ab[k]);
     breakWall(p, k, p.ab[k] - before); // 覚醒の後も、練習で伸ばせる残りは減らない
     changes.push({ key: k, name: abilityName(k, cfg), before, after: p.ab[k] });
@@ -189,7 +190,7 @@ export function weeklyEvents(G, rep, perf, info, rng, cfg = CONFIG) {
 export function acceptWinter(G, keys, cfg = CONFIG) {
   const p = G.L.players[G.heroId];
   if (!p.life.winterOffer) throw new Error("ウインターリーグの話は来ていない");
-  if (!Array.isArray(keys) || keys.length !== 2 || keys[0] === keys[1] || !keys.every((k) => cfg.ability.keys.includes(k))) throw new Error("伸ばす能力を2つ選んでください");
+  if (!Array.isArray(keys) || keys.length !== 2 || keys[0] === keys[1] || !keys.every((k) => heroKeys(p, cfg).includes(k))) throw new Error("伸ばす能力を2つ選んでください");
   p.life.winterOffer = false;
   p.life.winter = { weeksLeft: cfg.events.winter.weeks, keys, score: 0 };
 }

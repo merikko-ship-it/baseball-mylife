@@ -1,6 +1,8 @@
 // 主人公の作成とドラフト（区分を選んで入団する）
 import { CONFIG } from "../config.js";
 import { createPlayer, clamp } from "../league/player.js";
+import { fitPitches } from "../league/pitches.js";
+import { breakingRaw } from "./abilities.js";
 
 /** 区分の一覧（画面で選ぶ用） */
 /** 年齢で中身が変わる区分（育成の高卒・大卒・社会人）の、その年齢の値 */
@@ -14,21 +16,24 @@ export function draftClasses(cfg = CONFIG) {
 
 /**
  * 主人公を作り、リーグのどこかの球団に入団させる
- * @param {object} o { name, pos, hand（"右投右打" など）, type（"contact" など）, draftClass（"hs1" など）, age?（育成など年齢を選べる区分）, teamId? }
+ * @param {object} o { role?（"f" 野手・"p" 投手。なければ野手）, name, pos（野手だけ）, hand（"右投右打" など）, type（"contact" / 投手は "fastball" など）,
+ *                    draftClass（"hs1" など）, age?（育成など年齢を選べる区分）, teamId?, pitches?（投手の最初の変化球の名前） }
  */
 export function createHero(L, rng, o, cfg = CONFIG) {
   const base = cfg.draftClasses.find((d) => d.id === o.draftClass);
   if (!base) throw new Error(`ドラフト区分がない: ${o.draftClass}`);
   const dc = classForAge(base, o.age && base.ages.includes(o.age) ? o.age : base.ages[0]);
-  const type = cfg.heroTypes.find((t) => t.id === o.type);
+  const role = o.role === "p" ? "p" : "f";
+  const type = (role === "p" ? cfg.pitcherTypes : cfg.heroTypes).find((t) => t.id === o.type);
   if (!type) throw new Error(`タイプがない: ${o.type}`);
-  if (!cfg.positions.includes(o.pos)) throw new Error(`守備位置がない: ${o.pos}`);
+  if (role === "f" && !cfg.positions.includes(o.pos)) throw new Error(`守備位置がない: ${o.pos}`);
+  const keys = role === "p" ? cfg.league.pitcherKeys : cfg.ability.keys;
   const age = o.age && dc.ages.includes(o.age) ? o.age : dc.ages[0];
   const H = cfg.hero;
 
   // 架空選手と同じ形で作ってから、主人公用に上書きする
-  const p = createPlayer(L, rng, { role: "f", pos: o.pos, age, level: dc.avg, typeWeights: dc.typeWeights }, cfg);
-  const profile = cfg.league.positionProfile[o.pos] || {};
+  const p = createPlayer(L, rng, { role, pos: o.pos, age, level: dc.avg, typeWeights: dc.typeWeights }, cfg);
+  const profile = role === "f" ? cfg.league.positionProfile[o.pos] || {} : {};
   // 素質：伸びしろの中心を選手ごとに1つ決める（当たり外れを大きくする）
   const [lo, hi] = dc.potential;
   let talent = Math.min(hi, lo + Math.floor(Math.pow(rng.next(), dc.talentSkew || 1) * (hi - lo + 1)));
@@ -38,7 +43,7 @@ export function createHero(L, rng, o, cfg = CONFIG) {
   p.talent = talent;
   p.startAge = age;
   p.longevity = dc.longevity || 0;
-  for (const k of cfg.ability.keys) {
+  for (const k of keys) {
     let v = dc.avg + rng.gauss() * H.abilitySd + (profile[k] || 0) + (type.bonus[k] || 0);
     p.ab[k] = Math.round(clamp(v, cfg.ability.min, 95));
     const genius = p.gtype === "genius";
@@ -47,12 +52,15 @@ export function createHero(L, rng, o, cfg = CONFIG) {
     p.pot[k] = Math.round(clamp(Math.max(pot, p.ab[k] + H.potentialMinRoom), cfg.ability.min, genius ? cfg.genius.potentialCap : 99));
   }
 
+  if (role === "p") startPitches(p, rng, o.pitches, type, cfg);
+
   p.potBase = { ...p.ab }; // 伸びしろが年齢とともに開くときの起点（hero/slot.js の capOf）
 
   // 特殊能力：タイプに合った段階型を1つ C で。まれにマイナス型を1つ
+  // （投手の特殊能力は第2弾 N5 で入れる。それまでは持たない）
   const TYPE_SKILL = { contact: "vsLefty", power: "durable", speed: "stealing", fielding: "throwing" };
-  p.skills = { [TYPE_SKILL[type.id]]: "C" };
-  if (rng.chance(0.2)) p.skills[rng.pick(cfg.skills.defs.filter((d) => d.kind === "minus")).id] = true;
+  p.skills = role === "f" ? { [TYPE_SKILL[type.id]]: "C" } : {};
+  if (role === "f" && rng.chance(0.2)) p.skills[rng.pick(cfg.skills.defs.filter((d) => d.kind === "minus")).id] = true;
 
   p.name = o.name || "主人公";
   p.hero = true;
@@ -85,6 +93,22 @@ export function createHero(L, rng, o, cfg = CONFIG) {
     injuries: 0,
   };
   return p;
+}
+
+/**
+ * 投手の最初の球種：変化球2つ（変化球派は3つ）。能力の「変化球」に合わせて変化量を決め、変化球派は決め球を+1。
+ * そのあと、能力の「変化球」を球種から計算し直す（伸びしろは、少なくとも今より上に残す）
+ */
+function startPitches(p, rng, names, type, cfg) {
+  const n = cfg.heroPitch.startPitches + (type.extraPitch || 0);
+  const all = Object.keys(cfg.league.pitches.kinds);
+  const chosen = (Array.isArray(names) ? names.filter((x, i) => all.includes(x) && names.indexOf(x) === i) : []).slice(0, n);
+  for (const x of rng.shuffle(all)) if (chosen.length < n && !chosen.includes(x)) chosen.push(x);
+  p.pitches = chosen.map((name) => ({ name, lv: 1 }));
+  fitPitches(p, cfg, { fixedCount: true });
+  if (type.lvBonus) p.pitches[0].lv = Math.min(7, p.pitches[0].lv + type.lvBonus);
+  p.ab.breaking = breakingRaw(p.pitches, cfg);
+  p.pot.breaking = Math.max(p.pot.breaking, Math.round(p.ab.breaking) + cfg.hero.potentialMinRoom);
 }
 
 function parseHand(h) {
