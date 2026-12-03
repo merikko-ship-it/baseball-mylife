@@ -11,6 +11,7 @@ import { skillRow } from "../skillview.js";
 import { beginWeek } from "./week.js";
 import { acceptWinter, declineWinter } from "../../core/hero/events.js";
 import { contractPending } from "../../core/hero/contract.js";
+import { capOf, potOpenRate } from "../../core/hero/slot.js";
 import { showExport } from "./title.js";
 
 const COND_CHIP = ["red", "red", "gray", "green", "gold"];
@@ -49,13 +50,46 @@ function winterDialog(app) {
   document.body.append(overlay);
 }
 
+/**
+ * 伸びしろのゲージ（0〜100の尺度）：濃い色が今の能力、薄い色が今の上限まで伸ばせる残り。
+ * まだ年齢で開いていない上限は見せない（お楽しみ）
+ */
+export function potGauge(p, k, cls = "pot-gauge") {
+  const ab = Math.min(100, p.ab[k]);
+  const cap = Math.max(ab, Math.min(100, capOf(p, k)));
+  return h("span", { class: cls, "aria-hidden": "true" },
+    h("span", { class: "pg-room", style: `width:${cap}%` }),
+    h("span", { class: "pg-now", style: `width:${ab}%` }));
+}
+
+/** 成績 › 自分：能力ごとに、今の値・ゲージ・今の上限まであといくつ */
+export function potentialCard(p) {
+  const rows = CONFIG.ability.keys.map((k) => {
+    const left = Math.floor(capOf(p, k) + 1e-9) - abil(p.ab[k]);
+    const full = p.ab[k] >= p.pot[k] - 1e-9;
+    const opening = p.potBase && potOpenRate(p) < 1;
+    const note = left > 0 ? `あと+${left}` : full ? "上限" : opening ? "今の上限" : "上限";
+    return h("div", { class: "pot-row" },
+      h("span", { class: "pot-name" }, abilityName(k)),
+      h("span", { class: "pot-num" }, abil(p.ab[k])),
+      potGauge(p, k, "pot-gauge big"),
+      h("span", { class: "pot-left" + (left > 0 ? "" : " muted") }, note));
+  });
+  const opening = p.potBase && potOpenRate(p) < 1;
+  return card("📈 能力と伸びしろ", rows,
+    h("p", { class: "muted small", style: "margin:6px 0 0" },
+      opening ? "濃い色が今の能力、薄い色が今の上限まで伸ばせる分。上限は年齢とともに広がる。先輩の指導・ウインターリーグ・覚醒なら、上限を越えて伸びることも"
+        : "濃い色が今の能力、薄い色が伸びしろの上限まで伸ばせる分。上限に届いた能力の練習は、特殊能力のきっかけに回る"));
+}
+
 export function abilityGrid(p) {
   return h("div", { class: "abilities" }, CONFIG.ability.keys.map((k) => {
     const r = rank(p.ab[k]);
     return h("div", { class: "ability" },
       h("span", { class: "name" }, abilityName(k)),
       h("span", { class: `rank rank-${r}` }, r),
-      h("span", { class: "num" }, abil(p.ab[k])));
+      h("span", { class: "num" }, abil(p.ab[k])),
+      potGauge(p, k));
   }));
 }
 

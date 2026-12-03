@@ -192,7 +192,18 @@ textarea.input { min-height: 120px; font-size: 13px; font-family: ui-monospace, 
 .ability .name { flex: 1; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .ability .rank { width: 22px; height: 22px; border-radius: 5px; display: grid; place-items: center; font-weight: 800; font-size: 12px; color: #fff; background: #9aa3ad; }
 .ability .num { width: 22px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; font-size: 14px; }
-.ability { gap: 5px; }
+.ability { gap: 5px; position: relative; }
+/* 伸びしろのゲージ：ホームでは能力の下の隙間に細く（高さは増やさない） */
+.pot-gauge { position: absolute; left: 0; right: 0; bottom: -4px; height: 3px; border-radius: 2px; background: #ebe7dd; overflow: hidden; }
+.pot-gauge > span { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; }
+.pot-gauge .pg-room { background: #a3d1b4; }
+.pot-gauge .pg-now { background: var(--grass); }
+.pot-gauge.big { position: relative; bottom: auto; flex: 1; height: 10px; border-radius: 5px; }
+.pot-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+.pot-name { width: 3.5em; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.pot-num { width: 24px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pot-left { width: 4.2em; text-align: right; font-size: 12px; font-weight: 700; color: var(--up); white-space: nowrap; }
+.pot-left.muted { color: var(--muted); font-weight: 400; }
 .rank-S { background: #c2410c !important; }
 .rank-A { background: #d97706 !important; }
 .rank-B { background: #ca8a04 !important; }

@@ -9,6 +9,7 @@ import { team, teamShort, leagueName, avg, obp, ops, f3, statusName, abilityName
 import { showExport, importDialog } from "./title.js";
 import { skillTable } from "../skillview.js";
 import { PAPER_NAME, issueList } from "../../core/newspaper.js";
+import { potentialCard } from "./home.js";
 
 // ---------------------------------------------------------------- 成績
 
@@ -42,6 +43,7 @@ function myStats(G) {
   const career = (p.history || []).reduce((a, x) => addStats(a, x.s), blankBatting());
   out.push(card("年度別（一軍・直近5年）", hist.length ? batTable([...hist, ["通算", career, true]]) : h("p", { class: "muted" }, "まだありません")));
   if (p.titles.length) out.push(card("🏆 獲得タイトル", h("p", { class: "small" }, titleSummary(p.titles))));
+  out.push(potentialCard(p));
   return out;
 }
 
