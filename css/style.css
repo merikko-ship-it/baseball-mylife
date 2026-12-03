@@ -199,7 +199,7 @@ textarea.input { min-height: 120px; font-size: 13px; font-family: ui-monospace, 
 .pot-gauge .pg-room { background: #a3d1b4; }
 .pot-gauge .pg-now { background: var(--grass); }
 .pot-gauge.big { position: relative; bottom: auto; flex: 1; height: 10px; border-radius: 5px; }
-.pot-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+.pot-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
 .pot-name { width: 3.5em; font-size: 13px; color: var(--muted); white-space: nowrap; }
 .pot-num { width: 24px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
 .pot-left { width: 4.2em; text-align: right; font-size: 12px; font-weight: 700; color: var(--up); white-space: nowrap; }

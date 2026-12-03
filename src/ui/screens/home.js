@@ -78,8 +78,8 @@ export function potentialCard(p) {
   const opening = p.potBase && potOpenRate(p) < 1;
   return card("📈 能力と伸びしろ", rows,
     h("p", { class: "muted small", style: "margin:6px 0 0" },
-      opening ? "濃い色が今の能力、薄い色が今の上限まで伸ばせる分。上限は年齢とともに広がる。先輩の指導・ウインターリーグ・覚醒なら、上限を越えて伸びることも"
-        : "濃い色が今の能力、薄い色が伸びしろの上限まで伸ばせる分。上限に届いた能力の練習は、特殊能力のきっかけに回る"));
+      opening ? "薄い色が今の上限まで伸ばせる分。上限は年齢とともに広がり、先輩の指導などで越えることも"
+        : "薄い色が伸びしろの上限まで伸ばせる分。上限に届いた能力の練習は、特殊能力に回る"));
 }
 
 export function abilityGrid(p) {

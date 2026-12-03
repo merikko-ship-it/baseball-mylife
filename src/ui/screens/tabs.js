@@ -23,8 +23,9 @@ function batTable(rows) {
   return h("div", { class: "table-scroll" }, h("table", { class: "table" },
     h("thead", {}, h("tr", {}, head.map((x) => h("th", {}, x)))),
     h("tbody", {}, rows.map(([label, s, me]) => h("tr", { class: me ? "me" : "" },
-      h("td", {}, label), h("td", {}, s.g || 0), h("td", {}, f3(avg(s))), h("td", {}, s.hr || 0),
-      h("td", {}, s.rbi || 0), h("td", {}, s.h || 0), h("td", {}, s.sb || 0), h("td", {}, f3(ops(s))))))));
+      // 打席のない年（二軍だけの年など）は率を「—」に
+      h("td", {}, label), h("td", {}, s.g || 0), h("td", {}, s.pa ? f3(avg(s)) : "—"), h("td", {}, s.hr || 0),
+      h("td", {}, s.rbi || 0), h("td", {}, s.h || 0), h("td", {}, s.sb || 0), h("td", {}, s.pa ? f3(ops(s)) : "—"))))));
 }
 
 /** 「首位打者2回・MVP1回」のようにまとめる */
@@ -34,17 +35,24 @@ function titleSummary(titles) {
   return Object.entries(n).map(([k, v]) => (v > 1 ? `${k}${v}回` : k)).join("・");
 }
 
+/** 自分 › 今季：今季の一軍・二軍と、一軍の通算（今季までの合計）。タイトル */
 function myStats(G) {
   const p = heroOf(G);
   const out = [];
-  out.push(card("今季", batTable([["一軍", p.s], ["二軍", p.fs], ...(p.ps.pa ? [["ポストシーズン", p.ps]] : [])]),
-    h("p", { class: "muted small", style: "margin-top:8px" }, `出塁率 ${f3(obp(p.s))}　四球 ${p.s.bb}　三振 ${p.s.so}　失策 ${p.s.e}`)));
-  const hist = (p.history || []).slice(-5).map((x) => [`${x.year}年目`, x.s]);
   const career = (p.history || []).reduce((a, x) => addStats(a, x.s), blankBatting());
-  out.push(card("年度別（一軍・直近5年）", hist.length ? batTable([...hist, ["通算", career, true]]) : h("p", { class: "muted" }, "まだありません")));
+  const total = addStats(structuredClone(career), p.s); // 今季の分も足す（年度別は年の終わりに増える）
+  out.push(card("今季", batTable([["一軍", p.s], ["二軍", p.fs], ...(p.ps.pa ? [["ポストシーズン", p.ps]] : []), ["一軍通算", total, true]]),
+    p.s.pa ? h("p", { class: "muted small", style: "margin-top:8px" }, `今季の一軍　出塁率 ${f3(obp(p.s))}　四球 ${p.s.bb}　三振 ${p.s.so}　失策 ${p.s.e}`) : null));
   if (p.titles.length) out.push(card("🏆 獲得タイトル", h("p", { class: "small" }, titleSummary(p.titles))));
-  out.push(potentialCard(p));
   return out;
+}
+
+/** 自分 › 年度別：一軍の全シーズン（新しい順）。いちばん上に通算 */
+function yearlyStats(G) {
+  const p = heroOf(G);
+  const hist = (p.history || []).slice().reverse().map((x) => [`${x.year}年目`, x.s]);
+  const career = (p.history || []).reduce((a, x) => addStats(a, x.s), blankBatting());
+  return [card("年度別（一軍）", hist.length ? batTable([["通算", career, true], ...hist]) : h("p", { class: "muted" }, "1年目が終わると、ここに残ります"))];
 }
 
 function standingsView(G, rec = "rec") {
@@ -77,16 +85,26 @@ export function statsScreen(app, params) {
   const lg = params.lg ?? CONFIG.teams[heroOf(G).teamId].league;
   const cat = params.cat || "avg";
   const go = (patch) => app.go("stats", { ...params, ...patch });
-  const body = [seg([["me", "自分"], ["skills", "特殊能力"], ["standings", "順位"], ["leaders", "ランキング"]], view, (v) => go({ view: v }))];
-  if (view === "me") body.push(...myStats(G));
-  else if (view === "skills") {
+  const body = [seg([["me", "自分"], ["skills", "能力"], ["standings", "順位"], ["leaders", "ランキング"]], view, (v) => go({ view: v, sub: undefined }))];
+  if (view === "me") {
+    const sub = params.sub || "season";
+    body.push(seg([["season", "今季"], ["years", "年度別"]], sub, (v) => go({ sub: v })));
+    body.push(...(sub === "years" ? yearlyStats(G) : myStats(G)));
+  } else if (view === "skills") {
     const p = heroOf(G);
     const m = p.life.mentor;
-    body.push(card("✨ 特殊能力", skillTable(p)));
-    body.push(card("🎓 先輩", m
-      ? [h("p", { class: "small" }, `${m.name}（得意：${abilityName(m.bestKey)}）`), meter("親密度", m.affinity)]
-      : h("p", { class: "muted small" }, "今は、指導してくれる先輩（32歳以上の野手）がいない")));
-    body.push(h("p", { class: "muted small", style: "margin:0 4px" }, "練習のスロットで金・虹が出ると、関係する特殊能力のきっかけがたまります。先輩と食事・自主トレ・一緒にプレーすると親密度がたまり、満タンで指導を受けられます。"));
+    const sub = params.sub === "skills" ? "skills" : "pot";
+    body.push(seg([["pot", "伸びしろ"], ["skills", "特殊能力"]], sub, (v) => go({ sub: v })));
+    if (sub === "pot") {
+      body.push(potentialCard(p));
+      body.push(card("🎓 先輩", m
+        ? [h("p", { class: "small" }, `${m.name}（得意：${abilityName(m.bestKey)}）`), meter("親密度", m.affinity),
+          h("p", { class: "muted small", style: "margin:6px 0 0" }, "食事・自主トレ・一緒にプレーで親密度がたまり、満タンで指導を受けられる")]
+        : h("p", { class: "muted small" }, "今は、指導してくれる先輩（32歳以上の野手）がいない")));
+    } else {
+      body.push(card("✨ 特殊能力", skillTable(p)));
+      body.push(h("p", { class: "muted small", style: "margin:0 4px" }, "練習のスロットで金・虹が出ると、関係する特殊能力のきっかけがたまります。今の上限に届いた能力の練習でも、ときどきたまります。"));
+    }
   }
   else if (view === "standings") {
     const level = params.level || "rec";
