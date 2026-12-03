@@ -9,9 +9,11 @@ import {
   playAllStar, offseason, teamPlayers, summarize,
 } from "./league/season.js";
 import { gameIter } from "./league/game.js";
-import { choosePitch, applyDirect, narrate, pitcherType, tacticsAvailable } from "./league/atbat.js";
+import { choosePitch, applyDirect, narrate, resultText, pitcherType, tacticsAvailable } from "./league/atbat.js";
+import { avg as batAvg, f3 } from "./league/stats.js";
 import { sortedPitches } from "./league/pitches.js";
 import { createHero } from "./hero/create.js";
+import { applyPlan, stayChance, batterLean, isPinch, pitchMenu, newCount, throwPitch } from "./hero/pitchcall.js";
 import { practiceWeek, finishHeroWeek, heroYearEnd } from "./hero/week.js";
 import { initTrust, weeklyTrust, reviewStatus, recordWeek, blankLine, blankPitchLine, tallyPA, decidePitchRole } from "./hero/trust.js";
 import { ensureMentor, weeklyEvents, finishWinter, lastLesson } from "./hero/events.js";
@@ -107,10 +109,27 @@ function heroHooks(G, line, cfg, live = null, pause = false) {
   const p = heroOf(G);
   return {
     pauseAt(ctx) {
-      return pause && ctx.batter === p;
+      return pause && (ctx.batter === p || ctx.pitcher === p);
+    },
+    // 投手の主人公：降板のときに「もう1イニング」を頼めるか・通るか
+    askPull(c) {
+      return pause && c === p;
+    },
+    grantStay() {
+      live.lastStay = live.narr.chance(stayChance(p, cfg));
+      return live.lastStay;
     },
     beforePA(ctx) {
-      if (ctx.pitcher === p) ctx.mod.pitcher += cfg.condition.abilityEffect[p.life.condition]; // 投手の主人公の体調
+      if (ctx.pitcher === p) {
+        ctx.mod.pitcher += cfg.condition.abilityEffect[p.life.condition]; // 投手の主人公の体調
+        const inp = live && ctx.input;
+        if (inp && inp.pinch) {
+          // ピンチの1球ごと：四球・三振・打球の別と、打球の補正は決まっている
+          ctx.mod.force = inp.pinch.force;
+          ctx.mod.contact += inp.pinch.contact;
+          ctx.mod.power += inp.pinch.power;
+        } else if (inp && inp.plan) ctx.read = applyPlan(ctx.mod, inp.plan, ctx, live.narr, cfg);
+      }
       if (ctx.batter !== p) return;
       const eff = cfg.condition.abilityEffect[p.life.condition];
       ctx.mod.contact += eff;
@@ -266,25 +285,69 @@ export function stepGame(G, input = null, cfg = CONFIG) {
     return { type: "end", out: r.value };
   }
   const ev = r.value;
-  if (ev.type === "pa") return { type: "pa", info: paInfo(G, ev.ctx, cfg) };
+  if (ev.type === "pull") return { type: "pull", info: paInfo(G, ev.ctx, cfg) };
+  if (ev.type === "pa") { s.ctx = ev.ctx; s.count = null; return { type: "pa", info: paInfo(G, ev.ctx, cfg) }; }
   const ctx = ev.ctx;
-  const lines = narrate(s.live.narr, ctx, ev.r, ctx.pitch || choosePitch(s.live.narr, ctx.pitcher, cfg), ctx.input, ctx.read || { right: 0, wrong: 0 });
+  const lines = ctx.pitcher === heroOf(G) ? pitchLines(s.live.narr, ctx, ev.r, cfg)
+    : narrate(s.live.narr, ctx, ev.r, ctx.pitch || choosePitch(s.live.narr, ctx.pitcher, cfg), ctx.input, ctx.read || { right: 0, wrong: 0 });
   return { type: "paResult", info: { ...paInfo(G, ctx, cfg), after: { ev: ev.r.ev, outs: ev.r.outs, score: ev.r.score, bases: ev.r.bases.map((x) => (x ? x.name : null)) } }, lines };
+}
+
+/**
+ * ピンチの1球を投げる（指示モード・投手の主人公。打席の前で止まっているとき）
+ * @param choice { pitch: "fast" か変化球の名前, zone }
+ * @returns 1球ごとの状態（done が入ったら、pinchInput(状態) を stepGame に渡して打席を終える）
+ */
+export function pitchOnce(G, choice, cfg = CONFIG) {
+  const s = G.ws && G.ws.session;
+  if (!s || !s.ctx || s.ctx.pitcher !== heroOf(G)) throw new Error("投げる場面ではない");
+  s.count = s.count || newCount();
+  return throwPitch(s.count, choice, s.ctx, s.live.narr, cfg);
+}
+
+/** 投手の主人公の打者ごとの実況：ピンチの1球ごとはその記録、ふだんはカウントの流れ＋読み合いの結果 */
+function pitchLines(rng, ctx, r, cfg) {
+  const inp = ctx.input;
+  if (inp && inp.pinch) {
+    const head = narrate(rng, ctx, r, ctx.pitch, null, { right: 0, wrong: 0 })[0];
+    if (r.ev === "INNING_OVER") return [head, "この回の攻撃はここまで。"];
+    const out = [head, ...inp.pinch.log];
+    if (inp.pinch.force === "INPLAY") out.push(resultText(rng, r, ctx));
+    return out;
+  }
+  const lines = narrate(rng, ctx, r, ctx.pitch || choosePitch(rng, ctx.pitcher, cfg), null, { right: 0, wrong: 0 });
+  const rd = ctx.read;
+  if (rd && (rd.right || rd.wrong)) {
+    const g = `${rd.guess.kind === "fast" ? "直球" : "変化球"}・${rd.guess.loc === "in" ? "内角" : "外角"}`;
+    lines.push(`（打者の狙い：${g} → ${rd.wrong && !rd.right ? "外した！" : rd.right && !rd.wrong ? "読まれた…" : "半分読まれた"}）`);
+  }
+  return lines;
 }
 
 /** 打席の前の状況（画面に出す分） */
 function paInfo(G, ctx, cfg) {
   const p = heroOf(G);
-  const myTop = ctx.top; // 主人公の球団が表の攻撃か
+  const pitching = ctx.pitcher === p; // 投手の主人公が投げている
+  const myTop = pitching ? !ctx.top : ctx.top; // 主人公の球団が表の攻撃か
+  const live = G.ws && G.ws.session && G.ws.session.live;
+  const stay = live ? live.lastStay : null;
+  if (live) live.lastStay = null;
+  const bt = ctx.batter;
   return {
+    pitching,
+    stay, // 直前の「もう1イニング」の答え（true 通った・false 通らなかった・null 頼んでいない）
+    pinch: pitching && isPinch(ctx.bases),
+    opp: pitching && bt ? { name: bt.name, line: bt.s && bt.s.ab ? `打率${f3(batAvg(bt.s))} ${bt.s.hr}本` : "", hint: batterLean(bt, p, cfg).hint } : null,
+    menu: pitching ? pitchMenu(p) : null,
     inning: ctx.inning, top: ctx.top, outs: ctx.outs,
+    atStart: !!ctx.atStart, // 降板の打診が回の頭か
     bases: ctx.bases.map((x) => (x ? x.name : null)),
     score: ctx.score, // [ビジター, ホーム]
     my: myTop ? 0 : 1, // score の中で主人公の球団はどちらか
     teams: [ctx.top ? ctx.batting.teamId : ctx.fielding.teamId, ctx.top ? ctx.fielding.teamId : ctx.batting.teamId], // [ビジター, ホーム]
     order: ctx.order,
     batter: p.name,
-    rival: ctx.pitcher.rivalKind === "duel" ? ctx.pitcher.name : null, // 宿命の対決
+    rival: pitching ? (bt && bt.rivalKind === "duel" ? bt.name : null) : ctx.pitcher.rivalKind === "duel" ? ctx.pitcher.name : null, // 宿命の対決
     pitcher: { name: ctx.pitcher.name, type: pitcherType(ctx.pitcher, cfg), pitches: ["ストレート", ...sortedPitches(ctx.pitcher).map((x) => `${x.name}${x.lv}`)] },
     tactics: tacticsAvailable(ctx.bases, ctx.outs),
   };

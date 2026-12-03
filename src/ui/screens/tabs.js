@@ -223,11 +223,17 @@ export function settingsScreen(app) {
           seg([["auto", "おまかせ"], ["live", "実況"], ["direct", "指示"]], st.gameMode, (v) => {
             app.updateSettings({ gameMode: v }); app.refresh();
           })),
-        h("p", { class: "muted small", style: "margin:2px 0 6px" }, {
+        h("p", { class: "muted small", style: "margin:2px 0 6px" }, (p.role === "p" ? {
+          auto: "試合は結果だけ。1週間分をまとめて見ます",
+          live: "主人公が投げる打者ごとに実況します。降板のときは「もう1イニング」を頼めます",
+          direct: "打者ごとに配球・コース・勝負の方針を決めます。ピンチ（得点圏に走者）は1球ずつ",
+        } : {
           auto: "試合は結果だけ。1週間分をまとめて見ます",
           live: "主人公の打席ごとに、カウントの流れと結果を実況します",
           direct: "主人公の打席の前に、狙い球・コース・打ち方・作戦を指示します",
-        }[st.gameMode]),
+        })[st.gameMode]),
+        p.role === "p" ? h("div", { class: "setting-row" }, h("span", {}, "⚠️ ピンチ"),
+          seg([["each", "1球ずつ"], ["auto", "おまかせ"]], st.pinchAuto ? "auto" : "each", (v) => { app.updateSettings({ pinchAuto: v === "auto" }); app.refresh(); })) : null,
         h("div", { class: "setting-row" }, h("span", {}, "⏩ 演出の速さ"),
           seg([["normal", "ふつう"], ["fast", "速い"]], st.speed, (v) => { app.updateSettings({ speed: v }); app.refresh(); })),
         h("div", { class: "setting-row" }, h("span", {}, "⚔️ ライバル戦"),

@@ -153,7 +153,7 @@ export function narrate(rng, ctx, r, pitch, input, read) {
   return lines;
 }
 
-function resultText(rng, r, ctx) {
+export function resultText(rng, r, ctx) {
   const ev = r.ev;
   let t;
   switch (ev) {

@@ -615,3 +615,12 @@ details.duel { border-top: 1px solid var(--line, #e5e1d8); padding: 6px 0; }
 details.duel:first-of-type { border-top: 0; }
 details.duel summary { font-size: 14px; font-weight: 600; cursor: pointer; }
 .feed-line.static { opacity: 1; animation: none; font-size: 13px; margin: 4px 0 0; }
+
+/* 投手の指示モード（第2弾 N4） */
+.chip-wrap { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip-wrap .chip-btn { padding: 4px 8px; font-size: 13px; }
+.pinch-head { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; font-size: 14px; }
+.pinch-head .count { font-variant-numeric: tabular-nums; font-weight: 800; color: var(--navy); }
+.pitch-log { background: #f6f4ee; border-radius: 8px; padding: 4px 8px; margin-bottom: 6px; }
+.pitch-log p { margin: 2px 0; font-size: 13px; }
+.pinch-card .pick-row { margin-top: 4px; }

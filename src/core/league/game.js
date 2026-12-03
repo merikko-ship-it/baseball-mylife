@@ -14,7 +14,7 @@ import { pitchEffect } from "./pitches.js";
 
 /** 補正なし（hooks がないときに使い回す） */
 const NO_PITCH = Object.freeze({ k: 1, hit: 1, hr: 1 });
-const NO_MOD = Object.freeze({ contact: 0, power: 0, speed: 0, mental: 0, bbMul: 1, kMul: 1, hitMul: 1, hrMul: 1, pitcher: 0, tactic: null });
+const NO_MOD = Object.freeze({ contact: 0, power: 0, speed: 0, mental: 0, bbMul: 1, kMul: 1, hitMul: 1, hrMul: 1, pitcher: 0, tactic: null, force: null });
 
 export function newMod() {
   return { ...NO_MOD };
@@ -126,13 +126,21 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
     while (outs < 3) {
       // 継投
       let c = F.cur;
+      const atStart = outs === 0 && !bases[0] && !bases[1] && !bases[2];
+      let wantPull = false;
       if (c === F.starter) {
         const lim = PI.starterBatters + c.ab.stamina * PI.starterPerStamina;
-        if (F.bf >= lim || F.ra >= PI.starterRuns || (F.ra >= PI.starterRunsAfter4th && inning >= 4)) {
-          if (F.pen.length) change(F, F.pen.shift());
+        wantPull = F.bf >= lim || F.ra >= PI.starterRuns || (F.ra >= PI.starterRunsAfter4th && inning >= 4);
+      } else if (c !== F.L.closer && F.bf >= PI.relieverBatters && atStart) wantPull = true;
+      if (wantPull && F.pen.length && F.stayInning !== inning) {
+        // 投手の主人公（実況・指示）：降板の前に「もう1イニング（回の途中なら、この回は最後まで）」と頼める。
+        // 通ればこの回の終わりまで続投。通るかは hooks.grantStay が決める
+        let keep = false;
+        if (hooks && hooks.askPull && hooks.askPull(c)) {
+          const ans = yield { type: "pull", ctx: { pitcher: c, inning, top: b === 0, outs, atStart, bases: bases.slice(), score: score.slice(), batting: B.spec, fielding: F.spec } };
+          if (ans && ans.stay && hooks.grantStay(c)) { F.stayInning = inning; keep = true; }
         }
-      } else if (c !== F.L.closer && F.bf >= PI.relieverBatters && outs === 0 && !bases[0] && !bases[1] && !bases[2]) {
-        if (F.pen.length) change(F, F.pen.shift());
+        if (!keep) change(F, F.pen.shift());
       }
       c = F.cur;
       const ps = st(c);
@@ -151,7 +159,7 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
       let mod = NO_MOD, ctx = null, paused = false;
       // 勝負球（球種で三振・安打の出やすさが少し変わる）。どのモードでも試合の乱数で決めるので、結果の出方はモードで変わらない
       const pitch = choosePitch(rng, c, cfg);
-      const pe = pitchEffect(pitch, cfg) || NO_PITCH;
+      let pe = pitchEffect(pitch, cfg) || NO_PITCH;
       if (hooks) {
         ctx = {
           batter: bt, pitcher: c, inning, top: b === 0, outs, bases: bases.slice(), score: score.slice(),
@@ -165,6 +173,7 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
           mod = newMod();
           ctx.mod = mod;
           hooks.beforePA(ctx);
+          if (ctx.pitch !== pitch) pe = pitchEffect(ctx.pitch, cfg) || NO_PITCH; // 投手の主人公が配球を決めたとき
         }
       }
       // 打者の特殊能力（得点圏・左投手・回の先頭などの場面で）
@@ -288,7 +297,8 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
         const hitAndRun = tactic === "hitAndRun" && bases[0] && outs < 2;
         const pBB = clamp(P.bb.base + (c.ab.control - P.avg) * P.bb.control + (men - P.avg) * P.bb.mental, P.bb.min, P.bb.max) * mod.bbMul;
         const pK = clamp(P.k.base + soften(q - con, P.soft) * P.k.diff, P.k.min, P.k.max) * mod.kMul * pe.k;
-        const u = rng.next();
+        // 1球ごとに決めた打席（投手の主人公のピンチ）は、四球・三振・打球の別が先に決まっている
+        const u = mod.force ? (mod.force === "BB" ? -1 : mod.force === "K" ? pBB : 2) : rng.next();
         if (u < pBB) ev = "BB";
         else if (u < pBB + pK) ev = "K";
         else {

@@ -41,6 +41,14 @@ export function gameLine(l) {
   return parts.join(" ");
 }
 
+/** 1試合の投手の成績：6回 5安打 2失点 7奪三振（勝） */
+export function pitchLine(l) {
+  if (!l || !l.g) return "登板なし";
+  const ip = `${Math.floor(l.out / 3)}${l.out % 3 ? ` ${l.out % 3}/3` : ""}回`;
+  const dec = l.w ? "（勝）" : l.l ? "（負）" : l.sv ? "（S）" : l.hld ? "（H）" : "";
+  return `${ip} ${l.h}安打 ${l.r}失点 ${l.so}奪三振${l.bb ? ` ${l.bb}四球` : ""}${dec}`;
+}
+
 export const pct3 = (x) => f3(x);
 export { avg, obp, ops, f3 };
 

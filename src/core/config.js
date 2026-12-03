@@ -56,6 +56,26 @@ export const CONFIG = {
     // 登板の疲れ：1回 perApp ＋ 対戦打者1人ごとに perBF。先発は前の先発から startGap 試合あける。中継ぎは3連投しない
     fatigue: { perApp: 2, perBF: 0.5 }, startGap: 6, maxStraight: 2, tiredSkip: 80,
     learn: { need: 10, max: 5 }, // 新しい球種：スロットの目の合計（時期・居残りの倍率込み）が need で1つ覚える。変化球は最大5つ
+    // 指示モード（第2弾 N4）。打者は投手のタイプと自分のタイプで「狙い」を決める。投手の配球が狙いと外れると打ちにくく、当たると打たれやすい
+    direct: {
+      right: { contact: 7, power: 5 }, // 決めた項目（配球・コース）ごと：打者の狙いが当たった
+      wrong: { contact: -6, power: -4 }, // 外れた
+      inside: { hrMul: 1.1, kMul: 1.08 }, // 内角を攻める：三振も取れるが、長打の危険
+      careful: { bbMul: 1.8, hitMul: 0.88, hrMul: 0.6 }, // 歩かせてもいい（くさいところ）
+      lean: { powerFast: 0.1, powerIn: 0.6, contactOut: 0.6, typeGap: 6 }, // 打者の狙い：パワー型は直球・内角、ミート型は外角
+      stay: { base: 0.15, perTrust: 0.006, max: 0.8 }, // 「もう1イニング」が通る確率 ＝ base ＋ 信頼度 × perTrust
+    },
+    // ピンチ（得点圏に走者）の1球ごと。打球になったら、そのあとは試合の計算（安打か凡打か）
+    pinch: {
+      miss: { base: 0.16, perControl: 0.003, min: 0.04, max: 0.3, ball: 0.55 }, // 狙いがずれる確率。ずれたら ball の割合でボール、残りは甘く入る
+      chase: { base: 0.25, twoStrikes: 0.12, perDiff: 0.004, perLv: 0.03, min: 0.1, max: 0.55 }, // ボール球に手を出す
+      chaseResult: { whiff: 0.55, foul: 0.3 }, // 手を出したとき（残りは打ち損じの打球）
+      swing: { base: 0.47, twoStrikes: 0.33, threeBalls: -0.12, middle: 0.15, max: 0.95, edgeBall: 0.55, edgePerControl: 0.004 }, // ストライクゾーンの球を振る。見送った四すみの球は edgeBall でボールの判定（コントロールが高いほどストライクを取ってもらえる）
+      whiff: { base: 0.16, perDiff: 0.005, perLv: 0.02, perVelocity: 0.002, perRead: 0.08, min: 0.05, max: 0.5 }, // 振って空振り
+      foul: 0.5, // 当てたうちファウルになる割合
+      contact: { both: { contact: 15, power: 10 }, one: { contact: 3, power: 2 }, none: { contact: -11, power: -7 }, middle: { contact: 8, power: 6 }, weak: { contact: -15, power: -12 } },
+      lean: { in: 0.3, out: 0.3, high: 0.2, low: 0.2 }, // 打者が待つコース（打者のタイプで少し変わる）
+    },
   },
 
   // ---- 成長の型 ----
