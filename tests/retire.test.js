@@ -18,6 +18,16 @@ export const tests = {
     equal(retirementCheck(G, null).type, "forced");
   },
 
+  "高卒下位は選手生命が長い：強制引退と衰えの始まりが3年遅い": () => {
+    const G = newCareer("ret-long", { ...HERO, draftClass: "hsLow" });
+    const p = heroOf(G);
+    equal(p.longevity, 3);
+    p.age = R.forcedAge;
+    ok(retirementCheck(G, null)?.type !== "forced", "38歳で強制引退した");
+    p.age = R.forcedAge + 3;
+    equal(retirementCheck(G, null).type, "forced");
+  },
+
   "引退：34歳以上で力が落ちて打てないと勧められる。よく打っていれば勧められない": () => {
     const G = newCareer("ret2", HERO);
     const p = heroOf(G);

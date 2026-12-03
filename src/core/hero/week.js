@@ -189,7 +189,7 @@ function updateCondition(p, rng, a, cfg) {
 export function heroYearEnd(p, rng, cfg = CONFIG) {
   p.age++;
   const D = cfg.decline;
-  const start = D.start[p.gtype];
+  const start = D.start[p.gtype] + (p.longevity || 0); // 選手生命が長い区分は衰えが遅い
   const loss = {};
   if (p.age >= start) {
     for (const k of cfg.ability.keys) {

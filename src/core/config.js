@@ -50,14 +50,15 @@ export const CONFIG = {
 
   // ---- ドラフト区分 ----
   // typeWeights は [早熟, 普通, 晩成, 天才] の%。金額は万円
-  // talentSkew：素質の選び方。1なら幅の中で均等、2なら低めに寄る（上は出にくい当たり）
+  // talentSkew：素質の選び方。1なら幅の中で均等、大きいほど低めに寄る（上は出にくい当たり）
+  // longevity：選手生命の長さ（年）。衰えの始まりと引退の年齢がこれだけ遅くなる
   draftClasses: [
     { id: "hs1", name: "高卒1位", ages: [18], avg: 48, potential: [62, 99], talentSkew: 5, typeWeights: [20, 50, 28, 2], salary: 1200, bonus: 10000 },
-    { id: "hsLow", name: "高卒下位（3〜5位）", ages: [18], avg: 42, potential: [68, 95], typeWeights: [10, 40, 49, 1], salary: 600, bonus: 3000 },
-    { id: "col1", name: "大卒1位", ages: [22], avg: 60, potential: [76, 94], typeWeights: [30, 60, 8, 2], salary: 1500, bonus: 10000 },
-    { id: "corpHigh", name: "社会人上位（1〜2位）", ages: [24], avg: 63, potential: [72, 90], typeWeights: [55, 40, 4, 1], salary: 1500, bonus: 8000 },
-    { id: "colLow", name: "大卒・社会人下位", ages: [22, 24], avg: 52, potential: [65, 90], typeWeights: [30, 55, 14, 1], salary: 800, bonus: 2000 },
-    { id: "ikusei", name: "育成", ages: [18, 22], avg: 38, potential: [55, 98], typeWeights: [20, 35, 42, 3], salary: 300, bonus: 300, ikusei: true },
+    { id: "hsLow", name: "高卒下位（3〜5位）", ages: [18], avg: 42, potential: [54, 99], talentSkew: 9, longevity: 3, typeWeights: [10, 40, 49, 1], salary: 600, bonus: 3000 },
+    { id: "col1", name: "大卒1位", ages: [22], avg: 60, potential: [62, 95], talentSkew: 5, typeWeights: [30, 60, 8, 2], salary: 1500, bonus: 10000 },
+    { id: "corpHigh", name: "社会人上位（1〜2位）", ages: [24], avg: 63, potential: [64, 92], talentSkew: 3, typeWeights: [55, 40, 4, 1], salary: 1500, bonus: 8000 },
+    { id: "colLow", name: "大卒・社会人下位", ages: [22, 24], avg: 52, potential: [58, 92], talentSkew: 3, typeWeights: [30, 55, 14, 1], salary: 800, bonus: 2000 },
+    { id: "ikusei", name: "育成", ages: [18, 22], avg: 38, potential: [50, 96], talentSkew: 3, typeWeights: [20, 35, 42, 3], salary: 300, bonus: 300, ikusei: true },
   ],
 
   // ---- 1年の暦（1ターン＝1週） ----

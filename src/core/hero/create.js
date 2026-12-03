@@ -27,6 +27,7 @@ export function createHero(L, rng, o, cfg = CONFIG) {
   const [lo, hi] = dc.potential;
   const talent = Math.min(hi, lo + Math.floor(Math.pow(rng.next(), dc.talentSkew || 1) * (hi - lo + 1)));
   p.talent = talent;
+  p.longevity = dc.longevity || 0;
   for (const k of cfg.ability.keys) {
     let v = dc.avg + rng.gauss() * H.abilitySd + (profile[k] || 0) + (type.bonus[k] || 0);
     p.ab[k] = Math.round(clamp(v, cfg.ability.min, 95));

@@ -12,20 +12,21 @@ import { addStats, blankBatting, avg, ops, f3 } from "../league/stats.js";
 export function retirementCheck(G, prevOverall, cfg = CONFIG) {
   const L = G.L, p = L.players[G.heroId], R = cfg.retire;
   const age = p.age;
+  const extra = p.longevity || 0; // 選手生命が長い区分は、引退の年齢も遅い
   const hist = p.history || [];
   const last = hist[hist.length - 1];
   const games = last && last.year === L.year ? last.s.g : 0;
   const ovr = overall(p);
-  if (age >= R.forcedAge) return { type: "forced", reason: `${age}歳。ユニフォームを脱ぐときが来た` };
+  if (age >= R.forcedAge + extra) return { type: "forced", reason: `${age}歳。ユニフォームを脱ぐときが来た` };
   if (p.ikusei) {
     const years = L.year - p.joinedYear + 1;
     if (years >= R.ikuseiLastYears || (years >= R.ikuseiYears && ovr < R.ikuseiMinOverall)) return { type: "released", reason: "支配下登録されないまま、戦力外通告を受けた" };
   }
   const recent = hist.slice(-R.noGamesYears);
   if (age >= R.noGamesMinAge && recent.length >= R.noGamesYears && recent.every((h) => h.s.g === 0)) return { type: "released", reason: `${R.noGamesYears}年続けて一軍に出られず、戦力外通告を受けた` };
-  if (age >= R.declineAge && prevOverall !== null && prevOverall - ovr >= R.declineDrop && games < R.declineGames) return { type: "released", reason: "力の衰えが隠せず、戦力外通告を受けた" };
+  if (age >= R.declineAge + extra && prevOverall !== null && prevOverall - ovr >= R.declineDrop && games < R.declineGames) return { type: "released", reason: "力の衰えが隠せず、戦力外通告を受けた" };
   const seasonOps = last && last.year === L.year && last.s.pa ? ops(last.s) : 0;
-  if (age >= R.offerAge && ((ovr < R.offerOverall && seasonOps < R.offerOps) || games < R.offerGames)) return { type: "offer", reason: "球団から、そろそろ引退してはどうかと勧められた" };
+  if (age >= R.offerAge + extra && ((ovr < R.offerOverall && seasonOps < R.offerOps) || games < R.offerGames)) return { type: "offer", reason: "球団から、そろそろ引退してはどうかと勧められた" };
   return null;
 }
 
