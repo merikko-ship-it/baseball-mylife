@@ -53,6 +53,8 @@ export const CONFIG = {
   heroPitch: {
     kmh: { base: 125, per: 0.4 }, // 球速の表示：能力1＝125km/h、100＝165km/h
     startPitches: 2, // 最初の変化球の数
+    // 登板の疲れ：1回 perApp ＋ 対戦打者1人ごとに perBF。先発は前の先発から startGap 試合あける。中継ぎは3連投しない
+    fatigue: { perApp: 2, perBF: 0.5 }, startGap: 6, maxStraight: 2, tiredSkip: 80,
     learn: { need: 10, max: 5 }, // 新しい球種：スロットの目の合計（時期・居残りの倍率込み）が need で1つ覚える。変化球は最大5つ
   },
 
@@ -218,6 +220,12 @@ export const CONFIG = {
     { id: "starter", name: "スタメン" },
     { id: "core", name: "主力" },
   ],
+  // 投手の立場の呼び名（id は野手と同じ。先発か中継ぎかで変わる。第2弾）
+  pitcherStatusNames: {
+    bench: { low: "敗戦処理", high: "中継ぎ" }, // 信頼度 trust.pitch.mopupBelow 未満は敗戦処理
+    starter: { sp: "先発ローテ", rp: "勝ちパターン" },
+    core: { sp: "エース", rp: "守護神" },
+  },
   trust: {
     min: 0,
     max: 100,
@@ -251,6 +259,22 @@ export const CONFIG = {
     longSlumpWeeks: 4, longSlumpOps: -0.1, // 主力の長い不振
     abilityMargin: 2, // 「同じポジションのスタメンと互角」の許し幅
     seriousInjuryWeeks: 3, // これ以上のケガは登録抹消（二軍へ）
+    // 投手（第2弾）。成績は「9回あたりの失点」（RA9）で見る。リーグ平均の RA9 は sim-league の結果
+    pitch: {
+      leagueRA9: 3.9,
+      perRun: 1.2, fullOuts: 15, minOuts: 3, // （リーグ平均 − RA9）× perRun × アウト数の重み（fullOuts で満額）
+      win: 1, loss: -0.5, save: 1.5, hold: 1, blown: -2,
+      farmGoodRA9: -0.5, // 二軍で好成績：直近の RA9 がリーグ平均＋これ以下（アウト9以上）
+      farmCallUp: { weeks: 4, outs: 24, ra9: -1.2, minTrust: 15, cushion: 5 },
+      benchSlump: { weeks: 4, outs: 9, ra9: 2.5 }, // 中継ぎの「結果が出ない」→ 二軍
+      weekSlump: { spOuts: 9, rpOuts: 3, ra9: 3 }, // その週の不振（2週続くと降格）
+      coreRA9: -1.0, coreOuts: { sp: 30, rp: 8 }, // エース・守護神へ：直近の RA9 がリーグ平均＋これ以下
+      longSlump: { weeks: 4, outs: { sp: 30, rp: 8 }, ra9: 1.5 },
+      mopupBelow: 45, // 信頼度がこれ未満の一軍の中継ぎは「敗戦処理」
+      spStamina: 55, // 先発に回るスタミナ（希望が通れば spWishStamina から）
+      spWishStamina: 45, wishTrust: 55,
+      setupRank: 3, // 勝ちパターン：チームの中継ぎで力が3番目以内なら互角
+    },
   },
   bench: { pinchChance: 0.35, pinchFromInning: 7 }, // 一軍ベンチの代打：1試合で出番がある確率
   ikusei: { deadlineWeek: 24, minOverall: 50, minTrust: 0, farmOps: 0, releaseYears: 3, minSalary: 300, maxSalary: 450 }, // 育成のうちは年俸450万まで（支配下登録で最低500万に）

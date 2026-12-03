@@ -13,7 +13,7 @@ import { choosePitch, applyDirect, narrate, pitcherType, tacticsAvailable } from
 import { sortedPitches } from "./league/pitches.js";
 import { createHero } from "./hero/create.js";
 import { practiceWeek, finishHeroWeek, heroYearEnd } from "./hero/week.js";
-import { initTrust, weeklyTrust, reviewStatus, recordWeek, blankLine, tallyPA } from "./hero/trust.js";
+import { initTrust, weeklyTrust, reviewStatus, recordWeek, blankLine, blankPitchLine, tallyPA, decidePitchRole } from "./hero/trust.js";
 import { ensureMentor, weeklyEvents, finishWinter, lastLesson } from "./hero/events.js";
 import { openContract, closeContract } from "./hero/contract.js";
 import { gameIssue, weeklyIssue, archiveSeason, milestonesCrossed } from "./newspaper.js";
@@ -41,11 +41,45 @@ export const heroOf = (G) => G.L.players[G.heroId];
 
 // ---------------------------------------------------------------- 主人公の起用と記録
 
+/**
+ * 投手の主人公をこの試合でどう使うか（第2弾）。serial は主人公の球団の試合の通し番号
+ *   先発：前の先発から startGap 試合あいていれば先発、それ以外は投げない
+ *   中継ぎ：前の2試合続けて投げていれば休み（3連投しない）。疲れすぎていれば休み
+ */
+export function pitchMode(p, serial, level, cfg = CONFIG) {
+  const H = cfg.heroPitch, life = p.life;
+  if (life.fatigue >= H.tiredSkip) return "out";
+  const st = life.status;
+  const farm = level === "farm" || st === "farm" || st === "ikusei";
+  const role = farm ? decidePitchRole(p, cfg) : life.pitchRole || "sp";
+  const starter = role === "sp" && (farm || st === "starter" || st === "core");
+  if (starter) return life.lastStart == null || serial - life.lastStart >= H.startGap ? "start" : "out";
+  const log = life.pitchLog || [];
+  let straight = 0;
+  for (let s = serial - 1; s >= serial - H.maxStraight && log.includes(s); s--) straight++;
+  if (straight >= H.maxStraight) return "out";
+  if (farm) return "middle";
+  if (st === "bench") return life.trust < cfg.trust.pitch.mopupBelow ? "mopup" : "middle";
+  return st === "core" ? "closer" : "setup";
+}
+
+/** 投手の主人公の、この試合の起用を決めて spec にする（試合の通し番号を1つ進める） */
+function heroPitchSpec(p, level, cfg) {
+  const life = p.life;
+  life.serial = (life.serial || 0) + 1;
+  const mode = pitchMode(p, life.serial, level, cfg);
+  if (mode === "start") life.lastStart = life.serial;
+  life.curMode = mode;
+  return { heroPitch: { p, mode } };
+}
+
 /** 主人公の球団の試合で、主人公をどう使うか */
 function sideFor(G, cfg) {
   return (teamId, level) => {
     const p = heroOf(G);
     if (teamId !== p.teamId || p.injured) return null;
+    // 投手：主人公の立場の試合なら、投げないときも spec を返す（ふつうの投手として使われないように）
+    if (p.role === "p") return level === p.level ? heroPitchSpec(p, level, cfg) : null;
     const st = p.life.status;
     if (level === "farm") return p.level === "farm" ? { force: { id: p.id, mode: "start" } } : null;
     if (p.level !== "active") return null;
@@ -68,6 +102,7 @@ function heroHooks(G, line, cfg, live = null, pause = false) {
       return pause && ctx.batter === p;
     },
     beforePA(ctx) {
+      if (ctx.pitcher === p) ctx.mod.pitcher += cfg.condition.abilityEffect[p.life.condition]; // 投手の主人公の体調
       if (ctx.batter !== p) return;
       const eff = cfg.condition.abilityEffect[p.life.condition];
       ctx.mod.contact += eff;
@@ -89,6 +124,7 @@ function heroHooks(G, line, cfg, live = null, pause = false) {
         else if (after <= 0) line.leadBy = null;
         line.lastPA = { hero: ctx.batter === p, scored: r.scored, ev: r.ev };
       }
+      if (ctx.pitcher === p && r.ev !== "INNING_OVER") tallyPitch(p, line, ctx, r);
       if (ctx.batter !== p) return;
       const diffBefore = Math.abs(ctx.score[0] - ctx.score[1]);
       tallyPA(line, r.ev, r.scored, ctx.inning >= 7 && diffBefore <= 2);
@@ -96,8 +132,39 @@ function heroHooks(G, line, cfg, live = null, pause = false) {
   };
 }
 
-function newPerf() {
-  return { active: blankLine(), farm: blankLine(), ex: blankLine(), post: blankLine(), allStar: blankLine() };
+/** 投手の主人公の1打席分の投球を数える（試合の通し番号が変わったら登板1回） */
+function tallyPitch(p, line, ctx, r) {
+  const life = p.life;
+  if (line.lastSerial !== life.serial) {
+    line.lastSerial = life.serial;
+    line.g++;
+    if (life.curMode === "start") line.gs++;
+    life.pitchLog = (life.pitchLog || []).filter((s) => s >= life.serial - 5);
+    life.pitchLog.push(life.serial);
+  }
+  line.bf = (line.bf || 0) + 1;
+  line.out += Math.max(0, r.outs - ctx.outs);
+  line.r += r.scored;
+  line.er += r.scored;
+  if (r.ev === "1B" || r.ev === "2B" || r.ev === "3B" || r.ev === "HR" || r.ev === "BUNT_HIT") line.h++;
+  if (r.ev === "HR") line.hr++;
+  if (r.ev === "BB") line.bb++;
+  if (r.ev === "K") line.so++;
+}
+
+/** 投手の主人公の勝ち・負け・セーブ・ホールド・セーブ失敗を、試合の結果から数える */
+function tallyDecision(p, line, res) {
+  if (!res) return;
+  if (res.win === p) line.w++;
+  if (res.lose === p) line.l++;
+  if (res.save === p) line.sv++;
+  if ((res.holds || []).includes(p)) line.hld++;
+  if ((res.blown || []).includes(p)) line.bs++;
+}
+
+function newPerf(p) {
+  const b = p && p.role === "p" ? blankPitchLine : blankLine;
+  return { active: b(), farm: b(), ex: b(), post: b(), allStar: b() };
 }
 
 // ---------------------------------------------------------------- 週の流れ
@@ -129,7 +196,7 @@ export function startWeek(G, choice, cfg = CONFIG) {
   const rep = practiceWeek(p, G.rng, { week: G.week, ...choice }, cfg);
   const plan = weekPlan(G, cfg);
   const days = plan.info.games === "league" || plan.info.games === "interleague" ? leagueDaysForWeek(G.week, cfg) : null;
-  G.ws = { rep, perf: newPerf(), plan, days, gamesLeft: plan.games, gamesPlayed: 0, games: [], news: [] };
+  G.ws = { rep, perf: newPerf(p), plan, days, gamesLeft: plan.games, gamesPlayed: 0, games: [], news: [], pitchFatigue: 0 };
   return rep;
 }
 
@@ -216,7 +283,8 @@ function paInfo(G, ctx, cfg) {
 function* gameGen(G, interactive, live, cfg) {
   const ws = G.ws;
   const p = heroOf(G), L = G.L, rng = G.rng;
-  const line = blankLine();
+  const pitcher = p.role === "p";
+  const line = pitcher ? blankPitchLine() : blankLine();
   const hooks = heroHooks(G, line, cfg, live, interactive);
   const quiet = heroHooks(G, line, cfg, null, false); // 二軍・まとめて進める試合用
   const kind = ws.plan.info.games;
@@ -233,6 +301,7 @@ function* gameGen(G, interactive, live, cfg) {
     }, cfg);
     const list = p.level === "farm" ? farmResults : results;
     const g = list.find((x) => x.home === p.teamId || x.away === p.teamId);
+    if (pitcher && g) tallyDecision(p, line, g.res);
     out = { kind, level: p.level, day: L.day - 1, result: g ? { home: g.home, away: g.away, ...summarize(g.res) } : null };
     if (p.level === "active") out.dayScores = results.map((x) => ({ home: x.home, away: x.away, hs: x.res.homeScore, as: x.res.awayScore }));
     if (L.day % 6 === 0) weeklyRosterMoves(L, cfg);
@@ -241,7 +310,8 @@ function* gameGen(G, interactive, live, cfg) {
     const opp = (p.teamId + 1 + rng.int(0, cfg.teams.length - 2)) % cfg.teams.length;
     const mine = teamPlayers(L, p.teamId, "active").filter((x) => !x.injured && x !== p);
     if (!p.injured) mine.push(p);
-    const res = yield* gameIter(rng, { players: mine, teamId: p.teamId, rot: ws.gamesPlayed, force: p.injured ? null : { id: p.id, mode: "start" } },
+    const heroSide = p.injured ? {} : pitcher ? heroPitchSpec(p, "ex", cfg) : { force: { id: p.id, mode: "start" } };
+    const res = yield* gameIter(rng, { players: mine, teamId: p.teamId, rot: ws.gamesPlayed, ...heroSide },
       { players: teamPlayers(L, opp, "active").filter((x) => !x.injured), teamId: opp, rot: ws.gamesPlayed }, { stat: null, hooks }, cfg);
     out = { kind, level: "ex", result: { home: p.teamId, away: opp, ...summarize(res) } };
   } else if (kind === "allStar") {
@@ -267,8 +337,9 @@ function* gameGen(G, interactive, live, cfg) {
       }, cfg);
       if (!g) break;
       if (g.home === p.teamId || g.away === p.teamId) {
+        if (pitcher) tallyDecision(p, line, g.res);
         // この試合の主人公の成績（週の合計からの差）
-        const per = blankLine();
+        const per = pitcher ? blankPitchLine() : blankLine();
         for (const k in per) per[k] = (line[k] || 0) - (b[k] || 0);
         games.push({ home: g.home, away: g.away, stage: g.series.stage, ...summarize(g.res), heroLine: per });
       }
@@ -276,16 +347,21 @@ function* gameGen(G, interactive, live, cfg) {
     out = { kind, level: "post", games, result: null };
   }
 
-  // 主人公が出た試合の数（疲れの計算）と、失策
-  const appeared = (p.s.g - before.s) + (p.fs.g - before.fs) + (p.ps.g - before.ps) + (kind === "exhibition" || kind === "allStar" ? (line.pa > 0 ? 1 : 0) : 0);
+  // 主人公が出た試合の数（疲れの計算）と、失策。投手は登板の数と、投げた打者の数で疲れる
+  const appeared = pitcher ? line.g : (p.s.g - before.s) + (p.fs.g - before.fs) + (p.ps.g - before.ps) + (kind === "exhibition" || kind === "allStar" ? (line.pa > 0 ? 1 : 0) : 0);
   ws.gamesPlayed += appeared;
-  line.e = (p.s.e - before.se) + (p.fs.e - before.fe);
+  if (pitcher) {
+    ws.pitchFatigue += line.g * cfg.heroPitch.fatigue.perApp + (line.bf || 0) * cfg.heroPitch.fatigue.perBF;
+    p.life.curMode = null;
+    delete line.lastSerial;
+    delete line.bf;
+  } else line.e = (p.s.e - before.se) + (p.fs.e - before.fe);
   line.games = appeared;
   const lv = out.level === "active" ? "active" : out.level === "farm" ? "farm" : out.level === "ex" ? "ex" : out.level === "post" ? "post" : "allStar";
   const P = ws.perf[lv];
   for (const k in P) P[k] += typeof line[k] === "number" ? line[k] : 0;
   // 新聞の材料（一軍の公式戦に出た日）
-  if (out.level === "active" && appeared && out.result) {
+  if (!pitcher && out.level === "active" && appeared && out.result) {
     const r = out.result, won = (r.home === p.teamId) === (r.homeScore > r.awayScore) && !r.tie;
     out.facts = {
       walkoff: !!(r.walkoff && r.home === p.teamId && line.lastPA && line.lastPA.hero && line.lastPA.scored > 0),
@@ -317,6 +393,7 @@ export function finishWeek(G, cfg = CONFIG) {
   while (ws.gamesLeft > 0) nextGame(G, {}, cfg);
   const p = heroOf(G), L = G.L, rng = G.rng;
   const info = ws.plan.info;
+  ws.rep.pitchFatigue = ws.pitchFatigue || 0;
   const rep = finishHeroWeek(p, rng, ws.rep, ws.gamesPlayed, cfg);
   const trust = weeklyTrust(p, ws.perf, rep, info, cfg, L);
   recordWeek(p, L, G.week, ws.perf);
@@ -393,7 +470,7 @@ function yearEnd(G, cfg) {
     seriesWinner: L.post ? L.post.champion : null,
     heroTitles: p.titles.filter((t) => t.year === L.year).map((t) => t.name),
     standings: L.history[0] && L.history[0].year === L.year ? L.history[0].standings : null,
-    news: [...closeContract(p), ...finishWinter(p, cfg)], // 契約更改の締めと、ウインターリーグの成果（衰えより先に）
+    news: [...closeContract(p), ...finishWinter(p, cfg), ...nextPitchRole(p, cfg)], // 契約更改の締めと、ウインターリーグの成果（衰えより先に）
     decline: heroYearEnd(p, G.rng, cfg),
     retire, seasonAge, posting,
   };
@@ -415,6 +492,17 @@ function yearEnd(G, cfg) {
   if (p.life.winterTired) { p.life.fatigue = Math.max(p.life.fatigue, cfg.events.winter.carryFatigue); p.life.winterTired = false; }
   G.week = 0;
   return out;
+}
+
+/** 投手：来季の先発・中継ぎを決め直す（契約更改の希望もここで効く）。一軍の先発ローテ・勝ちパターン以上なら、変わったことを知らせる */
+function nextPitchRole(p, cfg) {
+  if (p.role !== "p") return [];
+  const before = p.life.pitchRole || null;
+  const role = decidePitchRole(p, cfg);
+  p.life.pitchRole = role;
+  if (!before || before === role || (p.life.status !== "starter" && p.life.status !== "core")) return [];
+  const wished = p.life.roleWish === role;
+  return [{ type: "status", text: `来季は${role === "sp" ? "先発" : "中継ぎ"}に${wished ? "（希望が通った）" : "配置転換"}` }];
 }
 
 /** 引退を勧められて、引退を選ぶ */

@@ -149,7 +149,7 @@ export function finishHeroWeek(p, rng, rep, games, cfg = CONFIG) {
   const wasInjured = rep.forcedRest;
   rep.games = games;
   // ---- 試合の疲れと、ふだんの回復 ----
-  life.fatigue += rep.games * cfg.fatigue.perGame;
+  life.fatigue += p.role === "p" ? rep.pitchFatigue || 0 : rep.games * cfg.fatigue.perGame; // 投手は登板の疲れ（career.js で計算）
   life.fatigue -= cfg.fatigue.weeklyRecovery + recoveryBonus(p, cfg);
   life.fatigue = clamp(life.fatigue, cfg.fatigue.min, cfg.fatigue.max);
 

@@ -120,6 +120,21 @@ export function holdContract(G, cfg = CONFIG) {
   return c;
 }
 
+/**
+ * 投手：来季は先発をやりたいか、中継ぎで勝負したいかを伝える（契約更改のあいだ。何度でも変えられる）
+ * @param wish "sp"（先発）/ "rp"（中継ぎ）/ null（監督に任せる）
+ */
+export function setRoleWish(G, wish) {
+  const p = G.L.players[G.heroId];
+  const c = p.life.contract;
+  if (p.role !== "p") throw new Error("投手だけが希望を出せる");
+  if (!c || c.done) throw new Error("契約更改のときに伝える");
+  if (wish !== "sp" && wish !== "rp" && wish !== null) throw new Error("希望は先発か中継ぎ");
+  p.life.roleWish = wish;
+  c.roleWish = wish;
+  return wish;
+}
+
 /** 交渉できる状態か（12月で、まだ決まっていない。保留した週はもう交渉しない） */
 export function contractPending(G) {
   const p = G.L.players[G.heroId];

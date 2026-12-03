@@ -41,7 +41,12 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
   const hooks = opts.hooks || null;
 
   const mkSide = (spec) => {
-    const L = buildLineup(spec.players, spec.rot || 0, cfg, spec.force || null);
+    // 投手の主人公の起用 spec.heroPitch = { p, mode }：
+    //   start 先発 / closer 抑え / setup 8回のリード（同点）/ middle 6〜7回の接戦 / mopup 大差の試合 / out 投げない
+    const hp = spec.heroPitch || null;
+    const L = buildLineup(hp ? spec.players.filter((x) => x !== hp.p) : spec.players, spec.rot || 0, cfg, spec.force || null);
+    if (hp && hp.mode === "start") L.starter = hp.p;
+    if (hp && hp.mode === "closer") { if (L.closer) L.relievers.unshift(L.closer); L.closer = hp.p; }
     // 一軍ベンチの代打：この試合で出番があるかを先に決め、打力のいちばん低い打順で終盤に出る
     let pinch = null;
     if (spec.pinch && L.lineup.length && rng.chance(spec.pinch.chance)) {
@@ -51,6 +56,7 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
     }
     return {
       spec, L, bi: 0, pinch,
+      heroRelief: hp && (hp.mode === "setup" || hp.mode === "middle" || hp.mode === "mopup") ? hp : null, exit: {},
       cur: L.starter, starter: L.starter, bf: 0, ra: 0,
       used: [L.starter], pen: L.relievers.slice(), closerUsed: false,
       winCand: null, loseCand: null, firstRelief: null, entry: {},
@@ -75,7 +81,9 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
     }
   }
 
+  const leadOf = (F) => score[F === H ? 1 : 0] - score[F === H ? 0 : 1];
   const change = (F, np) => {
+    F.exit[F.cur.id] = leadOf(F); // 降りたときのリード（ホールド・セーブ失敗の判定）
     F.cur = np; F.bf = 0; F.ra = 0; F.used.push(np);
     if (key) st(np).g++;
     if (!F.firstRelief) F.firstRelief = np;
@@ -96,6 +104,15 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
     if (inning >= 9 && !F.closerUsed && F.L.closer && lead() >= PI.closerLeadMin && lead() <= PI.closerLeadMax && F.cur !== F.L.closer) {
       F.closerUsed = true;
       change(F, F.L.closer);
+    }
+    // 投手の主人公の中継ぎ：場面が合えば、回の頭から出る
+    const HR = F.heroRelief;
+    if (HR && F.cur !== HR.p && !F.used.includes(HR.p)) {
+      const ld = lead();
+      const go = HR.mode === "setup" ? inning === 8 && ld >= 0 && ld <= PI.closerLeadMax
+        : HR.mode === "middle" ? inning >= 6 && inning <= 7 && ld >= -2 && ld <= 2
+          : inning >= 6 && (ld <= -3 || ld >= 5);
+      if (go) change(F, HR.p);
     }
 
     while (outs < 3) {
@@ -444,6 +461,18 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
       st(wp).w++;
       st(lp).l++;
       if (sv) st(sv).sv++;
+    }
+  }
+  // ホールドとセーブ失敗：リード1〜3点（closerLeadMin〜Max）で出た救援投手が、
+  // リードを保って降りればホールド（勝ち・セーブがついた投手は除く）、リードを失えばセーブ失敗
+  res.holds = []; res.blown = [];
+  for (const S of sides) {
+    S.exit[S.cur.id] = leadOf(S);
+    for (const x of S.used) {
+      const e = S.entry[x.id];
+      if (x === S.starter || e === undefined || e < PI.closerLeadMin || e > PI.closerLeadMax) continue;
+      if (S.exit[x.id] <= 0) { res.blown.push(x); if (key) st(x).bs = (st(x).bs || 0) + 1; }
+      else if (x !== res.win && x !== res.save) { res.holds.push(x); if (key) st(x).hld = (st(x).hld || 0) + 1; }
     }
   }
   return res;

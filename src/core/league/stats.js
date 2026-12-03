@@ -5,7 +5,7 @@ export function blankBatting() {
 }
 
 export function blankPitching() {
-  return { g: 0, gs: 0, w: 0, l: 0, sv: 0, out: 0, er: 0, r: 0, h: 0, bb: 0, so: 0, hr: 0 };
+  return { g: 0, gs: 0, w: 0, l: 0, sv: 0, hld: 0, bs: 0, out: 0, er: 0, r: 0, h: 0, bb: 0, so: 0, hr: 0 }; // hld ホールド・bs セーブ失敗（第2弾）
 }
 
 /** a に b を足す（守備位置ごとの試合数のような入れ子も足す） */

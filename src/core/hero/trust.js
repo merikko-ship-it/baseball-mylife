@@ -1,15 +1,26 @@
 // 監督の信頼度と起用の見直し（毎週末）
 // 立場：育成 → 二軍 → 一軍ベンチ → スタメン（6〜9番） → 主力（1〜5番）
+// 投手（第2弾）は同じ id で：二軍 → 一軍の中継ぎ（敗戦処理）→ 先発ローテ／勝ちパターン → エース／守護神
 import { CONFIG } from "../config.js";
 import { clamp, overall } from "../league/player.js";
 import { buildLineup, positionValue, DH } from "../league/lineup.js";
 import { teamPlayers } from "../league/season.js";
-import { battingRating, fieldingRating } from "../league/player.js";
+import { battingRating, fieldingRating, pitchingRating } from "../league/player.js";
 import { trustBonus } from "../league/skills.js";
 
 export const statusIndex = (id, cfg = CONFIG) => cfg.statuses.findIndex((s) => s.id === id);
 export const statusName = (id, cfg = CONFIG) => cfg.statuses.find((s) => s.id === id).name;
 export const isActiveStatus = (id) => id === "bench" || id === "starter" || id === "core";
+
+/** 立場の呼び名（投手は先発か中継ぎかで変わる） */
+export function statusLabel(p, cfg = CONFIG) {
+  const id = p.life.status;
+  if (p.role !== "p") return statusName(id, cfg);
+  const N = cfg.pitcherStatusNames[id];
+  if (!N) return statusName(id, cfg);
+  if (id === "bench") return p.life.trust < cfg.trust.pitch.mopupBelow ? N.low : N.high;
+  return N[p.life.pitchRole || "sp"];
+}
 
 /** 入団時の信頼度と立場 */
 export function initTrust(p, cfg = CONFIG) {
@@ -26,6 +37,14 @@ export function initTrust(p, cfg = CONFIG) {
 export function blankLine() {
   return { pa: 0, ab: 0, h: 0, d: 0, t: 0, hr: 0, bb: 0, so: 0, rbi: 0, e: 0, clutch: 0, games: 0 };
 }
+
+/** 投手の週の成績（第2弾）。リーグの成績（blankPitching）と同じ項目 */
+export function blankPitchLine() {
+  return { g: 0, gs: 0, w: 0, l: 0, sv: 0, hld: 0, bs: 0, out: 0, er: 0, r: 0, h: 0, bb: 0, so: 0, hr: 0, games: 0 };
+}
+
+/** 9回あたりの失点（アウトがなければ null） */
+export const ra9 = (l) => (l.out ? (l.r * 27) / l.out : null);
 
 /** 打席の結果を1行に足す（game.js の afterPA から） */
 export function tallyPA(line, ev, scored, clutch) {
@@ -53,7 +72,7 @@ export function lineOps(l) {
 
 /** 直近 n 週（その立場の週だけ）の成績をまとめる */
 function recentLine(p, level, n) {
-  const out = blankLine();
+  const out = p.role === "p" ? blankPitchLine() : blankLine();
   const list = p.life.recent.filter((r) => r.level === level).slice(-n);
   for (const r of list) for (const k in out) out[k] += r[k] || 0;
   out.weeks = list.length;
@@ -74,7 +93,8 @@ export function weeklyTrust(p, perf, rep, info, cfg = CONFIG, L = null) {
   const add = (text, value) => { if (value) reasons.push({ text, value }); };
 
   const weights = { active: 1, post: 1, ex: 0.8, farm: T.farmMul };
-  for (const lv of Object.keys(weights)) {
+  if (p.role === "p") pitchTrust(perf, weights, add, cfg);
+  else for (const lv of Object.keys(weights)) {
     const l = perf[lv];
     if (!l || l.pa < T.minPA) continue;
     const diff = lineOps(l) - T.leagueOps;
@@ -85,7 +105,7 @@ export function weeklyTrust(p, perf, rep, info, cfg = CONFIG, L = null) {
     if (l.clutch) add(`チャンスでの一打 ${l.clutch}本`, l.clutch * T.clutch);
     if (l.e) add(`失策 ${l.e}`, l.e * T.error);
   }
-  if (rep.action === "special") add("特打・特守", T.special);
+  if (rep.action === "special") add(p.role === "p" ? "ブルペン特訓" : "特打・特守", T.special);
   if (info.phase.id === "springCamp" || info.phase.id === "fallCamp") {
     if (rep.spin) add("キャンプでのアピール", T.campPractice);
     else if (!rep.forcedRest) add("キャンプで休んだ", T.campRest);
@@ -97,18 +117,38 @@ export function weeklyTrust(p, perf, rep, info, cfg = CONFIG, L = null) {
   if (rep.injury) add(`ケガ（${rep.injury.name}）`, T.injury);
   if (trustBonus(p, cfg)) add("チームの太陽", trustBonus(p, cfg));
   // 練習での評価：二軍・一軍ベンチの選手が、同じポジションのスタメンと互角以上の力を見せている
-  if (L && (p.life.status === "farm" || p.life.status === "bench") && !p.life.injury && matchesRival(L, p, cfg).ok) add("練習での評価", T.ability);
+  if (L && (p.life.status === "farm" || p.life.status === "bench") && !p.life.injury && (p.role === "p" ? matchesRivalPitcher(L, p, cfg) : matchesRival(L, p, cfg)).ok) add("練習での評価", T.ability);
 
   const delta = reasons.reduce((s, r) => s + r.value, 0);
   p.life.trust = clamp(p.life.trust + delta, T.min, T.max);
   return { delta, reasons };
 }
 
+/** 投手の週の成績から信頼度を動かす：失点の少なさ（アウト数で重み）と、勝ち・セーブ・ホールド・セーブ失敗 */
+function pitchTrust(perf, weights, add, cfg) {
+  const T = cfg.trust, P = T.pitch;
+  for (const lv of Object.keys(weights)) {
+    const l = perf[lv];
+    if (!l || l.out < P.minOuts) continue;
+    const diff = P.leagueRA9 - ra9(l);
+    const w = weights[lv] * (lv === "farm" && diff < 0 ? T.farmNegMul / T.farmMul : 1) * Math.min(1, l.out / P.fullOuts);
+    const v = clamp(diff * P.perRun * w, -T.maxPerWeek, T.maxPerWeek);
+    const label = { active: "一軍の投球", post: "ポストシーズンの投球", ex: "オープン戦の投球", farm: "二軍の投球" }[lv];
+    add(`${label}（${Math.floor(l.out / 3)}回${l.out % 3 ? `${l.out % 3}/3` : ""}・${l.r}失点）`, Math.round(v * 10) / 10);
+    if (lv === "farm" || lv === "ex") continue; // 勝ち星・セーブは一軍の試合だけ
+    if (l.w) add(`勝ち ${l.w}`, l.w * P.win);
+    if (l.l) add(`負け ${l.l}`, l.l * P.loss);
+    if (l.sv) add(`セーブ ${l.sv}`, l.sv * P.save);
+    if (l.hld) add(`ホールド ${l.hld}`, l.hld * P.hold);
+    if (l.bs) add(`リードを守れず ${l.bs}`, l.bs * P.blown);
+  }
+}
+
 /** その週の成績を履歴に残す（見直しで「直近の成績」を見るため） */
 export function recordWeek(p, L, week, perf) {
   for (const level of ["active", "farm", "ex", "post"]) {
     const l = perf[level];
-    if (l && l.pa > 0) p.life.recent.push({ year: L.year, week, level, ...l });
+    if (l && (l.pa > 0 || (p.role === "p" && l.g > 0))) p.life.recent.push({ year: L.year, week, level, ...l });
   }
   if (p.life.recent.length > 30) p.life.recent.splice(0, p.life.recent.length - 30);
 }
@@ -132,9 +172,17 @@ export function matchesRival(L, p, cfg = CONFIG) {
 
 const fielderValue = (p) => battingRating(p) + 0.3 * fieldingRating(p);
 
-/** 主人公を一軍へ。代わりに一軍のいちばん下の野手を二軍へ（捕手は2人残す） */
+const pitcherValue = (p) => pitchingRating(p) + 0.1 * p.ab.stamina;
+
+/** 主人公を一軍へ。代わりに一軍のいちばん下の野手を二軍へ（捕手は2人残す）。投手なら投手どうしで入れ替える */
 function moveUp(L, p, cfg) {
   if (p.level === "active") return;
+  if (p.role === "p") {
+    const act = teamPlayers(L, p.teamId, "active").filter((x) => x.role === "p" && !x.hero);
+    if (act.length) act.reduce((a, b) => (pitcherValue(b) < pitcherValue(a) ? b : a)).level = "farm";
+    p.level = "active";
+    return;
+  }
   const act = teamPlayers(L, p.teamId, "active").filter((x) => x.role === "f" && !x.hero);
   const cs = act.filter((x) => x.pos === "捕手").length;
   const cand = act.filter((x) => !(x.pos === "捕手" && cs <= cfg.league.roster.minActiveCatchers));
@@ -142,11 +190,12 @@ function moveUp(L, p, cfg) {
   p.level = "active";
 }
 
-/** 主人公を二軍へ。代わりに二軍のいちばん良い野手を一軍へ */
+/** 主人公を二軍へ。代わりに二軍のいちばん良い野手（投手なら投手）を一軍へ */
 function moveDown(L, p) {
   if (p.level === "farm") return;
-  const farm = teamPlayers(L, p.teamId, "farm").filter((x) => x.role === "f" && !x.hero && !x.injured);
-  if (farm.length) farm.reduce((a, b) => (fielderValue(b) > fielderValue(a) ? b : a)).level = "active";
+  const role = p.role === "p" ? "p" : "f", val = role === "p" ? pitcherValue : fielderValue;
+  const farm = teamPlayers(L, p.teamId, "farm").filter((x) => x.role === role && !x.hero && !x.injured);
+  if (farm.length) farm.reduce((a, b) => (val(b) > val(a) ? b : a)).level = "active";
   p.level = "farm";
 }
 
@@ -156,6 +205,7 @@ function moveDown(L, p) {
  * @returns 変化があれば { from, to, reason }、なければ null
  */
 export function reviewStatus(L, p, ctx, cfg = CONFIG) {
+  if (p.role === "p") return reviewPitcher(L, p, ctx, cfg);
   const T = cfg.trust, life = p.life, lg = T.leagueOps;
   const from = life.status;
   let to = null, reason = null;
@@ -221,6 +271,107 @@ export function reviewStatus(L, p, ctx, cfg = CONFIG) {
     p.ikusei = false;
     life.salary = Math.max(life.salary, cfg.minSalary);
     // 支配下登録で背番号が2桁に（番号は能力などから決まった形で選ぶ）
+    const [lo, hi] = cfg.hero.registeredNumbers;
+    p.number = lo + (p.id % (hi - lo + 1));
+  }
+  life.status = to;
+  life.slumpWeeks = 0;
+  if (isActiveStatus(to)) moveUp(L, p, cfg);
+  else moveDown(L, p);
+  return { from, to, reason };
+}
+
+// ---------------------------------------------------------------- 投手（第2弾）
+
+/** 先発か中継ぎか：監督は主にスタミナで決める。契約更改で出した希望は、信頼度が高ければ通る */
+export function decidePitchRole(p, cfg = CONFIG) {
+  const P = cfg.trust.pitch, w = p.life.roleWish;
+  if (w === "sp" && p.life.trust >= P.wishTrust && p.ab.stamina >= P.spWishStamina) return "sp";
+  if (w === "rp" && p.life.trust >= P.wishTrust) return "rp";
+  return p.ab.stamina >= P.spStamina ? "sp" : "rp";
+}
+
+/**
+ * 投手の主人公が上の立場を狙えるか：先発なら一軍のローテのいちばん下と、中継ぎならチームで setupRank 番目の中継ぎと互角以上か
+ * @returns { ok, role, rival }
+ */
+export function matchesRivalPitcher(L, p, cfg = CONFIG) {
+  const R = cfg.league.roster, P = cfg.trust.pitch, m = cfg.trust.abilityMargin;
+  const role = decidePitchRole(p, cfg);
+  const others = teamPlayers(L, p.teamId, "active").filter((x) => x.role === "p" && x !== p && !x.injured)
+    .sort((a, b) => pitchingRating(b) + 0.25 * b.ab.stamina - (pitchingRating(a) + 0.25 * a.ab.stamina));
+  let rot = others.filter((x) => x.ab.stamina >= R.starterMinStamina).slice(0, R.rotation);
+  if (rot.length < R.rotation) rot = others.slice(0, R.rotation);
+  const pen = others.filter((x) => !rot.includes(x)).sort((a, b) => pitchingRating(b) - pitchingRating(a));
+  const rival = role === "sp" ? rot[rot.length - 1] : pen[Math.min(P.setupRank, pen.length) - 1];
+  return { ok: !rival || pitchingRating(p) >= pitchingRating(rival) - m, role, rival: rival || null };
+}
+
+/** 投手の週末の起用の見直し（野手の reviewStatus と同じ形。失点の少なさで見る） */
+function reviewPitcher(L, p, ctx, cfg) {
+  const T = cfg.trust, P = T.pitch, life = p.life, lg = P.leagueRA9;
+  const from = life.status;
+  const role = life.pitchRole || "sp";
+  let to = null, reason = null;
+  const r9 = (l, minOuts) => (l.out >= minOuts ? ra9(l) : null);
+
+  const farmRecent = recentLine(p, "farm", T.recentWeeks);
+  const exRecent = recentLine(p, "ex", T.recentWeeks);
+  const fr = r9(farmRecent, 9) ?? r9(exRecent, 6);
+  const farmGood = fr !== null && fr <= lg + P.farmGoodRA9;
+  const wk = ctx.perf.active;
+  const wr = wk ? r9(wk, role === "sp" ? P.weekSlump.spOuts : P.weekSlump.rpOuts) : null;
+  const weekSlump = wr !== null && wr >= lg + P.weekSlump.ra9;
+  if (from === "starter") life.slumpWeeks = weekSlump ? (life.slumpWeeks || 0) + 1 : wk && wk.g ? 0 : life.slumpWeeks || 0;
+
+  // ---- 下がる ----
+  if (isActiveStatus(from) && life.injury && life.injury.weeksLeft >= T.seriousInjuryWeeks) {
+    to = "farm"; reason = `ケガ（${life.injury.name}）で登録抹消`;
+  } else if (from === "bench" && life.trust < T.benchDown) {
+    to = "farm"; reason = "信頼を失って二軍へ";
+  } else if (from === "bench") {
+    const b = recentLine(p, "active", P.benchSlump.weeks);
+    if (b.out >= P.benchSlump.outs && ra9(b) >= lg + P.benchSlump.ra9) { to = "farm"; reason = "打ち込まれて二軍へ"; }
+  }
+  if (!to && from === "starter" && (life.slumpWeeks >= 2 || life.trust < T.starterDown)) {
+    to = "bench"; reason = life.slumpWeeks >= 2 ? (role === "sp" ? "2週続けて打ち込まれてローテを外れた" : "2週続けて打たれて勝ちパターンを外れた") : "信頼を失って配置転換";
+  } else if (!to && from === "core") {
+    const long = recentLine(p, "active", P.longSlump.weeks);
+    if (long.out >= P.longSlump.outs[role] && ra9(long) >= lg + P.longSlump.ra9) { to = "starter"; reason = role === "sp" ? "長い不振でエースの座を明け渡した" : "長い不振で抑えを外れた"; }
+  }
+
+  // ---- 上がる ----
+  if (!to && !life.injury) {
+    if (from === "ikusei") {
+      const I = cfg.ikusei;
+      if (ctx.week <= I.deadlineWeek && ctx.inSeason && overall(p) >= I.minOverall && life.trust >= I.minTrust && fr !== null && fr <= lg) {
+        to = "farm"; reason = "支配下登録！";
+      }
+    } else if (from === "farm") {
+      const C = P.farmCallUp;
+      const hot = recentLine(p, "farm", C.weeks);
+      if (life.trust >= T.toBench && farmGood) { to = "bench"; reason = "一軍昇格！"; }
+      else if (ctx.inSeason && life.trust >= C.minTrust && hot.out >= C.outs && ra9(hot) <= lg + C.ra9) {
+        to = "bench"; reason = "二軍で好投を続けて一軍昇格！";
+        life.trust = Math.max(life.trust, T.benchDown + C.cushion);
+      }
+    } else if (from === "bench") {
+      const m = matchesRivalPitcher(L, p, cfg);
+      if (life.trust >= T.toStarter && m.ok) {
+        to = "starter";
+        life.pitchRole = m.role;
+        reason = m.role === "sp" ? (m.rival ? `${m.rival.name}に代わって先発ローテ入り` : "先発ローテ入り") : "勝ちパターンの中継ぎを任される";
+      }
+    } else if (from === "starter") {
+      const a = recentLine(p, "active", T.recentWeeks);
+      if (life.trust >= T.toCore && a.out >= P.coreOuts[role] && ra9(a) <= lg + P.coreRA9) { to = "core"; reason = role === "sp" ? "エースとして開幕から任される" : "守護神を任される"; }
+    }
+  }
+
+  if (!to) return null;
+  if (from === "ikusei") {
+    p.ikusei = false;
+    life.salary = Math.max(life.salary, cfg.minSalary);
     const [lo, hi] = cfg.hero.registeredNumbers;
     p.number = lo + (p.id % (hi - lo + 1));
   }
