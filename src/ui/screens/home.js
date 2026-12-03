@@ -15,7 +15,7 @@ import { capOf, potOpenRate } from "../../core/hero/slot.js";
 import { showExport } from "./title.js";
 import { campOptions, chooseCamp } from "../../core/hero/life.js";
 import { heroKeys } from "../../core/hero/abilities.js";
-import { familyTodo } from "./family.js";
+import { familyTodo, scandalDialog } from "./family.js";
 import { partnerOf, traitDef } from "../../core/hero/family.js";
 
 const COND_CHIP = ["red", "red", "gray", "green", "gold"];
@@ -181,6 +181,8 @@ export function homeScreen(app) {
   const todo = [];
   if (contractPending(G)) todo.push(button("📝 契約更改", () => app.go("contract"), "btn small"));
   if (life.campChoice) todo.push(button(todo.length ? "🏝️ 自主トレ先" : "🏝️ 1月の自主トレ先を決める", () => campDialog(app), "btn small"));
+  // 週刊誌の記者の連絡（いちばん先に）
+  if (life.scandal && life.scandal.pending) todo.unshift(button(todo.length ? "📰 週刊誌" : "📰 週刊誌の記者に答える", () => scandalDialog(app), "btn small"));
   todo.push(...familyTodo(app, p, todo.length > 0)); // 出会い・プロポーズ・結婚式
   if (life.winterOffer) todo.push(button(todo.length ? "🌏 ウインター" : "🌏 ウインターリーグの誘い", () => winterDialog(app), "btn small"));
   // ケガは赤い帯で。やることの帯と重なるときは、1つの帯にまとめて1画面に収める
@@ -235,6 +237,7 @@ function actionEffect(a, p) {
   if (a.id === "trainer") return "選んだ能力を、少し効率よく・疲れにくく鍛える";
   if (a.id === "date") { const x = partnerOf(p); return x ? `${x.name}さんと出かける（親密度 ${Math.round(x.affinity)}/100・${traitDef(x.trait).name}）。疲れが取れて、やる気も上がる` : ""; }
   if (a.id === "family") return "家族とゆっくり過ごす。疲れが取れて、やる気が上がる。お金が少しかかる";
+  if (a.id === "gamble") return "競馬・競艇で一発勝負。やる気が上がる。払い戻しは平均すると賭けた額より少ない。通いつめると週刊誌に目をつけられる";
   if (a.id === "clinic") return "子どもたちに野球を教える。ファンとイメージが上がり、社会貢献賞に近づく（オフと二軍の週だけ）";
   if (!a.grows) return a.id === "rest" ? "疲れが取れて、体調が戻りやすい" : "やる気が上がる。お金がかかる";
   if (a.grows === "choose") return "選んだ能力が大きく伸び、監督の信頼度も上がる";
@@ -246,7 +249,7 @@ export function actionsScreen(app) {
   const p = heroOf(G);
   const life = p.life;
   const plan = weekPlan(G);
-  const sel = { action: null, extra: false, target: null, place: null };
+  const sel = { action: null, extra: false, target: null, place: null, bet: null };
   const tiles = h("div", { class: "tiles" });
   const detail = h("p", { class: "tile-detail" }, "今週はどうすごす？");
   const extras = h("div", { class: "action-extras" });
@@ -254,13 +257,28 @@ export function actionsScreen(app) {
     if (!sel.action) return;
     if (needsConfirm(p, sel.action) && !(await confirmDialog(`疲れがたまっています（疲労 ${Math.round(life.fatigue)}）。\n無理をして練習しますか？ ケガをしやすくなります。`, "無理をする"))) return;
     go.disabled = true;
-    beginWeek(app, { action: sel.action, extra: sel.extra, target: sel.target, place: sel.place });
+    beginWeek(app, { action: sel.action, extra: sel.extra, target: sel.target, place: sel.place, bet: sel.bet });
   }, "btn", { disabled: true });
 
   const renderExtras = () => {
     const a = CONFIG.actions.find((x) => x.id === sel.action);
     extras.replaceChildren();
     if (!a) return;
+    if (a.gamble) {
+      // 賭ける額
+      const box = h("div", { class: "choices three" });
+      for (const b of CONFIG.life.gamble.bets) {
+        const btn = h("button", { class: "choice", type: "button", disabled: life.money < b.amount, "aria-pressed": String(sel.bet === b.amount), onclick: () => {
+          sel.bet = b.amount;
+          for (const x of box.children) x.setAttribute("aria-pressed", String(x === btn));
+          go.disabled = false;
+        } }, `${b.amount}万円`);
+        box.append(btn);
+      }
+      extras.append(h("div", { class: "cta-extra" }, h("div", { class: "small muted" }, "いくら賭ける？"), box));
+      go.disabled = !sel.bet;
+      return;
+    }
     if (a.id === "date") {
       // デートの行き先（相手の好きな行き先だと親密度がよく上がる）
       const box = h("div", { class: "choices three" });
@@ -304,6 +322,7 @@ export function actionsScreen(app) {
       sel.target = null;
       sel.extra = false;
       sel.place = null;
+      sel.bet = null;
       for (const x of tiles.children) x.setAttribute("aria-pressed", String(x === b));
       detail.textContent = `${a.name}：${actionEffect(a, p)}`;
       renderExtras();

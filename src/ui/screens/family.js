@@ -4,6 +4,7 @@ import { CONFIG } from "../../core/config.js";
 import { heroOf } from "../../core/career.js";
 import { acceptMeet, declineMeet, canPropose, propose, proposeChance, holdWedding, kindDef, traitDef, partnerOf, isMarried, stageName } from "../../core/hero/family.js";
 import { money } from "../format.js";
+import { answerScandal, hushCost } from "../../core/hero/scandal.js";
 
 const V = () => CONFIG.life.love;
 
@@ -66,6 +67,28 @@ export function weddingDialog(app) {
   }));
   pickDialog(`💒 ${x.name}さんとの結婚式。どんな式にする？\n結婚すると、家族の生活費（月${CONFIG.life.family.livingPerMonth}万円〜）がかかる。休養がよく効き、やる気が下がりにくくなる`, opts, "この式にする",
     (id) => finish(app, holdWedding(G, id)));
+}
+
+/** 週刊誌の記者の連絡：もみ消す・正直に謝る・知らんぷり（第2弾 L4） */
+export function scandalDialog(app) {
+  const G = app.S.G, p = heroOf(G), sc = p.life.scandal;
+  if (!sc || !sc.pending) return;
+  const S = CONFIG.life.scandal, k = S.kinds[sc.kind];
+  const cost = hushCost(p);
+  const opts = [
+    { value: "hush", label: "もみ消す", right: money(cost), disabled: p.life.money < cost, sub: p.life.money < cost ? "お金が足りない" : "たいていは収まる。ときどき失敗して、払った上に大きく書かれる。もみ消すたびに高くなる" },
+    { value: "apologize", label: "正直に謝る", right: "罰金あり", sub: "記事になり、イメージ・ファン・信頼度が下がる。そのかわり気持ちを切りかえられる" },
+    { value: "ignore", label: "知らんぷり", right: "", sub: "半分くらいは記事にならない。出たときは、謝るより大きく下がる" },
+  ];
+  pickDialog(`📰 週刊誌の記者から連絡が来た。\n「${k.title}」について記事にするという。どうする？\n（答えないまま週を越すと、知らんぷり）`, opts, "決める", async (choice) => {
+    let news;
+    try { news = answerScandal(G, choice, G.rng); } catch (e) { await alertDialog(String(e.message)); return; }
+    G.log = G.log || [];
+    for (const n of news) G.log.push({ year: G.L.year, week: G.week, ...n });
+    const paper = news.find((n) => n.type === "scandal" && n.text.startsWith("週刊誌に「"));
+    if (paper) p.life.paperScandal = paper; // 今週のスポーツ新聞に載せる
+    await finish(app, news.map((n) => n.text).join("\n"));
+  });
 }
 
 /** ホームの「やること」に出すボタン */

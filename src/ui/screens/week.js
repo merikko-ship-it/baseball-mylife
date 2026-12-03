@@ -299,7 +299,8 @@ export function summaryScreen(app) {
   }
   body.push(card(`${rep.forcedRest ? "🩹" : ACTION_ICON[rep.action] || ""} ${rep.forcedRest ? (rep.action === "care" ? "ケガの治療（治療院）" : "ケガで休養") : actionName(rep.action) + (rep.extra ? "（居残りつき）" : "")}`,
     gains.length ? h("div", {}, gains.map(([k, v]) => gainLine(k, v, p))) : null,
-    rep.cost ? h("p", { class: "muted small" }, `${rep.cost}万円 使った`) : null,
+    rep.gamble ? h("p", { class: "muted small" }, `${rep.gamble.bet}万円 賭けて、払い戻し ${rep.gamble.payout}万円（${rep.gamble.payout >= rep.gamble.bet ? "+" : "−"}${Math.abs(rep.gamble.payout - rep.gamble.bet)}万円）`)
+      : rep.cost ? h("p", { class: "muted small" }, `${rep.cost}万円 使った`) : null,
     perfRows.length ? h("dl", { class: "kv", style: "margin-top:4px" }, perfRows) : null));
 
   const t = s.trust;

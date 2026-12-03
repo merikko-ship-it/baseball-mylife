@@ -20,6 +20,7 @@ import { gameIssue, weeklyIssue, archiveSeason, milestonesCrossed } from "./news
 import { retirementCheck, retireNow, canAskPosting } from "./hero/retire.js";
 import { overall } from "./league/player.js";
 import { weeklyFamily, familyCost } from "./hero/family.js";
+import { weeklyScandal } from "./hero/scandal.js";
 import { monthlyCosts, checkRent, renewStaff, weeklyFans, yearEndFans, yearEndLife, openCampChoice, settleCamp, finishCamp, socialAward } from "./hero/life.js";
 
 const EXHIBITION_GAMES = 4; // オープン戦の週の試合数
@@ -413,6 +414,7 @@ export function finishWeek(G, cfg = CONFIG) {
 
   news.push(...(rep.lifeNews || []));
   news.push(...weeklyFamily(G, rep, rng, cfg)); // 出会い・交際・子ども
+  news.push(...weeklyScandal(G, rep, rng, cfg)); // のめりこみ・週刊誌
   // 自主トレの終わり（海外の施設・大物の教え）と、秋季キャンプの終わり（来年の自主トレ先を選べるように）
   if (info.phase.id === "selfTraining" && info.weekInPhase === info.phase.weeks - 1) news.push(...finishCamp(G, rng, cfg));
   if (G.week === cfg.life.camp.openWeek) news.push(...openCampChoice(G, cfg));
@@ -422,6 +424,7 @@ export function finishWeek(G, cfg = CONFIG) {
   news.push(...weeklyFans(p, activeG, farmG, cfg));
   const money = payMonth(G, info, cfg, news);
   const summary = { year: L.year, week: G.week, rep, perf: ws.perf, games: ws.games, trust, status, news, money, awakening: ev.awakening, yearEnd: null };
+  if (p.life.paperScandal) { summary.paperScandal = p.life.paperScandal; p.life.paperScandal = null; } // 週の途中で記事になった
   summary.issue = weeklyIssue(G, summary).id;
   if (rep.injury) news.push({ type: "injury", text: `ケガ（${rep.injury.name}・${rep.injury.weeks}週）` });
   for (const e of rep.skillEvents || []) if (e.type !== "cue") news.push({ type: "skill", text: e.text });

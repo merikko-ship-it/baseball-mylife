@@ -139,6 +139,7 @@ export function weeklyIssue(G, sum) {
   const title = news.find((n) => n.type === "title");
   const injury = news.find((n) => n.type === "injury");
   const awaken = news.find((n) => n.type === "awaken");
+  const scandal = sum.paperScandal || news.find((n) => n.type === "scandal" && n.text.startsWith("週刊誌に「")); // 記事になった週だけ
   const up = st && CONFIG.statuses.findIndex((x) => x.id === st.to) > CONFIG.statuses.findIndex((x) => x.id === st.from);
 
   // 他球団が日本一でも、主人公が今季の表彰を受けていれば、そちらを1面に（オフの間ずっと1面に残るので）
@@ -163,6 +164,12 @@ export function weeklyIssue(G, sum) {
     head = `${nm} 覚醒`;
     sub = "首脳陣も驚く変身ぶり";
     body = [`${nm}の動きが見違えるように変わった。`, awaken.text.replace("覚醒！ ", "") + "。", "コーチ「何かをつかんだようだ」"];
+  } else if (scandal) {
+    pr = 6;
+    const what = scandal.text.match(/「(.+?)」/)[1];
+    head = `${nm} ${what}報道`;
+    sub = "球団は事実関係を確認中";
+    body = [`${my}の${nm}について、一部週刊誌が「${what}」を報じた。`, pick(rng, ["球団関係者は「本人から話を聞く」とコメントした。", "チーム内からは「今は野球に集中してほしい」との声も。"])];
   } else if (st && up) {
     pr = 4;
     head = st.to === "bench" ? `${nm} 一軍昇格 「チャンスはつかむ」` : st.to === "starter" ? `${nm} スタメン抜てき` : st.to === "core" ? `${nm} 中軸に座る` : `${nm} 支配下登録`;

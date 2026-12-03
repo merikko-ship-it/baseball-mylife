@@ -8,6 +8,7 @@ import { practiceCue, injuryMul, recoveryBonus } from "../league/skills.js";
 import { heroKeys, addAbility, learnPitch, learnablePitches } from "./abilities.js";
 import { restMul, playBonus, keepMotivationMul, lifeInjuryMul, lifeGrowthMul, lifeDeclineMul, lifeHealMul, lifeRecovery, gearBonus, campGrowthMul, campInjuryMul, clinicOk, holdClinic } from "./life.js";
 import { partnerOf, isMarried, goOnDate, familyRestBonus, familyKeepMul } from "./family.js";
+import { goGamble } from "./scandal.js";
 
 export function actionById(id, cfg = CONFIG) {
   const a = cfg.actions.find((x) => x.id === id);
@@ -42,7 +43,7 @@ export function availableActions(p, week, cfg = CONFIG) {
       if (a.id === "rest") { hidden = false; reason = null; }
       else if (a.injuryOk && !hidden) reason = life.money < a.cost[1] ? "お金が足りない" : null;
       else if (!hidden) reason = "ケガで休養中";
-    } else if (!hidden && !reason && a.cost && life.money < a.cost[1]) reason = "お金が足りない";
+    } else if (!hidden && !reason && a.cost && life.money < (a.gamble ? a.cost[0] : a.cost[1])) reason = "お金が足りない"; // 競馬・競艇はいちばん安い賭けができればよい
     if (!hidden && !reason && a.grows === "newPitch" && (!learnablePitches(p, cfg).length || (p.pitches || []).length >= cfg.heroPitch.learn.max)) reason = "変化球はこれ以上覚えられない";
     return { action: a, ok: !hidden && !reason, reason: reason || (hidden ? "この時期は選べない" : null), hidden };
   });
@@ -139,6 +140,13 @@ export function practiceWeek(p, rng, o, cfg = CONFIG) {
     if (a.motivation) life.motivation += a.motivation + (a.id === "play" ? playBonus(p, cfg) : 0); // 住まい・車で遊びのやる気
     if (a.clinic && !wasInjured) rep.lifeNews = holdClinic(p, cfg); // 野球教室：ファンとイメージ
   }
+  // 競馬・競艇：賭けた額と払い戻し（cost は差し引きの損。勝てばマイナス）
+  if (a.gamble && !wasInjured) {
+    const g = goGamble(p, o.bet, rng, cfg);
+    rep.cost = g.bet - g.payout;
+    rep.gamble = { bet: g.bet, payout: g.payout, mul: g.mul };
+    rep.lifeNews = [...(rep.lifeNews || []), ...g.news];
+  } else
   // デート：行き先で費用と親密度が変わる
   if (a.love === "date" && !wasInjured) {
     const d = goOnDate(p, o.place, rng, cfg);

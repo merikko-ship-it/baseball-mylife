@@ -122,6 +122,8 @@ export const CONFIG = {
     // デート・家族と過ごす（第2弾 L3）：交際相手がいるとき・結婚したあと
     { id: "date", name: "デート", grows: null, fatigue: -10, motivation: 8, cost: [10, 50], love: "date" },
     { id: "family", name: "家族と過ごす", grows: null, fatigue: -20, motivation: 10, cost: [5, 20], love: "family" },
+    // 競馬・競艇（第2弾 L4）：賭ける額を選ぶ。お金は賭け金。のめりこむと週刊誌に撮られやすい
+    { id: "gamble", name: "競馬・競艇に行く", grows: null, fatigue: -5, motivation: 6, cost: [10, 1000], gamble: true },
     // 野球教室（第2弾 L2）：オフと、二軍にいる週だけ。ファンとイメージが上がる
     { id: "clinic", name: "野球教室", grows: null, fatigue: 4, motivation: 5, clinic: true },
     { id: "care", name: "治療院でケア", grows: null, fatigue: -45, cost: [20, 40], conditionUp: 0.3, injuryOk: true, healBonus: 1 },
@@ -393,6 +395,37 @@ export const CONFIG = {
       childChance: 0.02, childGapWeeks: 40, maxChildren: 3, childMotivation: 15, childFans: 1000,
       bigStageMotivation: 8, // ポストシーズン・オールスターの週に家族が見に来る
       smallEventChance: 0.03, smallEventMotivation: 5,
+    },
+    // ---- L4 ギャンブル（競馬・競艇。ゲームの中だけの架空のレース） ----
+    //   払い戻しは平均75%（長く続けると必ず損をする）。addict は「のめりこみ」（隠し、0〜100）のたまり方
+    gamble: {
+      bets: [
+        { amount: 10, addict: 6 },
+        { amount: 100, addict: 10 },
+        { amount: 1000, addict: 15 },
+      ],
+      odds: [[0, 0.769], [2, 0.15], [4, 0.06], [10, 0.021]], // [倍率, 確率]。平均 0.75
+      bigWin: 10, // この倍率以上は「大当たり」
+      motivation: 6, winMotivation: 6, fatigue: -5,
+      addictDecay: 3, // 行かない週に抜ける分
+    },
+    // ---- L4 スキャンダル：週刊誌の目（のめりこみ・夜遊び・高い車・人気）から、毎週の確率で記者の連絡が来る ----
+    scandal: {
+      // 週の確率 = (のめりこみ × addictW ＋ 夜遊び × nightW ＋ 車の目立ち × carW ＋ ファン10万人ごと fanW − free) ÷ div（free 以下なら0）
+      addictW: 1, nightW: 10, carW: 4, fanW: 2, free: 20, div: 700, maxChance: 0.25,
+      nightDecay: 0.7, // 遊び（夜遊び）の積み重ねは毎週この割合に減る
+      cooldown: 8, // 記者の連絡のあと、この週数はこない
+      // 中身。hit は記事になったときの下がり方（イメージ・ファンの割合・信頼度・やる気）。いちばん目立つ原因で決まる
+      kinds: {
+        gamble: { title: "ギャンブル通い", text: "競馬場・競艇場に通いつめる姿を、週刊誌に撮られた", image: -12, fansRate: -0.06, trust: -6, motivation: -10 },
+        night: { title: "深夜の夜遊び", text: "連日の夜遊びを、週刊誌に撮られた", image: -8, fansRate: -0.04, trust: -4, motivation: -8 },
+        car: { title: "派手な車での深夜ドライブ", text: "高級車で深夜の街を走り回る姿を、週刊誌に撮られた", image: -6, fansRate: -0.03, trust: -3, motivation: -6 },
+      },
+      hush: { baseRate: 0.05, stepRate: 0.05, maxRate: 0.2, min: 100, success: 0.8, failMul: 2 }, // もみ消し：年俸 × 率（もみ消すたびに上がる）
+      apology: { fineRate: 0.02, fineMin: 100, mul: 1 }, // 謝る：罰金（年俸 × 率）。のめりこみ・夜遊びは0に
+      ignore: { escape: 0.5, mul: 1.5 }, // 知らんぷり：半分くらいで記事にならない。なったら1.5倍
+      marriedMotivation: -10, // 結婚していると家でも気まずい
+      lowImage: 40, lowImageTrust: -0.5, imageRecover: 0.1, // イメージが低いと毎週信頼度が下がる。イメージは60へ少しずつ戻る
     },
   },
 
