@@ -66,12 +66,12 @@ export function fatigueWord(f) {
 export const ACTION_ICON = {
   batting: "⚾", slugging: "💥", baserunning: "👟", defense: "🧤", weights: "🏋️",
   mental: "🧘", special: "🔥", rest: "🛌", play: "🎡",
-  mentorMeal: "🍜", mentorTraining: "🏃", winter: "🌏",
+  mentorMeal: "🍜", mentorTraining: "🏃", winter: "🌏", trainer: "🧑‍🏫", care: "💆",
 };
 export const ACTION_SHORT = {
   batting: "打撃", slugging: "長打", baserunning: "走塁", defense: "守備", weights: "筋トレ",
   mental: "メンタル", special: "特打・特守", rest: "休養", play: "遊ぶ",
-  mentorMeal: "先輩と食事", mentorTraining: "先輩と自主練", winter: "現地で試合",
+  mentorMeal: "先輩と食事", mentorTraining: "先輩と自主練", winter: "現地で試合", trainer: "トレーナー", care: "治療院",
 };
 export const NEWS_ICON = { injury: "🩹", title: "🏆", allStar: "🌟", skill: "✨", coach: "🗣️", lesson: "🎓", winter: "🌏", awaken: "⚡", danger: "⚠️", draft: "📝", contract: "📝", retire: "🧢" };
 export const CONDITION_ICON = ["😫", "😣", "😐", "🙂", "😆"];

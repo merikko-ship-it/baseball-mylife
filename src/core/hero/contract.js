@@ -8,13 +8,21 @@ import { ops } from "../league/stats.js";
  * その年の評価点（0〜100）と内訳
  * @param season その年の一軍成績（p.history の最後の s）
  */
-export function evaluate(p, L, season, cfg = CONFIG) {
+export function evaluate(p, L, season, cfg = CONFIG, farm = null) {
   const S = cfg.contract.score;
   const parts = [];
   const add = (text, value) => { if (value) parts.push({ text, value: Math.round(value * 10) / 10 }); };
   const s = season || { g: 0, pa: 0 };
   add(`出場 ${s.g}試合`, (s.g / 143) * S.gamesWeight);
   if (s.pa > 0) add(`打撃 OPS ${ops(s).toFixed(3).replace(/^0/, "")}`, (ops(s) - S.opsBase) * S.opsMul * Math.min(1, s.pa / S.opsFullPA));
+  // 二軍の成績：一軍の出場が少ない選手ほど重く見る
+  if (farm && farm.g > 0) {
+    const w = Math.max(0, 1 - s.g / S.farmUntilGames);
+    if (w > 0) {
+      add(`二軍で${farm.g}試合`, Math.min(1, farm.g / S.farmGames) * S.farmGamesWeight * w);
+      if (farm.pa > 0) add(`二軍の打撃 OPS ${ops(farm).toFixed(3).replace(/^0/, "")}`, (ops(farm) - S.farmOpsBase) * S.farmOpsMul * Math.min(1, farm.pa / S.opsFullPA) * w);
+    }
+  }
   const titles = p.titles.filter((t) => t.year === L.year).map((t) => t.name);
   for (const t of titles) {
     if (t === "MVP") add("MVP", S.mvp);
@@ -43,7 +51,7 @@ export function openContract(G, cfg = CONFIG) {
   const L = G.L, p = L.players[G.heroId];
   const last = p.history && p.history.length ? p.history[p.history.length - 1] : null;
   const season = last && last.year === L.year ? last.s : null;
-  const ev = evaluate(p, L, season, cfg);
+  const ev = evaluate(p, L, season, cfg, last && last.year === L.year ? last.fs : null);
   const o = offerFor(p.life.salary, ev.score, p.ikusei, cfg);
   p.life.contract = { year: L.year, score: ev.score, parts: ev.parts, before: p.life.salary, offer: o.offer, rate: o.rate, holds: 0, asked: false, done: false };
   return p.life.contract;

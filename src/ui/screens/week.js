@@ -54,10 +54,20 @@ function noGainText(rep) {
 }
 
 /** 「ミート +2.3（75 → 77）」 */
-function gainLine(k, v, now) {
-  const before = Math.floor(now - v), after = Math.floor(now);
-  return h("div", { class: "gain" }, `${abilityName(k)} +${Math.round(v * 10) / 10}`,
-    h("span", { class: "muted small", style: "font-weight:400;margin-left:6px" }, before === after ? `（${after}）` : `（${before} → ${after}）`));
+/**
+ * 伸びの1行。能力は整数で見せるので、整数が上がったときは「+2（70 → 72）」、
+ * まだ上がらないときは「次の1まで」のゲージで見せる（「+0.1」のような細かい数字は出さない）
+ */
+function gainLine(k, v, p) {
+  const now = p.ab[k];
+  const before = Math.floor(now - v + 1e-9), after = Math.floor(now + 1e-9);
+  const atCap = now >= p.pot[k] - 1e-9;
+  const note = (t) => h("span", { class: "muted small", style: "font-weight:400;margin-left:6px" }, t);
+  if (after > before) return h("div", { class: "gain" }, `${abilityName(k)} +${after - before}`, note(`（${before} → ${after}${atCap ? "・伸びしろの上限" : ""}）`));
+  const frac = Math.min(0.99, now - after);
+  return h("div", { class: "gain" }, `${abilityName(k)} ${after}`,
+    h("span", { class: "gauge", "aria-label": `次の1まで ${Math.round(frac * 100)}%` }, h("span", { style: `width:${Math.round(frac * 100)}%` })),
+    note(atCap ? "伸びしろの上限" : "次の+1まで"));
 }
 
 /** 先輩との親密度が変わった週だけ、変化を1行で（指導を受けて0に戻った週は、お知らせの方に出る） */
@@ -101,7 +111,7 @@ export function slotScreen(app) {
     setChildren(result,
       h("div", { class: `tier ${tier}` }, tier === "rainbow" ? "虹！" : tier === "gold" ? "金！" : rep.spin.value <= 1 ? "いまひとつ…" : "まずまず"),
       gains.length
-        ? h("div", {}, gains.map(([k, v]) => gainLine(k, v, p.ab[k])))
+        ? h("div", {}, gains.map(([k, v]) => gainLine(k, v, p)))
         : h("p", { class: "muted" }, noGainText(rep)),
       rep.extra ? h("p", { class: "muted small" }, "居残り練習もした") : null,
       (rep.skillEvents || []).map((e) => h("p", { class: e.type === "cue" ? "small sk-cue" : "sk-learn" }, `✨ ${e.text}`)));
@@ -282,8 +292,8 @@ export function summaryScreen(app) {
     const l = s.perf[k];
     if (l && l.pa) perfRows.push(h("dt", {}, `⚾ ${labels[k]}`), h("dd", { class: "small" }, `${gameLine(l)}（OPS ${f3(lineOps(l))}）`));
   }
-  body.push(card(`${rep.forcedRest ? "🩹" : ACTION_ICON[rep.action] || ""} ${rep.forcedRest ? "ケガで休養" : actionName(rep.action) + (rep.extra ? "（居残りつき）" : "")}`,
-    gains.length ? h("div", {}, gains.map(([k, v]) => gainLine(k, v, p.ab[k]))) : null,
+  body.push(card(`${rep.forcedRest ? "🩹" : ACTION_ICON[rep.action] || ""} ${rep.forcedRest ? (rep.action === "care" ? "ケガの治療（治療院）" : "ケガで休養") : actionName(rep.action) + (rep.extra ? "（居残りつき）" : "")}`,
+    gains.length ? h("div", {}, gains.map(([k, v]) => gainLine(k, v, p))) : null,
     rep.cost ? h("p", { class: "muted small" }, `${rep.cost}万円 使った`) : null,
     perfRows.length ? h("dl", { class: "kv", style: "margin-top:4px" }, perfRows) : null));
 

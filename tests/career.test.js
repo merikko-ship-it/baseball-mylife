@@ -116,6 +116,22 @@ export const tests = {
     equal(teamPlayers(L, p.teamId, "active").length, before);
   },
 
+  "見直し：信頼度が低くても、二軍で打ちまくれば一軍に呼ばれ、すぐには落ちない": () => {
+    const G = newCareer("c4b", { ...HERO, draftClass: "hsLow" });
+    const p = heroOf(G), L = G.L;
+    p.life.trust = 20;
+    p.life.recent = [1, 2, 3, 4].map((w) => ({ year: 1, week: w, level: "farm", ...blankLine(), pa: 15, ab: 13, h: 6, bb: 2, d: 2 }));
+    const ch = reviewStatus(L, p, { week: SEASON_WEEK, info: weekInfo(SEASON_WEEK), perf: { active: blankLine() }, inSeason: true });
+    ok(ch && ch.to === "bench", "二軍で打ちまくっても上がらない");
+    ok(p.life.trust > CONFIG.trust.benchDown, "上がってすぐ信頼度で落ちる");
+    // 打てていなければ上がらない
+    const G2 = newCareer("c4c", { ...HERO, draftClass: "hsLow" });
+    const q = heroOf(G2);
+    q.life.trust = 20;
+    q.life.recent = [1, 2, 3, 4].map((w) => ({ year: 1, week: w, level: "farm", ...blankLine(), pa: 15, ab: 14, h: 3, bb: 1 }));
+    equal(reviewStatus(G2.L, q, { week: SEASON_WEEK, info: weekInfo(SEASON_WEEK), perf: { active: blankLine() }, inSeason: true }), null);
+  },
+
   "見直し：一軍で重いケガをすると登録抹消": () => {
     const G = newCareer("c5", HERO);
     const p = heroOf(G), L = G.L;

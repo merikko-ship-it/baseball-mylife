@@ -18,6 +18,28 @@ function newHero(seed = "hero", draftClass = "hs1") {
 }
 
 export const tests = {
+
+  "治療院：お金を払えばケガ中でも通えて、1週早く治る": () => {
+    const { rng, p } = newHero("care");
+    p.life.money = 1000;
+    p.life.injury = { id: "moderate", name: "中程度", weeksLeft: 4, weeks: 4 };
+    const av = availableActions(p, 15).find((x) => x.action.id === "care");
+    ok(av.ok, "ケガ中に治療院が選べない");
+    ok(!availableActions(p, 15).find((x) => x.action.id === "batting").ok, "ケガ中に練習が選べる");
+    const r = playWeek(p, rng, { week: 15, action: "care" });
+    equal(r.action, "care");
+    equal(p.life.injury.weeksLeft, 2);
+    ok(r.cost >= 20 && p.life.money < 1000, "お金が減っていない");
+    p.life.money = 5;
+    ok(!availableActions(p, 15).find((x) => x.action.id === "care").ok, "お金がないのに選べる");
+  },
+
+  "個人トレーナー：選んだ能力が伸び、お金がかかる": () => {
+    const { rng, p } = newHero("trainer");
+    p.life.money = 1000;
+    const r = playWeek(p, rng, { week: OFF_WEEK, action: "trainer", target: "power" });
+    ok(r.gains.power > 0 && r.cost >= 80, "伸びないかお金がかからない");
+  },
   "暦：41週で、週ごとに時期がわかる": () => {
     equal(weekInfo(0).phase.id, "selfTraining");
     equal(weekInfo(CAMP_WEEK).phase.id, "springCamp");

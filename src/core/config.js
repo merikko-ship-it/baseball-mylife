@@ -93,6 +93,10 @@ export const CONFIG = {
     { id: "play", name: "遊びに行く", grows: null, fatigue: -15, cost: [3, 10], motivation: 15 },
     // 先輩（ベテラン）との行動：先輩がいるときだけ
     { id: "mentorMeal", name: "先輩と食事", grows: null, fatigue: -10, cost: [5, 12], motivation: 8, mentor: 12 },
+    // お金を払う行動（2026-12-03 テストプレイで「お金の使い道がない」ため追加）
+    // 個人トレーナー：選んだ能力を少し効率よく、疲れにくく鍛える。治療院：疲れを大きく取り、ケガ中でも選べて治りが1週早まる
+    { id: "trainer", name: "個人トレーナー", grows: "choose", fatigue: 9, cost: [80, 120], growthMul: 1.2, slotBonus: 0.25 },
+    { id: "care", name: "治療院でケア", grows: null, fatigue: -45, cost: [20, 40], conditionUp: 0.3, injuryOk: true, healBonus: 1 },
     { id: "mentorTraining", name: "先輩と自主トレ", grows: "mentor", fatigue: 12, selfTrainingOnly: true, mentor: 10 },
     // ウインターリーグ中は、これしか選べない（休めない）
     { id: "winter", name: "ウインターリーグ", grows: "winter", fatigue: 16, winterOnly: true },
@@ -183,11 +187,11 @@ export const CONFIG = {
     min: 0,
     max: 100,
     // 入団時の信頼度（ドラフト区分ごと）
-    start: { hs1: 30, hsLow: 20, col1: 45, corpHigh: 50, colLow: 30, ikusei: 15 },
+    start: { hs1: 30, hsLow: 25, col1: 45, corpHigh: 50, colLow: 30, ikusei: 15 },
     leagueOps: 0.69, // リーグ平均のOPS（sim-league の結果）
     // その週の成績：（OPS − リーグ平均）× perOps × 打席数の重み（fullPA 打席で満額）。二軍は farmMul 倍、
     // 二軍で打てなかったときは farmNegMul 倍（若手が二軍で苦しむのは当たり前なので、あまり下げない）
-    perOps: 15, maxPerWeek: 4, minPA: 4, fullPA: 15, farmMul: 0.5, farmNegMul: 0.3,
+    perOps: 15, maxPerWeek: 4, minPA: 4, fullPA: 15, farmMul: 0.8, farmNegMul: 0.3,
     ability: 1, // 二軍・一軍ベンチの選手が、同じポジションのスタメンと互角以上なら、練習を見て毎週これだけ上がる
     special: 2, // 特打・特守
     campPractice: 1, // キャンプで練習した週（アピール）
@@ -202,6 +206,9 @@ export const CONFIG = {
     recentWeeks: 3, // 好成績・不振を見る直近の週数
     goodOps: 0.05, // 好成績：直近のOPSがリーグ平均＋これ以上
     farmGoodOps: 0.05,
+    // 二軍で打ちまくれば、信頼度が足りなくても一軍に呼ばれる（直近 weeks 週・pa 打席以上で OPS がリーグ平均＋ops 以上）。
+    // 呼ばれたら信頼度を「すぐ落ちない高さ」（benchDown＋cushion）まで上げる（2026-12-03 テストプレイで「3年一軍に出られない」ため追加）
+    farmCallUp: { weeks: 4, pa: 40, ops: 0.1, minTrust: 15, cushion: 5 },
     coreOps: 0.08, // 主力へ：直近のOPSがリーグ平均＋これ以上
     slumpOps: -0.15, // 不振：その週のOPSがリーグ平均＋これ未満（打席 slumpPA 以上）
     slumpPA: 10,
@@ -225,6 +232,8 @@ export const CONFIG = {
       opsBase: 0.65, opsMul: 150, opsFullPA: 300, // （OPS − opsBase）× opsMul。打席が opsFullPA 未満なら打席数に比例して効かせる
       title: 15, mvp: 20, rookie: 20, allStar: 5, bestNine: 10, goldGlove: 8,
       trustMul: 0.1,
+      // 二軍の成績も評価に入れる（一軍の出場が少ないほど重く。一軍 farmUntilGames 試合で効かなくなる）
+      farmGamesWeight: 15, farmGames: 110, farmOpsBase: 0.65, farmOpsMul: 80, farmUntilGames: 60,
     },
     raiseCenter: 30, // 増減率 =（評価点 − 30）÷ 100
     minRate: -0.25, maxRate: 1.0,
@@ -281,7 +290,7 @@ export const CONFIG = {
     // ウインターリーグ：offerWeek の週末に声がかかり、startWeek から weeks 週。手ごたえ（スロットの値）の合計で能力が伸びる
     winter: {
       maxAge: 24, offerWeek: 35, offerChance: 0.6, startWeek: 36, weeks: 5,
-      gain: { base: 5, perPoint: 0.4, center: 9, min: 5, max: 10 }, // 1能力の伸び = base + (合計 − center) × perPoint
+      gain: { base: 3, perPoint: 0.25, center: 9, min: 2, max: 5 }, // 2026-12-03 強すぎたので半分ほどに // 1能力の伸び = base + (合計 − center) × perPoint
       poorScore: 7, poorTrust: -3, // 合計がこれ未満なら信頼度が下がる
       carryFatigue: 45, // 翌年の春に残る疲れ（これ以上）
     },

@@ -193,7 +193,13 @@ export function reviewStatus(L, p, ctx, cfg = CONFIG) {
         to = "farm"; reason = "支配下登録！";
       }
     } else if (from === "farm") {
+      const C = T.farmCallUp;
+      const hot = recentLine(p, "farm", C.weeks);
       if (life.trust >= T.toBench && farmGood) { to = "bench"; reason = "一軍昇格！"; }
+      else if (ctx.inSeason && life.trust >= C.minTrust && hot.pa >= C.pa && lineOps(hot) >= lg + C.ops) {
+        to = "bench"; reason = "二軍で打ちまくって一軍昇格！";
+        life.trust = Math.max(life.trust, T.benchDown + C.cushion);
+      }
     } else if (from === "bench") {
       const m = matchesRival(L, p, cfg);
       if (life.trust >= T.toStarter && m.ok) {

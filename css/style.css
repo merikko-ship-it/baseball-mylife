@@ -256,6 +256,11 @@ textarea.input { min-height: 120px; font-size: 13px; font-family: ui-monospace, 
 .tiles.many .tile { min-height: 62px; }
 .tiles.many .tile-icon { font-size: 20px; }
 .tiles.many .tile { min-height: 58px; padding: 4px; }
+/* 行動が11以上（1月・キャンプなど）：アイコンと名前を1行にして高さを詰める */
+.tiles.crowded .tile { display: grid; grid-template-columns: auto auto; justify-content: center; align-items: center; column-gap: 3px; min-height: 46px; padding: 4px 2px; }
+.tiles.crowded .tile-icon { font-size: 16px; }
+.tiles.crowded .tile-name { font-size: 13px; white-space: nowrap; }
+.tiles.crowded .tile-sub { grid-column: 1 / -1; text-align: center; }
 .tile[aria-pressed="true"] { border-color: var(--grass); background: #eef7f1; box-shadow: inset 0 0 0 2px var(--grass); }
 .tile-icon { font-size: 24px; line-height: 1.1; }
 .tile-name { font-size: 15px; font-weight: 700; }
@@ -341,6 +346,8 @@ textarea.input { min-height: 120px; font-size: 13px; font-family: ui-monospace, 
   100% { box-shadow: 0 0 0 36px rgba(139, 92, 246, 0); }
 }
 .gain { font-size: 18px; font-weight: 800; color: var(--up); }
+.gain .gauge { display: inline-block; vertical-align: middle; width: 64px; height: 8px; margin-left: 8px; border-radius: 4px; background: var(--line, #ddd); overflow: hidden; }
+.gain .gauge > span { display: block; height: 100%; background: var(--up); }
 
 /* ---- 実況・指示の試合 ---- */
 .board { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; background: var(--navy); color: #fff; border-radius: var(--radius); padding: 10px 12px; margin-bottom: 8px; }

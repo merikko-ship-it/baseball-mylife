@@ -134,6 +134,8 @@ function actionEffect(a, p) {
   if (a.id === "mentorMeal") return `${mentorText}と食事。親密度が上がる。お金がかかる`;
   if (a.id === "mentorTraining") return `${mentorText}の得意な${abilityName(m.bestKey)}を一緒に鍛える。親密度も上がる`;
   if (a.id === "winter") return `現地の試合で手ごたえをためる（${(p.life.winter.keys || []).map(abilityName).join("・")}、あと${p.life.winter.weeksLeft}週）`;
+  if (a.id === "care") return p.life.injury ? "ケガの治りが1週早まる。疲れもよく取れる" : "疲れが大きく取れて、体調が戻りやすい。ケガ中でも通える";
+  if (a.id === "trainer") return "選んだ能力を、少し効率よく・疲れにくく鍛える";
   if (!a.grows) return a.id === "rest" ? "疲れが取れて、体調が戻りやすい" : "やる気が上がる。お金がかかる";
   if (a.grows === "choose") return "選んだ能力が大きく伸び、監督の信頼度も上がる";
   return Object.keys(a.grows).map((k) => abilityName(k)).join("・") + "が伸びる" + (a.injuryMul ? "。ケガをしやすい" : "");
@@ -179,6 +181,7 @@ export function actionsScreen(app) {
 
   const acts = availableActions(p, G.week).filter((x) => !x.hidden);
   if (acts.length > 9) tiles.classList.add("many");
+  if (acts.length > 10) tiles.classList.add("crowded");
   for (const { action: a, ok, reason } of acts) {
     const sub = !ok ? reason.replace("キャンプ中だけ", "キャンプのみ").replace("ケガで休養中", "ケガ中") : a.cost ? `${a.cost[0]}〜${a.cost[1]}万円` : a.fatigue > 0 ? `疲労 +${a.fatigue}` : `疲労 ${a.fatigue}`;
     const b = h("button", { class: "tile", type: "button", disabled: !ok, "aria-pressed": "false", onclick: () => {

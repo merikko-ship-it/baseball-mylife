@@ -33,6 +33,7 @@ export function availableActions(p, week, cfg = CONFIG) {
     // ケガのときは、いつでも休養だけ（ウインターリーグ中でも）
     if (life.injury) {
       if (a.id === "rest") { hidden = false; reason = null; }
+      else if (a.injuryOk && !hidden) reason = life.money < a.cost[1] ? "お金が足りない" : null;
       else if (!hidden) reason = "ケガで休養中";
     } else if (!hidden && !reason && a.cost && life.money < a.cost[1]) reason = "お金が足りない";
     return { action: a, ok: !hidden && !reason, reason: reason || (hidden ? "この時期は選べない" : null), hidden };
@@ -67,8 +68,9 @@ export function practiceWeek(p, rng, o, cfg = CONFIG) {
   const life = p.life;
   const info = weekInfo(o.week, cfg);
   const wasInjured = !!life.injury;
-  const a = actionById(wasInjured ? "rest" : o.action, cfg);
-  if (!wasInjured) {
+  const wanted = actionById(o.action || "rest", cfg);
+  const a = wasInjured && !wanted.injuryOk ? actionById("rest", cfg) : wanted;
+  if (!wasInjured || a.injuryOk) {
     const av = availableActions(p, o.week, cfg).find((x) => x.action.id === a.id);
     if (!av.ok) throw new Error(`${a.name}は選べない：${av.reason}`);
   }
@@ -110,10 +112,11 @@ export function practiceWeek(p, rng, o, cfg = CONFIG) {
   } else {
     life.fatigue += a.fatigue;
     if (a.motivation) life.motivation += a.motivation;
-    if (a.cost && !wasInjured) {
-      rep.cost = rng.int(a.cost[0], a.cost[1]);
-      life.money -= rep.cost;
-    }
+  }
+  // お金のかかる行動（遊び・食事・個人トレーナー・治療院）
+  if (a.cost && (!wasInjured || a.injuryOk)) {
+    rep.cost = rng.int(a.cost[0], a.cost[1]);
+    life.money -= rep.cost;
   }
 
   return rep;
@@ -139,7 +142,7 @@ export function finishHeroWeek(p, rng, rep, games, cfg = CONFIG) {
     }
   }
   if (wasInjured) {
-    life.injury.weeksLeft--;
+    life.injury.weeksLeft -= 1 + (a.healBonus || 0); // 治療院に通うと1週早く治る
     if (life.injury.weeksLeft <= 0) { life.injury = null; rep.healed = true; }
   }
 

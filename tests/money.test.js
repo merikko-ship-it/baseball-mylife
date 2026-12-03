@@ -35,6 +35,21 @@ export const tests = {
     ok(none.score < e1.score);
   },
 
+  "評価点：一軍に出ていない年は、二軍で打てば評価が上がる": () => {
+    const G = newCareer("evalFarm", { ...HERO, draftClass: "hs1" });
+    const p = heroOf(G);
+    const farmGood = { ...blankBatting(), g: 110, pa: 450, ab: 400, h: 120, d: 25, hr: 12, bb: 45 };
+    const farmBad = { ...blankBatting(), g: 110, pa: 450, ab: 420, h: 85, d: 10, hr: 2, bb: 25 };
+    const none = evaluate(p, G.L, null).score;
+    const good = evaluate(p, G.L, null, CONFIG, farmGood).score;
+    const bad = evaluate(p, G.L, null, CONFIG, farmBad).score;
+    ok(good > bad && bad >= none, `二軍の評価 ${none} / ${bad} / ${good}`);
+    ok(offerFor(1200, good, false).offer >= 1200, "二軍で打った年に年俸が下がる");
+    // 一軍のレギュラーには二軍の成績は効かない
+    const reg = { ...blankBatting(), g: 143, pa: 600, ab: 520, h: 150, d: 25, hr: 20, bb: 60 };
+    equal(evaluate(p, G.L, reg, CONFIG, farmGood).score, evaluate(p, G.L, reg).score);
+  },
+
   "提示額：増減率は −25%〜+100%、最低年俸を下回らない": () => {
     equal(offerFor(1000, 100, false).rate, Math.min(1, (100 - 30) / 100));
     equal(offerFor(1000, 0, false).rate, -0.25);
