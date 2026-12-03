@@ -18,6 +18,7 @@ const opt = (name, def) => {
 };
 const N = Number(opt("n", 3));
 const YEARS = Number(opt("years", 20));
+const ONLY = opt("class", null); // 例: --class hs1 でその区分だけ
 const problems = [];
 const retired = [];
 const fail = (where, msg) => { problems.push(`${where}: ${msg}`); };
@@ -72,7 +73,7 @@ function randomInput(rng, info) {
 const t0 = Date.now();
 let maxKB = 0, careers = 0, weeks = 0;
 const evCount = {};
-for (const dc of CONFIG.draftClasses) {
+for (const dc of CONFIG.draftClasses.filter((d) => !ONLY || d.id === ONLY)) {
   for (let i = 0; i < N; i++) {
     const seed = `check-${dc.id}-${i}`;
     const rng = Rng.fromSeed(seed + "-bot");
@@ -124,7 +125,7 @@ for (const dc of CONFIG.draftClasses) {
       fail(`${dc.name}#${i} ${G.L.year}年目${G.week}週`, `エラー ${e.stack.split("\n").slice(0, 3).join(" | ")}`);
     }
     const p = heroOf(G);
-    console.log(`${dc.name}#${i}: ${p.age}歳 立場${p.life.status} 能力平均${Math.round(Object.values(p.ab).reduce((a, b) => a + b, 0) / 6)} 通算${p.c.g}試合 ${p.c.h}安打 ${p.c.hr}本 タイトル${p.titles.length} ケガ${p.life.injuries}回 お金${Math.round(p.life.money)}万円 特殊能力 ${skillList(p).map((x) => x.name + (x.label || "")).join("・") || "なし"}`);
+    console.log(`${dc.name}#${i}: 素質${p.talent ?? "-"} ${p.age}歳 立場${p.life.status} 能力平均${Math.round(Object.values(p.ab).reduce((a, b) => a + b, 0) / 6)} 通算${p.c.g}試合 ${p.c.h}安打 ${p.c.hr}本 タイトル${p.titles.length} ケガ${p.life.injuries}回 お金${Math.round(p.life.money)}万円 特殊能力 ${skillList(p).map((x) => x.name + (x.label || "")).join("・") || "なし"}`);
   }
 }
 for (const x of retired) console.log(x);
