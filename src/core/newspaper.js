@@ -145,7 +145,13 @@ export function weeklyIssue(G, sum) {
 
   // 他球団が日本一でも、主人公が今季の表彰を受けていれば、そちらを1面に（オフの間ずっと1面に残るので）
   const myTitles = champ !== null && champ !== p.teamId && sum.week === 35 ? p.titles.filter((t) => t.year === L.year).map((t) => t.name) : [];
-  if (myTitles.length) {
+  const trade = sum.paperTrade;
+  if (trade) {
+    pr = 3;
+    head = `${nm} ${teamShort(trade.to)}へ電撃移籍`;
+    sub = `${teamShort(trade.from)}から新天地へ`;
+    body = [`${teamShort(trade.from)}の${nm}が、トレードで${teamShort(trade.to)}に移籍することが決まった。`, pick(rng, ["「チャンスをくれた球団に、結果で応えたい」と決意を語った。", `「${teamShort(trade.from)}のファンには感謝しかない」と別れを惜しんだ。`])];
+  } else if (myTitles.length) {
     pr = 3;
     head = myTitles.length > 1 ? `${nm} ${myTitles[0]}など${myTitles.length}冠` : `${nm} ${myTitles[0]}`;
     sub = `日本一は${teamShort(champ)}`;

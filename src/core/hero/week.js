@@ -203,7 +203,7 @@ export function finishHeroWeek(p, rng, rep, games, cfg = CONFIG) {
   return rep;
 }
 
-function injure(p, rng, cfg) {
+export function injure(p, rng, cfg = CONFIG) {
   const I = cfg.injury;
   const list = p.role === "p" ? I.pitcher : I.severities; // 投手は肩・ひじ
   const sev = list[rng.weighted(list.map((s) => s.weight))];

@@ -9,7 +9,7 @@ import { answerScandal, hushCost } from "../../core/hero/scandal.js";
 const V = () => CONFIG.life.love;
 
 /** 小窓を出す。options: [{ label, sub, disabled, onPick }] から1つ選んで「決める」 */
-function pickDialog(text, options, okLabel, onOk, cancelLabel = "あとで", onCancel = null) {
+export function pickDialog(text, options, okLabel, onOk, cancelLabel = "あとで", onCancel = null) {
   if (document.querySelector(".overlay")) return;
   let picked = null;
   const go = button(okLabel, async () => { overlay.remove(); await onOk(picked); }, "btn", { disabled: options.length > 0 });
@@ -32,7 +32,7 @@ function pickDialog(text, options, okLabel, onOk, cancelLabel = "あとで", onC
   document.body.append(overlay);
 }
 
-const finish = async (app, msg) => { await app.save(); if (msg) await alertDialog(msg); app.refresh(); };
+export const finish = async (app, msg) => { await app.save(); if (msg) await alertDialog(msg); app.refresh(); };
 
 /** 出会い：会ってみるか */
 export function meetDialog(app) {

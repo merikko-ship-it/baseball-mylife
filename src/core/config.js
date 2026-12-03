@@ -465,6 +465,19 @@ export const CONFIG = {
     raceWeek: 31, // タイトル争いの最終盤の知らせ（後半戦の残り3週）
   },
 
+  // ---- 迷うできごと（第2弾 2e E3）：損得が両方ある選択。年に3〜4回。答えないまま週を越すと「無難なほう」 ----
+  dilemmas: {
+    chance: 0.25, // 毎週、出る確率（出せる種類があるとき）
+    cooldown: 4, // 出たあと、次まであける週
+    weights: { hideInjury: 3, trade: 4, advice: 2, interview: 1, junior: 2, cm: 2 }, // 出せる種類が重なったときの出やすさ
+    hideInjury: { fatigue: 55, injureChance: 0.35, trust: 3, motivation: 5, honestFatigue: -20, honestTrust: -2 }, // ケガを隠して出るか
+    trade: { maxTrust: 55, stuckYears: 3, minAge: 22, minYears: 1, lastWeek: 19, newTrust: 55, motivation: 10, stayTrust: 3, everyYears: 2 }, // トレードの打診（公式戦の前半まで）
+    advice: { goodChance: 0.6, good: 3, potUp: 2, bad: -2, coachTrust: 3, mentorAffinity: 25, mentorMental: 1 }, // コーチと先輩の意見が割れた（キャンプ）
+    interview: { minFans: 5000, fansRate: 0.08, fansMin: 2000, image: 3, motivation: 3, practice: 0.8, practiceTrust: 1 }, // 密着取材か練習か
+    junior: { minAge: 28, motivation: 6, trust: 2, image: 2, fatigue: 8, practice: 0.8 }, // 若手の面倒を見るか
+    cm: { minFans: 30000, rate: 0.08, min: 300, riskChance: 0.25, riskImage: -6, riskTrust: -3, declineImage: 2 }, // 派手なCMに出るか
+  },
+
   // ---- 契約更改（12月のオフ） ----
   contract: {
     week: 38, // この週から交渉できる（最後の週までに決まらなければ、その場でサイン）

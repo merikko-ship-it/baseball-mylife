@@ -19,6 +19,7 @@ import { familyTodo, scandalDialog } from "./family.js";
 import { runBatch } from "./batch.js";
 import { goalProgress, goalWeeksLeft } from "../../core/hero/goals.js";
 import { raceCell } from "./rivals.js";
+import { dilemmaTodo } from "./dilemma.js";
 import { weeksLeftInPhase } from "../../core/batch.js";
 import { partnerOf, traitDef } from "../../core/hero/family.js";
 
@@ -188,6 +189,7 @@ export function homeScreen(app) {
   // 週刊誌の記者の連絡（いちばん先に）
   if (life.scandal && life.scandal.pending) todo.unshift(button(todo.length ? "📰 週刊誌" : "📰 週刊誌の記者に答える", () => scandalDialog(app), "btn small"));
   todo.push(...familyTodo(app, p, todo.length > 0)); // 出会い・プロポーズ・結婚式
+  todo.push(...dilemmaTodo(app, p, todo.length > 0)); // 迷うできごと
   if (life.winterOffer) todo.push(button(todo.length ? "🌏 ウインター" : "🌏 ウインターリーグの誘い", () => winterDialog(app), "btn small"));
   // ケガは赤い帯で。やることの帯と重なるときは、1つの帯にまとめて1画面に収める
   if (life.injury && !todo.length && !life.winter) {
