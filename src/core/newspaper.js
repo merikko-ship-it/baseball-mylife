@@ -140,6 +140,7 @@ export function weeklyIssue(G, sum) {
   const injury = news.find((n) => n.type === "injury");
   const awaken = news.find((n) => n.type === "awaken");
   const scandal = sum.paperScandal || news.find((n) => n.type === "scandal" && n.text.startsWith("週刊誌に「")); // 記事になった週だけ
+  const rival = news.find((n) => n.type === "rival" && n.big); // 宿命の一発・連続三振・ライバルの球団とのシリーズ
   const up = st && CONFIG.statuses.findIndex((x) => x.id === st.to) > CONFIG.statuses.findIndex((x) => x.id === st.from);
 
   // 他球団が日本一でも、主人公が今季の表彰を受けていれば、そちらを1面に（オフの間ずっと1面に残るので）
@@ -181,6 +182,7 @@ export function weeklyIssue(G, sum) {
     sub = injury ? injury.text : st.reason;
     body = injury ? [`${nm}が${injury.text.replace("ケガ", "けが")}で離脱することになった。`, "「早く戻れるように、できることをやる」と前を向いた。"] : [`${nm}が${st.reason}。`, "「もう一度、はい上がる」と巻き返しを誓った。"];
   } else {
+    if (rival) return rivalIssue(G, P, id, rng, sum, rival, nm, my, lg);
     // 球団・リーグの話題
     const sd = standings(L, lg);
     const rank = sd.findIndex((x) => x.teamId === p.teamId) + 1;
@@ -198,6 +200,36 @@ export function weeklyIssue(G, sum) {
 
   const issue = {
     id, kind: "weekly", year: L.year, week: sum.week, pr, head, sub, body,
+    box: heroBox(p, null),
+    standings: compactStandings(L, lg),
+    leaders: ["avg", "hr", "rbi"].map((cat) => [cat, leaders(L, lg, cat, 3).map((x) => [x.p.name, x.p.teamId, cat === "avg" ? f3(x.value) : x.value, x.p.id === p.id ? 1 : 0])]),
+  };
+  P.issues.push(issue);
+  return issue;
+}
+
+/** ライバルが見出しの号 */
+function rivalIssue(G, P, id, rng, sum, n, nm, my, lg) {
+  const L = G.L, p = L.players[G.heroId];
+  const R = p.life.rivals, d = R && R.list.find((x) => x.kind === "duel");
+  const rv = n.big === "series" ? (n.text.match(/ライバルの(.+?)の/) || [])[1] || "ライバル" : d ? d.name : "ライバル";
+  const rf = family(rv);
+  let head, sub, body;
+  if (n.big === "hr") {
+    head = `宿命の対決 ${nm}、${rf}から一発`;
+    sub = "同期のライバルを打ち砕く";
+    body = [`${nm}が、同じ年にプロ入りした${rv}からホームランを放った。`, pick(rng, ["「あいつの球だけは打ちたかった」と笑みを見せた。", "「次も打つ。向こうもそう思ってるはず」と火花を散らした。"])];
+  } else if (n.big === "k") {
+    head = `${nm}、${rf}に${n.streak}打席連続三振`;
+    sub = "宿命の対決は完敗";
+    body = [`${nm}が${rv}の前に${n.streak}打席連続で三振に倒れた。`, "「完全にやられた。このままでは終われない」と唇をかんだ。"];
+  } else {
+    head = `${nm}と${rf}、宿命の対決へ`;
+    sub = n.text.replace(/！$/, "");
+    body = [`${n.text.replace("！", "。")}`, "同じ年にプロ入りした2人が、大舞台でぶつかる。"];
+  }
+  const issue = {
+    id, kind: "weekly", year: L.year, week: sum.week, pr: 5, head, sub, body,
     box: heroBox(p, null),
     standings: compactStandings(L, lg),
     leaders: ["avg", "hr", "rbi"].map((cat) => [cat, leaders(L, lg, cat, 3).map((x) => [x.p.name, x.p.teamId, cat === "avg" ? f3(x.value) : x.value, x.p.id === p.id ? 1 : 0])]),

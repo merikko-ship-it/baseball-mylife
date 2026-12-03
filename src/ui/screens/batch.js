@@ -4,6 +4,7 @@ import { CONFIG } from "../../core/config.js";
 import { weekLabel, weekInfo } from "../../core/calendar.js";
 import { heroOf } from "../../core/career.js";
 import { runWeeks, batchTotals } from "../../core/batch.js";
+import { duelCard } from "./rivals.js";
 import { abilityName, gameLine, money, ACTION_ICON, ACTION_SHORT, NEWS_ICON } from "../format.js";
 
 /** 行動を選ぶ画面から：まとめて進めて、まとめの画面へ */
@@ -71,6 +72,9 @@ export function batchScreen(app) {
     h("dl", { class: "kv small", style: "margin-top:6px" },
       h("dt", {}, "🤝 信頼度"), h("dd", { class: totals.trust >= 0 ? "up" : "down" }, `${Math.round(p.life.trust)}（${totals.trust >= 0 ? "+" : ""}${Math.round(totals.trust * 10) / 10}）`),
       h("dt", {}, "🏦 貯金"), h("dd", {}, `${money(p.life.money)}（${totals.money >= 0 ? "+" : "−"}${money(Math.abs(Math.round(totals.money)))}）`))));
+
+  // ライバルとの対決（この間の全部）
+  if (app.S.settings.showDuels !== false) body.push(duelCard(G, weeks.flatMap((s) => s.duels || [])));
 
   // 週ごとの1行
   const rows = weeks.map((s) => {

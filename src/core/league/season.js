@@ -487,7 +487,7 @@ export function offseason(L, rng, cfg = CONFIG) {
       let why = null;
       if (p.age >= O.maxAge) why = "引退";
       else if (p.age >= O.retireAge && rng.chance(O.retirePerYear * (p.age - O.retireAge + 1) * (o >= O.starOvr ? O.retireStarFactor : 1))) why = "引退";
-      else if (o < O.weakOvr && p.age >= O.weakAge && rng.chance(O.weakChance)) why = "戦力外";
+      else if (o < O.weakOvr && p.age >= O.weakAge && !p.rivalKind && rng.chance(O.weakChance)) why = "戦力外"; // ライバルは戦力外にしない
       if (why) {
         removePlayer(L, p);
         if (p.years >= 10 || p.titles.length) {

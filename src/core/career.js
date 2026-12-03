@@ -22,6 +22,7 @@ import { overall } from "./league/player.js";
 import { weeklyFamily, familyCost } from "./hero/family.js";
 import { weeklyScandal } from "./hero/scandal.js";
 import { weeklyGoals } from "./hero/goals.js";
+import { ensureRivals, noteDuel, weeklyRivals, rivalsYearEnd, rivalsAfterOff } from "./hero/rivals.js";
 import { monthlyCosts, checkRent, renewStaff, weeklyFans, yearEndFans, yearEndLife, openCampChoice, settleCamp, finishCamp, socialAward } from "./hero/life.js";
 
 const EXHIBITION_GAMES = 4; // オープン戦の週の試合数
@@ -38,6 +39,7 @@ export function newCareer(seed, heroOpts, cfg = CONFIG) {
   initTrust(p, cfg);
   const G = { version: 1, seed: String(seed), rng, L, heroId: p.id, week: 0, ws: null, retired: false, log: [] };
   ensureMentor(G, cfg);
+  ensureRivals(G, cfg);
   return G;
 }
 
@@ -118,6 +120,7 @@ function heroHooks(G, line, cfg, live = null, pause = false) {
       }
     },
     afterPA(ctx, r) {
+      noteDuel(G, ctx, r, cfg); // ライバルとの対決
       // 新聞の材料：主人公の球団のリードの移り変わりと、試合の最後の打席
       if (ctx.batting) {
         const myTop = ctx.batting.teamId === p.teamId ? ctx.top : !ctx.top;
@@ -195,6 +198,7 @@ export function startWeek(G, choice, cfg = CONFIG) {
   if (G.ws) throw new Error("前の週が終わっていない");
   const p = heroOf(G);
   ensureMentor(G, cfg);
+  ensureRivals(G, cfg); // 古いセーブでもここで2人を作る
   // ウインターリーグの話に答えないまま始まりの週が来たら、見送ったことにする
   if (p.life.winterOffer && G.week >= cfg.events.winter.startWeek) p.life.winterOffer = false;
   const rep = practiceWeek(p, G.rng, { week: G.week, ...choice }, cfg);
@@ -278,6 +282,7 @@ function paInfo(G, ctx, cfg) {
     teams: [ctx.top ? ctx.batting.teamId : ctx.fielding.teamId, ctx.top ? ctx.fielding.teamId : ctx.batting.teamId], // [ビジター, ホーム]
     order: ctx.order,
     batter: p.name,
+    rival: ctx.pitcher.rivalKind === "duel" ? ctx.pitcher.name : null, // 宿命の対決
     pitcher: { name: ctx.pitcher.name, type: pitcherType(ctx.pitcher, cfg), pitches: ["ストレート", ...sortedPitches(ctx.pitcher).map((x) => `${x.name}${x.lv}`)] },
     tactics: tacticsAvailable(ctx.bases, ctx.outs),
   };
@@ -406,6 +411,7 @@ export function finishWeek(G, cfg = CONFIG) {
   const news = ws.news.slice();
   if (status) news.push({ type: "status", text: status.reason, from: status.from, to: status.to });
   news.push(...weeklyGoals(G, info, cfg)); // 監督からの課題（出す・判定する）
+  news.push(...weeklyRivals(G, info, cfg)); // ライバル（対決の成果は覚醒の判定より前に）
   const ev = weeklyEvents(G, rep, ws.perf, info, rng, cfg);
   news.push(...ev.news);
   // 契約更改の時期（次の週から交渉できる）
@@ -425,7 +431,7 @@ export function finishWeek(G, cfg = CONFIG) {
   for (const g of ws.games) { if (g.level === "active" || g.level === "post") activeG += g.heroLine ? g.heroLine.games || 0 : 0; else if (g.level === "farm") farmG += g.heroLine ? g.heroLine.games || 0 : 0; }
   news.push(...weeklyFans(p, activeG, farmG, cfg));
   const money = payMonth(G, info, cfg, news);
-  const summary = { year: L.year, week: G.week, rep, perf: ws.perf, games: ws.games, trust, status, news, money, awakening: ev.awakening, yearEnd: null };
+  const summary = { year: L.year, week: G.week, rep, perf: ws.perf, games: ws.games, trust, status, news, money, awakening: ev.awakening, yearEnd: null, duels: ws.duels || [] };
   if (p.life.paperScandal) { summary.paperScandal = p.life.paperScandal; p.life.paperScandal = null; } // 週の途中で記事になった
   summary.issue = weeklyIssue(G, summary).id;
   if (rep.injury) news.push({ type: "injury", text: `ケガ（${rep.injury.name}・${rep.injury.weeks}週）` });
@@ -503,7 +509,9 @@ function yearEnd(G, cfg) {
     out.news.push({ type: "danger", text: "支配下登録されないまま3年目が終わった。戦力外の危機…" });
   }
   archiveSeason(G); // 新聞は節目の号だけ残す
+  out.news.push(...rivalsYearEnd(G, cfg));
   out.leagueNews = offseason(L, G.rng, cfg); // 主人公の立場（一軍か二軍か）は次の年に持ち越す
+  out.news.push(...rivalsAfterOff(G));
   out.news.push(...lastLesson(G, savedMentor, G.rng, cfg));
   // ファンは1年の評価で増える。特注の道具はその年かぎり
   out.news.push(...yearEndFans(p, p.life.contract && p.life.contract.year === L.year ? p.life.contract.score : 0, cfg));

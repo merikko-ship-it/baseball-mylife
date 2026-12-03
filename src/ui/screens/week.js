@@ -5,6 +5,7 @@ import { weekLabel } from "../../core/calendar.js";
 import { heroOf, startWeek, nextGame, finishWeek, weekIsWatchable, chooseRetire } from "../../core/career.js";
 import { abilityName, statusName, conditionName, team, teamShort, gameLine, batLine, shortLine, leagueName, f3, money, ACTION_ICON, CONDITION_ICON, STATUS_ICON, NEWS_ICON } from "../format.js";
 import { avatar } from "../avatar.js";
+import { duelCard } from "./rivals.js";
 import { lineOps } from "../../core/hero/trust.js";
 import { atCap as isAtCap } from "../../core/hero/slot.js";
 
@@ -288,6 +289,9 @@ export function summaryScreen(app) {
   const banner = (n) => h("div", { class: n.type === "injury" ? "banner red small" : "banner small" }, `${NEWS_ICON[n.type] || "📣"} ${n.text}`);
   for (const n of news.slice(0, room)) body.push(banner(n));
   if (news.length > room) body.push(h("details", { class: "more-news" }, h("summary", {}, `ほか${news.length - room}件のできごと`), ...news.slice(room).map(banner)));
+
+  // ライバルとの対決（おまかせでも実況を見せる。設定で消せる）
+  if (app.S.settings.showDuels !== false) body.push(duelCard(G, s.duels));
 
   // 練習と今週の成績（1枚）
   const gains = Object.entries(rep.gains);

@@ -18,6 +18,7 @@ import { heroKeys } from "../../core/hero/abilities.js";
 import { familyTodo, scandalDialog } from "./family.js";
 import { runBatch } from "./batch.js";
 import { goalProgress, goalWeeksLeft } from "../../core/hero/goals.js";
+import { raceCell } from "./rivals.js";
 import { weeksLeftInPhase } from "../../core/batch.js";
 import { partnerOf, traitDef } from "../../core/hero/family.js";
 
@@ -221,12 +222,15 @@ export function homeScreen(app) {
   // 監督からの課題（公式戦の前半・後半）
   const goal = life.goal;
   const pr = goal ? goalProgress(p, goal) : null;
+  // 公式戦の間は、主人公がいない側（一軍か二軍）のマスを「タイトル争いの差」に替える（1画面に収めるため）
+  const inSeason = ["league", "interleague", "allStar", "postseason"].includes(info.games);
+  const race = inSeason ? raceCell(app, G) : null;
   body.push(h("section", { class: "card info-grid" },
     goal ? h("div", { class: "goal-line" + (pr.done ? " done" : "") },
       h("span", {}, `🎯 ${goal.half === "first" ? "前半" : "後半"}：${goal.text.replace(/（.+?）/, "").replace("以上", "").replace("以下", "")}`),
       h("span", { class: "small" }, `${pr.done ? "✅ " : "今 "}${pr.text.replace(/（.+?）/, "")}・あと${goalWeeksLeft(G)}週`)) : null,
-    h("div", {}, h("span", { class: "muted small" }, "⚾ 一軍"), h("div", {}, shortLine(p.s))),
-    h("div", {}, h("span", { class: "muted small" }, "🏟️ 二軍"), h("div", {}, shortLine(p.fs))),
+    race && p.level !== "active" ? race : h("div", {}, h("span", { class: "muted small" }, "⚾ 一軍"), h("div", {}, shortLine(p.s))),
+    race && p.level === "active" ? race : h("div", {}, h("span", { class: "muted small" }, "🏟️ 二軍"), h("div", {}, shortLine(p.fs))),
     h("div", {}, h("span", { class: "muted small" }, "💴 年俸"), h("div", {}, money(life.salary))),
     // 貯金のところを押すと「お金と暮らし」（住まい・スタッフ・道具・車）
     h("button", { class: "grid-link", type: "button", onclick: () => app.go("money") }, h("span", { class: "small link" }, "🏠 貯金・暮らし ›"), h("div", {}, money(life.money)))));

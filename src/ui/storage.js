@@ -48,6 +48,7 @@ export function deleteSlot(i) {
 const DEFAULT_SETTINGS = {
   gameMode: "auto", // おまかせ（実況・指示は M5）
   speed: "normal", // 演出の速さ normal / fast
+  showDuels: true, // ライバルとの対決の実況を、週のまとめに出す（第2弾 2b）
   lastExport: null, // 最後に書き出した日時
   firstPlayed: null,
 };

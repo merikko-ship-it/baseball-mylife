@@ -10,6 +10,7 @@ import { showExport, importDialog } from "./title.js";
 import { skillTable } from "../skillview.js";
 import { PAPER_NAME, issueList } from "../../core/newspaper.js";
 import { potentialCard } from "./home.js";
+import { rivalsView } from "./rivals.js";
 
 // ---------------------------------------------------------------- 成績
 
@@ -85,7 +86,7 @@ export function statsScreen(app, params) {
   const lg = params.lg ?? CONFIG.teams[heroOf(G).teamId].league;
   const cat = params.cat || "avg";
   const go = (patch) => app.go("stats", { ...params, ...patch });
-  const body = [seg([["me", "自分"], ["skills", "能力"], ["standings", "順位"], ["leaders", "ランキング"]], view, (v) => go({ view: v, sub: undefined }))];
+  const body = [seg([["me", "自分"], ["skills", "能力"], ["standings", "順位"], ["leaders", "ランク"], ["rivals", "ライバル"]], view, (v) => go({ view: v, sub: undefined }))];
   if (view === "me") {
     const sub = params.sub || "season";
     body.push(seg([["season", "今季"], ["years", "年度別"]], sub, (v) => go({ sub: v })));
@@ -106,6 +107,7 @@ export function statsScreen(app, params) {
       body.push(h("p", { class: "muted small", style: "margin:0 4px" }, "練習のスロットで金・虹が出ると、関係する特殊能力のきっかけがたまります。今の上限に届いた能力の練習でも、ときどきたまります。"));
     }
   }
+  else if (view === "rivals") body.push(...rivalsView(app, G));
   else if (view === "standings") {
     const level = params.level || "rec";
     body.push(seg([["rec", "一軍"], ["farmRec", "二軍"]], level, (v) => go({ level: v })));
@@ -227,7 +229,10 @@ export function settingsScreen(app) {
           direct: "主人公の打席の前に、狙い球・コース・打ち方・作戦を指示します",
         }[st.gameMode]),
         h("div", { class: "setting-row" }, h("span", {}, "⏩ 演出の速さ"),
-          seg([["normal", "ふつう"], ["fast", "速い"]], st.speed, (v) => { app.updateSettings({ speed: v }); app.refresh(); }))),
+          seg([["normal", "ふつう"], ["fast", "速い"]], st.speed, (v) => { app.updateSettings({ speed: v }); app.refresh(); })),
+        h("div", { class: "setting-row" }, h("span", {}, "⚔️ ライバル戦"),
+          seg([["on", "見せる"], ["off", "見せない"]], st.showDuels === false ? "off" : "on", (v) => { app.updateSettings({ showDuels: v === "on" }); app.refresh(); })),
+        h("p", { class: "muted small", style: "margin:2px 0 0" }, "おまかせでも、週のまとめにライバルとの打席の実況を出します")),
       card("💾 セーブ",
         h("p", { class: "small" }, `セーブ ${app.S.slot + 1}：${p.name}（${teamShort(p.teamId)}・${statusName(p.life.status)}）`),
         h("p", { class: "muted small" }, (st.lastExport ? `最後に書き出した日：${new Date(st.lastExport).toLocaleDateString("ja-JP")}` : "まだ書き出していません") + "。毎週の終わりに自動で保存されます"),

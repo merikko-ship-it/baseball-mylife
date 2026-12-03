@@ -427,7 +427,7 @@ textarea.input { min-height: 120px; font-size: 13px; font-family: ui-monospace, 
 
 /* 切り替えタブ（成績の中など） */
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 3px; background: #e9e6dd; border-radius: 10px; margin-bottom: 8px; }
-.seg button { min-height: 34px; border: 0; border-radius: 8px; background: transparent; font-size: 14px; cursor: pointer; }
+.seg button { min-height: 34px; padding: 0 2px; white-space: nowrap; border: 0; border-radius: 8px; background: transparent; font-size: 14px; cursor: pointer; }
 .seg button[aria-pressed="true"] { background: #fff; font-weight: 700; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
 
 /* 横に流せるチップ（ランキングの部門など） */
@@ -607,3 +607,11 @@ body.dark .sticky-cta { background: none; }
 .goal-line { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; gap: 6px; padding-bottom: 4px; margin-bottom: 2px; border-bottom: 1px dashed var(--line); font-size: 13px; font-weight: 700; }
 .goal-line .small { font-weight: 400; color: var(--muted); white-space: nowrap; }
 .goal-line.done .small { color: var(--green, #2e7d32); font-weight: 700; }
+
+/* ライバル（第2弾 2b） */
+.rival-head { display: flex; gap: 10px; align-items: center; }
+.rival-banner { background: #2b2140; color: #ffe9a8; font-weight: 700; }
+details.duel { border-top: 1px solid var(--line, #e5e1d8); padding: 6px 0; }
+details.duel:first-of-type { border-top: 0; }
+details.duel summary { font-size: 14px; font-weight: 600; cursor: pointer; }
+.feed-line.static { opacity: 1; animation: none; font-size: 13px; margin: 4px 0 0; }

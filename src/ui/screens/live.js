@@ -156,6 +156,7 @@ export function liveScreen(app) {
   }
 
   const info = lv.info;
+  if (info.rival) body.push(h("div", { class: "banner rival-banner" }, `⚔️ 宿命の対決！ マウンドにはライバルの${info.rival}`));
   body.push(scoreboard(info, lv.phase === "result" ? info.after : null));
 
   if (lv.phase === "result") {
