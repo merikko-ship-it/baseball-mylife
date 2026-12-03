@@ -5,7 +5,7 @@ import { weekLabel, weekInfo } from "../../core/calendar.js";
 import { heroOf } from "../../core/career.js";
 import { runWeeks, batchTotals } from "../../core/batch.js";
 import { duelCard } from "./rivals.js";
-import { abilityName, gameLine, money, ACTION_ICON, ACTION_SHORT, NEWS_ICON } from "../format.js";
+import { abilityName, gameLine, money, appeared, isPitchStats, eraText, ACTION_ICON, ACTION_SHORT, NEWS_ICON } from "../format.js";
 
 /** 行動を選ぶ画面から：まとめて進めて、まとめの画面へ */
 export async function runBatch(app, choice, n) {
@@ -25,15 +25,24 @@ const SLOT = (spin) => (!spin ? "" : spin.tier === "rainbow" ? `虹 +${spin.valu
 function perfText(s) {
   const P = s.perf;
   const parts = [];
-  if (P.active && P.active.pa) parts.push(`一軍 ${gameLine(P.active)}`);
-  else if (P.farm && P.farm.pa) parts.push(`二軍 ${gameLine(P.farm)}`);
-  else if (P.ex && P.ex.pa) parts.push(`OP戦 ${gameLine(P.ex)}`);
-  else if (P.post && P.post.pa) parts.push(`PS ${gameLine(P.post)}`);
+  if (appeared(P.active)) parts.push(`一軍 ${gameLine(P.active)}`);
+  else if (appeared(P.farm)) parts.push(`二軍 ${gameLine(P.farm)}`);
+  else if (appeared(P.ex)) parts.push(`OP戦 ${gameLine(P.ex)}`);
+  else if (appeared(P.post)) parts.push(`PS ${gameLine(P.post)}`);
   return parts.join("");
 }
 
 /** この間の一軍（なければ二軍）の打撃成績の合計 */
 function sumLine(weeks) {
+  // 投手：登板・勝敗・投球回・失点などを足して1行に
+  if (weeks.length && weeks.some((s) => isPitchStats(s.perf.active))) {
+    for (const [lv, label] of [["active", "一軍"], ["farm", "二軍"]]) {
+      const t = { g: 0, gs: 0, w: 0, l: 0, sv: 0, hld: 0, out: 0, er: 0, r: 0, h: 0, bb: 0, so: 0, hr: 0 };
+      for (const s of weeks) { const l = s.perf[lv]; if (l) for (const k in t) t[k] += l[k] || 0; }
+      if (t.g) return h("p", { class: "small", style: "margin:6px 0 0" }, `⚾ ${label}：${t.g}登板 ${t.w}勝${t.l}敗${t.sv ? ` ${t.sv}S` : ""}${t.hld ? ` ${t.hld}H` : ""} ${Math.floor(t.out / 3)}${t.out % 3 ? ` ${t.out % 3}/3` : ""}回 ${t.so}奪三振（防御率 ${eraText(t)}）`);
+    }
+    return null;
+  }
   for (const [lv, label] of [["active", "一軍"], ["farm", "二軍"]]) {
     const t = { pa: 0, ab: 0, h: 0, hr: 0, rbi: 0, bb: 0, so: 0 };
     for (const s of weeks) { const l = s.perf[lv]; if (l) for (const k in t) t[k] += l[k] || 0; }

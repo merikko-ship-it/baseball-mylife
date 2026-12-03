@@ -13,8 +13,7 @@ export const statusName = (id, cfg = CONFIG) => cfg.statuses.find((s) => s.id ==
 export const isActiveStatus = (id) => id === "bench" || id === "starter" || id === "core";
 
 /** 立場の呼び名（投手は先発か中継ぎかで変わる） */
-export function statusLabel(p, cfg = CONFIG) {
-  const id = p.life.status;
+export function statusLabel(p, cfg = CONFIG, id = p.life.status) {
   if (p.role !== "p") return statusName(id, cfg);
   const N = cfg.pitcherStatusNames[id];
   if (!N) return statusName(id, cfg);

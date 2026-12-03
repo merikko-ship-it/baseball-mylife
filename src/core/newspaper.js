@@ -5,12 +5,16 @@
 // 文章はすべて本作オリジナル。セーブが膨らまないよう、紙面は必要な分だけ残す
 import { CONFIG } from "./config.js";
 import { standings, leaders } from "./league/season.js";
-import { avg, f3 } from "./league/stats.js";
+import { avg, f3, era } from "./league/stats.js";
 
 export const PAPER_NAME = "スロットスポーツ";
 const SEASON_MILESTONES = { h: [100, 150, 200], hr: [10, 20, 30, 40, 50, 60], rbi: [100], sb: [30, 50] };
 const CAREER_MILESTONES = { h: [500, 1000, 1500, 2000, 2500, 3000], hr: [100, 200, 300, 400, 500, 600, 700, 800] };
 const STAT_NAME = { h: "安打", hr: "本塁打", rbi: "打点", sb: "盗塁" };
+// 投手（第2弾 N5）
+const P_SEASON = { w: [10, 15, 20], so: [100, 150, 200, 250], sv: [20, 30, 40, 50], hld: [30, 40] };
+const P_CAREER = { w: [50, 100, 150, 200], so: [500, 1000, 1500, 2000, 2500, 3000], sv: [100, 200, 250, 300] };
+const P_NAME = { w: "勝", so: "奪三振", sv: "セーブ", hld: "ホールド" };
 
 const teamShort = (id) => CONFIG.teams[id].nickname;
 const family = (name) => String(name).split(" ")[0];
@@ -30,9 +34,18 @@ function seeded(n) {
   return () => { x = (x * 1664525 + 1013904223) >>> 0; return x / 4294967296; };
 }
 
+const eraText = (s) => (s.out ? era(s).toFixed(2) : "-.--");
+const ipText = (out) => `${Math.floor(out / 3)}${out % 3 ? ` ${out % 3}/3` : ""}回`;
+
 /** 主人公の成績ボックス：今日の成績と今季の通算 */
 function heroBox(p, line) {
   const s = p.s;
+  if (p.role === "p") {
+    return {
+      today: line && line.g ? `${ipText(line.out)} ${line.h}安打 ${line.r}失点 ${line.so}奪三振` : null,
+      season: `${s.g}登板 ${s.w}勝${s.l}敗${s.sv ? ` ${s.sv}S` : ""}${s.hld ? ` ${s.hld}H` : ""} 防御率${eraText(s)}`,
+    };
+  }
   return {
     today: line ? `${line.ab}打数${line.h}安打${line.hr ? ` ${line.hr}本塁打` : ""}${line.rbi ? ` ${line.rbi}打点` : ""}` : null,
     season: `${s.g}試合 打率${f3(avg(s))} ${s.hr}本 ${s.rbi}打点`,
@@ -51,6 +64,41 @@ export function milestonesCrossed(p, line) {
     for (const m of list) if (before < m && now >= m) out.push(`通算${m}${STAT_NAME[k]}`);
   }
   return out;
+}
+
+/** 投手の節目の記録（この試合で越えたもの） */
+export function pitchMilestonesCrossed(p, line) {
+  const out = [];
+  for (const [k, list] of Object.entries(P_SEASON)) {
+    const now = p.s[k] || 0, before = now - (line[k] || 0);
+    for (const m of list) if (before < m && now >= m) out.push(`今季${m}${P_NAME[k]}`);
+  }
+  for (const [k, list] of Object.entries(P_CAREER)) {
+    const now = (p.c[k] || 0) + (p.s[k] || 0), before = now - (line[k] || 0);
+    for (const m of list) if (before < m && now >= m) out.push(`通算${m}${P_NAME[k]}`);
+  }
+  return out;
+}
+
+/** 投手の主人公の試合の見出し（第2弾 N5） */
+function pitchStory(rng, p, line, f, ctx) {
+  const { nm, my, opp, score, won, tie } = ctx;
+  const ip = ipText(line.out);
+  const res = `チームは${opp}に${score}で${won ? "勝利" : tie ? "引き分け" : "敗れた"}。`;
+  const today = `${ip}を投げて${line.h}安打${line.r}失点、${line.so}奪三振${line.bb ? `、${line.bb}四球` : ""}。`;
+  if (f.perfect) return { pr: 1, head: `${nm} 完全試合！`, sub: `${opp}打線を一人も塁に出さず`, body: [`${nm}が${opp}戦で完全試合を達成した。27人の打者を、一人も塁に出さなかった。`, `${line.so}個の三振を奪い、最後の打者を打ち取ると、捕手と抱き合った。`, `${nm}「夢みたい。後ろを守ってくれたみんなのおかげ」`] };
+  if (f.noHitter) return { pr: 2, head: `${nm} ノーヒットノーラン！`, sub: `${opp}打線を無安打に封じる`, body: [`${nm}が${opp}戦でノーヒットノーランを達成した。`, `${line.bb ? `${line.bb}四球を出しながらも` : ""}最後まで${opp}打線に安打を許さなかった。`, pick(rng, [`${nm}「途中から意識した。最後は足が震えた」`, `${nm}「一生忘れない日になった」`])] };
+  if (f.firstWin) return { pr: 3, head: `${nm} プロ初勝利！`, sub: `${my}、${opp}に${score}`, body: [`${nm}が待望のプロ初勝利を挙げた。`, today, pick(rng, ["ウイニングボールを手に「一生の宝物」と笑った。", "ベンチ前で仲間から手荒い祝福を受けた。"])] };
+  if (f.firstSave) return { pr: 3, head: `${nm} プロ初セーブ`, sub: `${my}、${opp}との接戦を${score}で制す`, body: [`最終回を任された${nm}が、リードを守ってプロ初セーブを挙げた。`, "「心臓が飛び出しそうだった」と苦笑いした。"] };
+  if (f.shutout) return { pr: 3, head: pick(rng, [`${nm} 完封！`, `${nm} 9回0封`]), sub: `${my}、${opp}を${score}で下す`, body: [`${nm}が${opp}打線を${line.h}安打に抑え、完封勝利を挙げた。`, `${line.so}個の三振を奪った。`, pick(rng, [`${nm}「最後まで投げさせてもらえてうれしい」`, "首脳陣も「文句なし」と目を細めた。"])] };
+  if (f.streak) return { pr: 4, head: `${nm} ${f.streak}回連続無失点`, sub: "鉄壁の投球が続く", body: [`${nm}がこの日も無失点に抑え、連続無失点を${f.streak}回に伸ばした。`, today, "「1点もやらないつもりで投げている」と表情を崩さなかった。"] };
+  if (f.k10) return { pr: 5, head: `${nm} ${line.so}奪三振の快投`, sub: won ? `${my}、${opp}に${score}` : `${my}は${score}で${tie ? "引き分け" : "敗れる"}`, body: [`${nm}が三振の山を築いた。`, today, res] };
+  if (f.cg && won) return { pr: 5, head: `${nm} 完投勝利`, sub: `${my}、${opp}に${score}`, body: [`${nm}が最後まで一人で投げ抜き、${opp}を下した。`, today, `${nm}「打線に助けられた」`] };
+  if (f.milestones && f.milestones.length) return { pr: 8, head: `${nm} ${f.milestones[0]}`, sub: "節目の記録に到達", body: [`${nm}が${f.milestones[0]}に到達した。`, today, res] };
+  if (line.w) return { pr: 6, head: pick(rng, [`${nm} ${p.s.w}勝目`, `${nm} 好投で${p.s.w}勝目`]), sub: `${my}、${opp}に${score}`, body: [today, res, pick(rng, ["「テンポよく投げられた」と振り返った。", "女房役の好リードにも感謝した。"])] };
+  if (line.sv) return { pr: 6, head: `${nm} ${p.s.sv}セーブ目`, sub: `${my}、${opp}に${score}`, body: [`最終回を${nm}が締めた。`, res] };
+  if (line.l && line.r >= 5) return { pr: 7, head: `${nm} ${line.r}失点で${p.s.l}敗目`, sub: `${my}、${opp}に${score}で敗れる`, body: [`${nm}が${opp}打線につかまった。`, today, "「申し訳ない。次で取り返す」と唇をかんだ。"] };
+  return { pr: 9, head: won ? `${my} ${opp}を下す` : tie ? `${my} ${opp}と引き分け` : `${my} ${opp}に敗れる`, sub: `${nm}は${ip}${line.r}失点`, body: [`${my}は${opp}と対戦し、${score}で${won ? "勝利" : tie ? "引き分け" : "敗れた"}。`, `${nm}は${today}`] };
 }
 
 /**
@@ -73,7 +121,10 @@ export function gameIssue(G, game) {
   const score = `${mine}-${theirs}`;
   let pr = 9, head, sub, body;
 
-  if (f.walkoff) {
+  if (f.pitched) {
+    ({ pr, head, sub, body } = pitchStory(rng, p, line, f, { nm, my, opp, score, won, tie }));
+    if (pr !== 8 && f.milestones && f.milestones.length) body.push(`この日、${f.milestones.join("・")}に到達した。`);
+  } else if (f.walkoff) {
     pr = 2;
     head = f.walkoffHr ? `${nm} サヨナラ弾！` : pick(rng, [`${nm} サヨナラ打！`, `${nm} 劇的サヨナラ！`]);
     sub = pick(rng, [`${opp}を${score}で下す`, `${r.innings}回裏、${opp}を沈めた`]);
@@ -106,7 +157,7 @@ export function gameIssue(G, game) {
     body = [`${my}は${opp}と対戦し、${score}で${won ? "勝利" : tie ? "引き分け" : "敗れた"}。`, line.pa ? `${nm}は${line.ab}打数${line.h}安打${line.rbi ? `${line.rbi}打点` : ""}。` : `${nm}に出番はなかった。`];
   }
   // 記録は見出しにならなくても記事に添える
-  if (pr !== 8 && f.milestones && f.milestones.length) body.push(`この日、${f.milestones.join("・")}に到達した。`);
+  if (!f.pitched && pr !== 8 && f.milestones && f.milestones.length) body.push(`この日、${f.milestones.join("・")}に到達した。`);
 
   const issue = {
     id, kind: "game", year: L.year, week: G.week, pr, head, sub, body,
@@ -116,6 +167,13 @@ export function gameIssue(G, game) {
   };
   P.issues.push(issue);
   return issue;
+}
+
+/** 中面の部門の上位3人（野手なら打撃3部門、投手なら投手3部門） */
+function leaderBox(L, lg, p) {
+  const cats = p.role === "p" ? ["era", "w", "so"] : ["avg", "hr", "rbi"];
+  const fmt = (cat, v) => (cat === "avg" ? f3(v) : cat === "era" ? v.toFixed(2) : v);
+  return cats.map((cat) => [cat, leaders(L, lg, cat, 3).map((x) => [x.p.name, x.p.teamId, fmt(cat, x.value), x.p.id === p.id ? 1 : 0])]);
 }
 
 function compactStandings(L, lg) {
@@ -179,7 +237,10 @@ export function weeklyIssue(G, sum) {
     body = [`${my}の${nm}について、一部週刊誌が「${what}」を報じた。`, pick(rng, ["球団関係者は「本人から話を聞く」とコメントした。", "チーム内からは「今は野球に集中してほしい」との声も。"])];
   } else if (st && up) {
     pr = 4;
-    head = st.to === "bench" ? `${nm} 一軍昇格 「チャンスはつかむ」` : st.to === "starter" ? `${nm} スタメン抜てき` : st.to === "core" ? `${nm} 中軸に座る` : `${nm} 支配下登録`;
+    const rp = p.role === "p" && p.life.pitchRole === "rp";
+    head = st.to === "bench" ? `${nm} 一軍昇格 「チャンスはつかむ」`
+      : st.to === "starter" ? (p.role !== "p" ? `${nm} スタメン抜てき` : rp ? `${nm} 勝ちパターン入り` : `${nm} 先発ローテ入り`)
+        : st.to === "core" ? (p.role !== "p" ? `${nm} 中軸に座る` : rp ? `${nm} 守護神に指名` : `${nm} エースの座へ`) : `${nm} 支配下登録`;
     sub = st.reason;
     body = [`${nm}が${st.reason.replace("！", "")}。`, pick(rng, ["「ここからが勝負」と表情を引き締めた。", "首脳陣は「結果を出し続ければ使う」と期待を込めた。"])];
   } else if (injury || (st && !up)) {
@@ -208,7 +269,7 @@ export function weeklyIssue(G, sum) {
     id, kind: "weekly", year: L.year, week: sum.week, pr, head, sub, body,
     box: heroBox(p, null),
     standings: compactStandings(L, lg),
-    leaders: ["avg", "hr", "rbi"].map((cat) => [cat, leaders(L, lg, cat, 3).map((x) => [x.p.name, x.p.teamId, cat === "avg" ? f3(x.value) : x.value, x.p.id === p.id ? 1 : 0])]),
+    leaders: leaderBox(L, lg, p),
   };
   P.issues.push(issue);
   return issue;
@@ -225,6 +286,14 @@ function rivalIssue(G, P, id, rng, sum, n, nm, my, lg) {
     head = `宿命の対決 ${nm}、${rf}から一発`;
     sub = "同期のライバルを打ち砕く";
     body = [`${nm}が、同じ年にプロ入りした${rv}からホームランを放った。`, pick(rng, ["「あいつの球だけは打ちたかった」と笑みを見せた。", "「次も打つ。向こうもそう思ってるはず」と火花を散らした。"])];
+  } else if (n.big === "pk") {
+    head = `宿命の対決 ${nm}、${rf}を三振に`;
+    sub = "同期のライバルをねじ伏せる";
+    body = [`${nm}が、同じ年にプロ入りした${rv}から三振を奪った。`, pick(rng, ["「あいつにだけは打たれたくない」と言い切った。", "マウンドで小さくガッツポーズを見せた。"])];
+  } else if (n.big === "phr") {
+    head = `${nm}、${rf}に痛恨の一発`;
+    sub = "宿命の対決は完敗";
+    body = [`${nm}が、同じ年にプロ入りした${rv}に本塁打を浴びた。`, "「あの1球だけは悔やんでも悔やみきれない」と唇をかんだ。"];
   } else if (n.big === "k") {
     head = `${nm}、${rf}に${n.streak}打席連続三振`;
     sub = "宿命の対決は完敗";
@@ -238,7 +307,7 @@ function rivalIssue(G, P, id, rng, sum, n, nm, my, lg) {
     id, kind: "weekly", year: L.year, week: sum.week, pr: 5, head, sub, body,
     box: heroBox(p, null),
     standings: compactStandings(L, lg),
-    leaders: ["avg", "hr", "rbi"].map((cat) => [cat, leaders(L, lg, cat, 3).map((x) => [x.p.name, x.p.teamId, cat === "avg" ? f3(x.value) : x.value, x.p.id === p.id ? 1 : 0])]),
+    leaders: leaderBox(L, lg, p),
   };
   P.issues.push(issue);
   return issue;

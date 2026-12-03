@@ -3,7 +3,7 @@
 import { CONFIG } from "../config.js";
 import { overall, clamp } from "../league/player.js";
 import { teamPlayers } from "../league/season.js";
-import { skillDef, grade, has } from "../league/skills.js";
+import { skillDef, grade, has, forRole } from "../league/skills.js";
 import { lineOps } from "./trust.js";
 import { breakWall } from "./slot.js";
 import { heroKeys, abilityLabel, addAbility } from "./abilities.js";
@@ -66,7 +66,7 @@ function lesson(p, m, kind, rng, cfg, last = false, headText = null) {
     // 先輩の持っている特殊能力のうち、主人公が持っていない（段階型なら主人公のほうが低い）もの
     const cand = cfg.skills.defs.filter((d) => {
       const v = m.skills && m.skills[d.id];
-      if (!v || d.kind === "minus") return false;
+      if (!v || d.kind === "minus" || !forRole(d, p.role)) return false;
       if (d.kind === "grade") return grade(m, d.id, cfg) > 0 && grade(p, d.id, cfg) < grade(m, d.id, cfg);
       return !has(p, d.id);
     });

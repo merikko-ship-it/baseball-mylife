@@ -3,10 +3,10 @@ import { h, button, card, setChildren, alertDialog } from "../dom.js";
 import { CONFIG } from "../../core/config.js";
 import { weekLabel } from "../../core/calendar.js";
 import { heroOf, startWeek, nextGame, finishWeek, weekIsWatchable, chooseRetire } from "../../core/career.js";
-import { abilityName, statusName, conditionName, team, teamShort, gameLine, batLine, shortLine, leagueName, f3, money, ACTION_ICON, CONDITION_ICON, STATUS_ICON, NEWS_ICON } from "../format.js";
+import { abilityName, statusName, conditionName, team, teamShort, gameLine, batLine, shortLine, leagueName, f3, money, appeared, isPitchStats, ACTION_ICON, CONDITION_ICON, STATUS_ICON, NEWS_ICON } from "../format.js";
 import { avatar } from "../avatar.js";
 import { duelCard } from "./rivals.js";
-import { lineOps } from "../../core/hero/trust.js";
+import { lineOps, statusLabel } from "../../core/hero/trust.js";
 import { atCap as isAtCap } from "../../core/hero/slot.js";
 
 // ---------------------------------------------------------------- 週の流れ
@@ -213,7 +213,8 @@ function postList(G, games) {
     const w = gs.filter(won).length, ties = gs.filter((x) => x.tie).length, l = gs.length - w - ties;
     const opp = gs[0].home === me ? gs[0].away : gs[0].home;
     const lines = gs.map((x) => x.heroLine).filter(Boolean);
-    const sum = lines.length ? Object.fromEntries(KEYS.map((k) => [k, lines.reduce((a, x) => a + (x[k] || 0), 0)])) : null;
+    const keys = lines.length && isPitchStats(lines[0]) ? Object.keys(lines[0]) : KEYS;
+    const sum = lines.length ? Object.fromEntries(keys.map((k) => [k, lines.reduce((a, x) => a + (x[k] || 0), 0)])) : null;
     return h("details", { class: "game-row" },
       h("summary", {},
         h("span", { class: `wl ${w > l ? "win" : "lose"}` }, w > l ? "勝" : "負"),
@@ -248,18 +249,18 @@ export function gamesScreen(app) {
     const post = G.L.post;
     if (post && post.done) body.push(card("日本一", h("p", {}, `${team(post.champion)}が日本一！`)));
     const line = G.ws.perf.post;
-    if (line.pa) body.push(card("ポストシーズンの成績", h("p", {}, gameLine(line))));
+    if (appeared(line)) body.push(card("ポストシーズンの成績", h("p", {}, gameLine(line))));
   } else {
     const farmGames = played.filter((g) => g.level === "farm");
     const shown = played.filter((g) => g.level !== "farm" && g.result);
     if (shown.length) body.push(gameList(G, shown.map((g) => ({ r: g.result, heroLine: g.heroLine })), shown[0].kind === "exhibition" ? "🌸 オープン戦" : "⚾ 今週の試合"));
     const tot = G.ws.perf[shown.length && shown[0].kind === "exhibition" ? "ex" : "active"];
-    if (shown.length && tot.pa) body.push(h("p", { class: "small", style: "margin:0 4px 8px" }, `${p.name}：${gameLine(tot)}（OPS ${f3(lineOps(tot))}）`));
+    if (shown.length && appeared(tot)) body.push(h("p", { class: "small", style: "margin:0 4px 8px" }, `${p.name}：${gameLine(tot)}${opsNote(tot)}`));
     if (farmGames.length) {
       const l = G.ws.perf.farm;
       body.push(card(`二軍の試合（${farmGames.length}試合）`,
-        h("p", {}, l.pa ? gameLine(l) : p.injured ? "ケガで出場していない" : "出番なし"),
-        l.pa ? h("p", { class: "muted small" }, `今週のOPS ${f3(lineOps(l))}`) : null));
+        h("p", {}, appeared(l) ? gameLine(l) : p.injured ? "ケガで出場していない" : p.role === "p" ? "登板なし" : "出番なし"),
+        appeared(l) && !isPitchStats(l) ? h("p", { class: "muted small" }, `今週のOPS ${f3(lineOps(l))}`) : null));
     }
   }
   body.push(h("div", { class: "sticky-cta" }, button("週のまとめへ", () => finishFlow(app))));
@@ -280,7 +281,7 @@ export function summaryScreen(app) {
   if (s.status) {
     const up = CONFIG.statuses.findIndex((x) => x.id === s.status.to) > CONFIG.statuses.findIndex((x) => x.id === s.status.from);
     body.push(h("div", { class: (up ? "banner" : "banner red") + " banner-avatar" }, avatar(p, { size: 48, condition: p.life.condition }),
-      h("div", {}, h("strong", {}, `${up ? "🎉 " : ""}${s.status.reason}`), h("br"), `${STATUS_ICON[s.status.from]} ${statusName(s.status.from)} → ${STATUS_ICON[s.status.to]} ${statusName(s.status.to)}`)));
+      h("div", {}, h("strong", {}, `${up ? "🎉 " : ""}${s.status.reason}`), h("br"), `${STATUS_ICON[s.status.from]} ${statusLabel(p, CONFIG, s.status.from)} → ${STATUS_ICON[s.status.to]} ${statusLabel(p, CONFIG, s.status.to)}`)));
   }
   // お知らせは大事な順に3つまで。残りは「ほか○件」を押すとその場で開く（新聞 › できごと にも残る）
   const ORDER = { awaken: 0, injury: 1, title: 2, lesson: 3, skill: 4, winter: 5, allStar: 6, coach: 7 };
@@ -299,7 +300,7 @@ export function summaryScreen(app) {
   const labels = { active: "一軍", farm: "二軍", ex: "オープン戦", post: "ポストシーズン", allStar: "オールスター" };
   for (const k of Object.keys(labels)) {
     const l = s.perf[k];
-    if (l && l.pa) perfRows.push(h("dt", {}, `⚾ ${labels[k]}`), h("dd", { class: "small" }, `${gameLine(l)}（OPS ${f3(lineOps(l))}）`));
+    if (appeared(l)) perfRows.push(h("dt", {}, `⚾ ${labels[k]}`), h("dd", { class: "small" }, `${gameLine(l)}${opsNote(l)}`));
   }
   body.push(card(`${rep.forcedRest ? "🩹" : ACTION_ICON[rep.action] || ""} ${rep.forcedRest ? (rep.action === "care" ? "ケガの治療（治療院）" : "ケガで休養") : actionName(rep.action) + (rep.extra ? "（居残りつき）" : "")}`,
     gains.length ? h("div", {}, gains.map(([k, v]) => gainLine(k, v, p))) : null,
@@ -380,6 +381,7 @@ export function yearEndScreen(app) {
   if (y.awards) {
     for (const m of y.awards.mvp) items.push(`MVP（${CONFIG.leagues[m.league].short}）${m.name}`);
     for (const m of y.awards.rookie) items.push(`新人王（${CONFIG.leagues[m.league].short}）${m.name}`);
+    for (const m of y.awards.bestPitcher || []) items.push(`最優秀投手賞（${CONFIG.leagues[m.league].short}）${m.name}`);
   }
   if (!decision && !G.retired) body.push(card(`🏁 ${leagueName(lg)} 最終順位`,
     y.standings && !decision && !G.retired ? h("table", { class: "table" },
@@ -394,6 +396,11 @@ export function yearEndScreen(app) {
     ? button("引退へ", () => { app.S.flow = null; app.go("retire"); })
     : button(`${G.L.year}年目へ（${p.age}歳）`, () => { app.S.flow = null; app.go("home"); }, "btn", { disabled: !!offerOpen })));
   return { title: "シーズン終了", sub: `${y.year}年目`, body };
+}
+
+/** 週の成績のうしろに添える一言（野手は OPS、投手はなし） */
+function opsNote(l) {
+  return isPitchStats(l) ? "" : `（OPS ${f3(lineOps(l))}）`;
 }
 
 // ---------------------------------------------------------------- 覚醒（暗転して数字が跳ね上がる）

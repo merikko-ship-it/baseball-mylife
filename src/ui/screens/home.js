@@ -15,6 +15,7 @@ import { capOf, potOpenRate } from "../../core/hero/slot.js";
 import { showExport } from "./title.js";
 import { campOptions, chooseCamp } from "../../core/hero/life.js";
 import { heroKeys } from "../../core/hero/abilities.js";
+import { statusLabel } from "../../core/hero/trust.js";
 import { familyTodo, scandalDialog } from "./family.js";
 import { runBatch } from "./batch.js";
 import { goalProgress, goalWeeksLeft } from "../../core/hero/goals.js";
@@ -37,7 +38,7 @@ function winterDialog(app) {
     app.save().then(() => app.refresh());
   }, "btn", { disabled: true });
   const box = h("div", { class: "choices three" });
-  for (const k of CONFIG.ability.keys) {
+  for (const k of heroKeys(heroOf(app.S.G))) {
     const b = h("button", { class: "choice", type: "button", "aria-pressed": "false", onclick: () => {
       const i = picked.indexOf(k);
       if (i >= 0) picked.splice(i, 1);
@@ -129,7 +130,7 @@ export function potGauge(p, k, cls = "pot-gauge") {
 
 /** 成績 › 自分：能力ごとに、今の値・ゲージ・今の上限まであといくつ */
 export function potentialCard(p) {
-  const rows = CONFIG.ability.keys.map((k) => {
+  const rows = heroKeys(p).map((k) => {
     const left = Math.floor(capOf(p, k) + 1e-9) - abil(p.ab[k]);
     const full = p.ab[k] >= p.pot[k] - 1e-9;
     const opening = p.potBase && potOpenRate(p) < 1;
@@ -147,11 +148,14 @@ export function potentialCard(p) {
         : "薄い色が伸びしろの上限まで伸ばせる分。上限に届いた能力の練習は、特殊能力に回る"));
 }
 
+// ホームの3列に収まらない長い名前だけ短く
+const GRID_NAME = { control: "制球" };
+
 export function abilityGrid(p) {
-  return h("div", { class: "abilities" }, CONFIG.ability.keys.map((k) => {
+  return h("div", { class: "abilities" }, heroKeys(p).map((k) => {
     const r = rank(p.ab[k]);
     return h("div", { class: "ability" },
-      h("span", { class: "name" }, abilityName(k)),
+      h("span", { class: "name" }, GRID_NAME[k] || abilityName(k)),
       h("span", { class: `rank rank-${r}` }, r),
       h("span", { class: "num" }, abil(p.ab[k])),
       potGauge(p, k));
@@ -209,7 +213,7 @@ export function homeScreen(app) {
       h("div", { class: "hero-name" }, p.name, h("span", { class: "hero-num" }, `#${numberOf(p)}`)),
       h("div", { class: "muted small" }, `${team(p.teamId)}・${p.pos}・${p.age}歳`),
       h("div", { class: "row", style: "margin-top:4px;gap:4px" },
-        h("span", { class: "chip" }, `${STATUS_ICON[life.status]} ${statusName(life.status)}`),
+        h("span", { class: "chip" }, `${STATUS_ICON[life.status]} ${statusLabel(p)}`),
         h("span", { class: `chip ${COND_CHIP[life.condition]}` }, `${CONDITION_ICON[life.condition]} ${conditionName(life.condition)}`),
         h("span", { class: "chip gray", title: weekGamesText(G, plan, p) }, info.phase.name)))));
 
@@ -319,7 +323,7 @@ export function actionsScreen(app) {
     }
     if (a.grows === "choose") {
       const box = h("div", { class: "choices" });
-      for (const k of CONFIG.ability.keys) {
+      for (const k of heroKeys(p)) {
         const b = h("button", { class: "choice", type: "button", "aria-pressed": String(sel.target === k), onclick: () => {
           sel.target = k;
           for (const x of box.children) x.setAttribute("aria-pressed", String(x === b));

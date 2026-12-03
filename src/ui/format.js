@@ -1,6 +1,6 @@
 // 表示用の言い回しと数字の形
 import { CONFIG, teamName } from "../core/config.js";
-import { avg, obp, ops, f3 } from "../core/league/stats.js";
+import { avg, obp, ops, f3, era } from "../core/league/stats.js";
 
 export const abilityName = (k) => CONFIG.ability.names[k] || CONFIG.league.pitcherNames[k] || k;
 export const statusName = (id) => (CONFIG.statuses.find((s) => s.id === id) || {}).name || id;
@@ -18,20 +18,39 @@ export function rank(v) {
   return v >= 90 ? "S" : v >= 80 ? "A" : v >= 70 ? "B" : v >= 60 ? "C" : v >= 50 ? "D" : v >= 40 ? "E" : v >= 20 ? "F" : "G";
 }
 
+/** 投手の成績か（投手の成績の入れ物には out がある） */
+export const isPitchStats = (s) => !!s && "out" in s;
+
+/** 出番があったか（野手は打席、投手は登板） */
+export const appeared = (l) => !!l && (isPitchStats(l) ? !!l.g : !!l.pa);
+
+/** 防御率の表示（投球回がなければ —） */
+export const eraText = (s) => (s && s.out ? era(s).toFixed(2) : "—");
+
+/** 投手の成績の1行：20登板(18先発) 9勝5敗 防御率2.85 140回 奪三振120 */
+export function pitchSeasonLine(s) {
+  if (!s || !s.g) return "登板なし";
+  const ex = [s.sv ? `${s.sv}S` : "", s.hld ? `${s.hld}H` : ""].filter(Boolean).join(" ");
+  return `${s.g}登板${s.gs ? `(${s.gs}先発)` : ""} ${s.w}勝${s.l}敗${ex ? " " + ex : ""} 防御率${eraText(s)} ${Math.floor(s.out / 3)}回 奪三振${s.so}`;
+}
+
 /** 打撃成績の1行：打率 .285 12本 45打点 */
 export function batLine(s) {
+  if (isPitchStats(s)) return pitchSeasonLine(s);
   if (!s || !s.pa) return "出場なし";
   return `${s.g}試合 打率${f3(avg(s))} ${s.hr}本 ${s.rbi}打点 ${s.sb}盗塁 OPS${f3(ops(s))}`;
 }
 
 /** 短い成績：24試合 .309 3本 */
 export function shortLine(s) {
+  if (isPitchStats(s)) return s.g ? `${s.g}登板 ${s.w}勝${s.l}敗${s.sv ? ` ${s.sv}S` : s.hld ? ` ${s.hld}H` : ""} 防${eraText(s)}` : "登板なし";
   if (!s || !s.pa) return "出場なし";
   return `${s.g}試合 ${f3(avg(s))} ${s.hr}本 ${s.rbi}点`;
 }
 
 /** 1試合の主人公の成績：4打数2安打1本塁打 */
 export function gameLine(l) {
+  if (isPitchStats(l)) return pitchLine(l);
   if (!l || !l.pa) return "出番なし";
   const parts = [`${l.ab}打数${l.h}安打`];
   if (l.hr) parts.push(`${l.hr}本塁打`);

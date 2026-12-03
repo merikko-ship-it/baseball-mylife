@@ -1,5 +1,6 @@
 // 主人公の作成とドラフト（区分を選んで入団する）
 import { CONFIG } from "../config.js";
+import { forRole } from "../league/skills.js";
 import { createPlayer, clamp } from "../league/player.js";
 import { fitPitches } from "../league/pitches.js";
 import { breakingRaw } from "./abilities.js";
@@ -58,10 +59,9 @@ export function createHero(L, rng, o, cfg = CONFIG) {
   p.potBase = { ...p.ab }; // 伸びしろが年齢とともに開くときの起点（hero/slot.js の capOf）
 
   // 特殊能力：タイプに合った段階型を1つ C で。まれにマイナス型を1つ
-  // （投手の特殊能力は第2弾 N5 で入れる。それまでは持たない）
-  const TYPE_SKILL = { contact: "vsLefty", power: "durable", speed: "stealing", fielding: "throwing" };
-  p.skills = role === "f" ? { [TYPE_SKILL[type.id]]: "C" } : {};
-  if (role === "f" && rng.chance(0.2)) p.skills[rng.pick(cfg.skills.defs.filter((d) => d.kind === "minus")).id] = true;
+  const TYPE_SKILL = { contact: "vsLefty", power: "durable", speed: "stealing", fielding: "throwing", fastball: "rise", control: "quick", breaker: "bite", stamina: "recovery" };
+  p.skills = { [TYPE_SKILL[type.id]]: "C" };
+  if (rng.chance(0.2)) p.skills[rng.pick(cfg.skills.defs.filter((d) => d.kind === "minus" && forRole(d, role))).id] = true;
 
   p.name = o.name || "主人公";
   p.hero = true;

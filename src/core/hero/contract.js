@@ -2,7 +2,7 @@
 // 金額はすべてゲーム内の設定（実在のルールには合わせない）
 import { CONFIG } from "../config.js";
 import { clamp } from "../league/player.js";
-import { ops } from "../league/stats.js";
+import { ops, era } from "../league/stats.js";
 import { fansScore, fansText } from "./life.js";
 import { goalsCleared } from "./goals.js";
 
@@ -14,18 +14,10 @@ export function evaluate(p, L, season, cfg = CONFIG, farm = null) {
   const S = cfg.contract.score;
   const parts = [];
   const add = (text, value) => { if (value) parts.push({ text, value: Math.round(value * 10) / 10 }); };
-  const s = season || { g: 0, pa: 0 };
-  add(`出場 ${s.g}試合`, (s.g / 143) * S.gamesWeight);
-  if (s.pa > 0) add(`打撃 OPS ${ops(s).toFixed(3).replace(/^0/, "")}`, (ops(s) - S.opsBase) * S.opsMul * Math.min(1, s.pa / S.opsFullPA));
-  // 二軍の成績：一軍の出場が少ない選手ほど重く見る
-  if (farm && farm.g > 0) {
-    const w = Math.max(0, 1 - s.g / S.farmUntilGames);
-    if (w > 0) {
-      add(`二軍で${farm.g}試合`, Math.min(1, farm.g / S.farmGames) * S.farmGamesWeight * w);
-      if (farm.pa > 0) add(`二軍の打撃 OPS ${ops(farm).toFixed(3).replace(/^0/, "")}`, (ops(farm) - S.farmOpsBase) * S.farmOpsMul * Math.min(1, farm.pa / S.opsFullPA) * w);
-    }
-  }
+  if (p.role === "p") pitchParts(add, season, farm, S.pitch);
+  else batParts(add, season, farm, S);
   const titles = p.titles.filter((t) => t.year === L.year).map((t) => t.name);
+
   for (const t of titles) {
     if (t === "MVP") add("MVP", S.mvp);
     else if (t === "新人王") add("新人王", S.rookie);
@@ -41,6 +33,45 @@ export function evaluate(p, L, season, cfg = CONFIG, farm = null) {
   if (p.life.fans) add(`人気（ファン${fansText(p.life.fans)}）`, fansScore(p, cfg));
   const score = Math.max(0, parts.reduce((a, b) => a + b.value, 0)); // 上は頭打ちなし（100を超える大活躍もある）
   return { score: Math.round(score * 10) / 10, parts };
+}
+
+/** 野手の成績の評価 */
+function batParts(add, season, farm, S) {
+  const s = season || { g: 0, pa: 0 };
+  add(`出場 ${s.g}試合`, (s.g / 143) * S.gamesWeight);
+  if (s.pa > 0) add(`打撃 OPS ${ops(s).toFixed(3).replace(/^0/, "")}`, (ops(s) - S.opsBase) * S.opsMul * Math.min(1, s.pa / S.opsFullPA));
+  // 二軍の成績：一軍の出場が少ない選手ほど重く見る
+  if (farm && farm.g > 0) {
+    const w = Math.max(0, 1 - s.g / S.farmUntilGames);
+    if (w > 0) {
+      add(`二軍で${farm.g}試合`, Math.min(1, farm.g / S.farmGames) * S.farmGamesWeight * w);
+      if (farm.pa > 0) add(`二軍の打撃 OPS ${ops(farm).toFixed(3).replace(/^0/, "")}`, (ops(farm) - S.farmOpsBase) * S.farmOpsMul * Math.min(1, farm.pa / S.opsFullPA) * w);
+    }
+  }
+}
+
+/** 投手の成績の評価（第2弾 N5）。先発か中継ぎかで式を変える */
+function pitchParts(add, season, farm, P) {
+  const s = season || { g: 0, gs: 0, out: 0 };
+  const ip = (s.out || 0) / 3;
+  const eraTxt = s.out ? era(s).toFixed(2) : "";
+  if (s.g > 0 && s.gs * 2 >= s.g) {
+    add(`先発 ${s.gs}試合・${Math.floor(ip)}回`, (ip / P.spIP) * P.spWeight);
+    add(`防御率 ${eraTxt}`, (P.eraBase - era(s)) * P.eraMul * Math.min(1, ip / P.eraFullIP));
+    add(`${s.w}勝`, s.w * P.win);
+  } else if (s.g > 0) {
+    add(`${s.g}登板`, (s.g / P.rpApps) * P.rpWeight);
+    if (s.out) add(`防御率 ${eraTxt}`, (P.eraBase - era(s)) * P.eraMul * Math.min(1, ip / P.eraFullIPRelief));
+    add(`${s.sv}セーブ`, s.sv * P.save);
+    add(`${s.hld || 0}ホールド`, (s.hld || 0) * P.hold);
+  }
+  if (farm && farm.g > 0) {
+    const w = Math.max(0, 1 - (s.g || 0) / P.farmUntilApps);
+    if (w > 0) {
+      add(`二軍で${farm.g}登板`, Math.min(1, farm.g / P.farmApps) * P.farmAppsWeight * w);
+      if (farm.out) add(`二軍の防御率 ${era(farm).toFixed(2)}`, (P.farmEraBase - era(farm)) * P.farmEraMul * Math.min(1, farm.out / 3 / P.farmEraFullIP) * w);
+    }
+  }
 }
 
 /** 評価に見合う年俸の目安（万円） */

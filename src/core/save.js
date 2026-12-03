@@ -6,6 +6,7 @@ import { overall } from "./league/player.js";
 import { avg, f3 } from "./league/stats.js";
 import { ensurePitches } from "./league/pitches.js";
 import { ensureLife } from "./hero/life.js";
+import { rollNpcSkills } from "./league/skills.js";
 
 export const SAVE_VERSION = 1;
 const EXPORT_PREFIX = "YML1."; // 書き出した文字列の頭につける目印
@@ -42,6 +43,11 @@ function migrate(o) {
   for (const p of Object.values(o.L.players || {})) ensurePitches(p);
   // 第2弾 2d：生活とお金（ファン数・イメージ・住まいなど）
   if (o.L.players && o.L.players[o.heroId]) ensureLife(o.L.players[o.heroId]);
+  // 第2弾 N5：投手の特殊能力。前のセーブの架空の投手に、選手の番号から決まる乱数で持たせる
+  if (o.L && !o.L.pitcherSkills) {
+    for (const p of Object.values(o.L.players || {})) if (p.role === "p" && !p.hero && !p.skills) rollNpcSkills(Rng.fromSeed(`pskill-${p.id}`), p);
+    o.L.pitcherSkills = true;
+  }
   return o;
 }
 

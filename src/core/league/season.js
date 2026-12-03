@@ -25,6 +25,7 @@ export function createLeague(rng, cfg = CONFIG) {
     post: null,
     history: [],
     retiredNotables: [],
+    pitcherSkills: true, // 第2弾 N5：架空の投手も特殊能力を持つ
   };
   const G = cfg.league.generate, R = cfg.league.roster;
   for (const T of L.teams) {
@@ -231,6 +232,8 @@ export const CATEGORIES = [
   { id: "w", name: "勝利", title: "最多勝", role: "p", value: (s) => s.w },
   { id: "so", name: "奪三振", title: "最多奪三振", role: "p", value: (s) => s.so },
   { id: "sv", name: "セーブ", title: "最多セーブ", role: "p", value: (s) => s.sv, min: 1 },
+  { id: "hld", name: "ホールド", title: "最多ホールド", role: "p", value: (s) => s.hld || 0, min: 1 }, // 第2弾 N5
+  { id: "wpct", name: "勝率", title: "最高勝率", role: "p", value: (s) => (s.w + s.l ? s.w / (s.w + s.l) : 0), need: (s) => s.w >= 10 }, // 10勝以上
 ];
 
 /** 規定打席・規定投球回（その時点のチームの試合数から） */
@@ -257,6 +260,7 @@ export function leaders(L, leagueId, catId, n = 5, cfg = CONFIG) {
     if (cat.qualify === "out" && s.out < q.out) continue;
     const v = cat.value(s);
     if (cat.min && v < cat.min) continue;
+    if (cat.need && !cat.need(s)) continue;
     if (!cat.qualify && !v) continue;
     list.push({ p, value: v });
   }
@@ -273,6 +277,11 @@ export function valueScore(p) {
   return s.w * 11 + s.sv * 4 + s.so * 0.5 + (s.out / 3) * 0.6 - s.er * 1.6;
 }
 
+/** 先発投手の活躍度（最優秀投手賞） */
+export function starterScore(s) {
+  return s.w * 4 + (s.out / 3) * 0.3 + s.so * 0.15 - era(s) * 12;
+}
+
 function giveTitle(L, p, name) {
   p.titles.push({ year: L.year, name });
 }
@@ -281,7 +290,7 @@ function giveTitle(L, p, name) {
 export function closeRegularSeason(L, cfg = CONFIG) {
   const RK = cfg.league.rookie;
   const days = seasonDays(cfg);
-  const awards = { year: L.year, titles: [], mvp: [], rookie: [], bestNine: [], goldGlove: [], champions: [] };
+  const awards = { year: L.year, titles: [], mvp: [], rookie: [], bestNine: [], goldGlove: [], bestPitcher: [], champions: [] };
 
   for (const lg of cfg.leagues) {
     const members = leagueMembers(L, lg.id);
@@ -313,6 +322,11 @@ export function closeRegularSeason(L, cfg = CONFIG) {
     }
     const pit = members.filter((p) => p.role === "p").sort((a, b) => valueScore(b) - valueScore(a));
     if (pit[0]) { awards.bestNine.push({ league: lg.id, pos: "投手", playerId: pit[0].id }); giveTitle(L, pit[0], "ベストナイン（投手）"); }
+
+    // 最優秀投手賞（第2弾 N5）：シーズンでいちばんの先発。規定投球回以上で、勝ち・防御率・投球回・奪三振から
+    const q = qualifying(L, cfg);
+    const sp = members.filter((p) => p.role === "p" && p.s.gs >= 15 && p.s.out >= q.out).sort((a, b) => starterScore(b.s) - starterScore(a.s));
+    if (sp[0]) { awards.bestPitcher = awards.bestPitcher || []; awards.bestPitcher.push({ league: lg.id, playerId: sp[0].id }); giveTitle(L, sp[0], "最優秀投手賞"); }
 
     // 守備の名手賞：その位置を半分以上守った選手で、守備力が高く失策が少ない選手
     for (const pos of cfg.positions) {
@@ -381,6 +395,7 @@ export function summarize(res) {
     awayScore: res.awayScore, homeScore: res.homeScore, innings: res.innings, walkoff: res.walkoff,
     line: res.line, hits: res.hits, errors: res.errors, tie: res.tie,
     win: res.win && res.win.id, lose: res.lose && res.lose.id, save: res.save && res.save.id,
+    cg: res.cg || [],
   };
 }
 

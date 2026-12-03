@@ -4,13 +4,14 @@ import { CONFIG } from "../../core/config.js";
 import { weekLabel } from "../../core/calendar.js";
 import { heroOf } from "../../core/career.js";
 import { standings, leaders, CATEGORIES } from "../../core/league/season.js";
-import { addStats, blankBatting } from "../../core/league/stats.js";
-import { team, teamShort, leagueName, avg, obp, ops, f3, statusName, abilityName, NEWS_ICON } from "../format.js";
+import { addStats, blankBatting, blankPitching } from "../../core/league/stats.js";
+import { team, teamShort, leagueName, avg, obp, ops, f3, eraText, statusName, abilityName, NEWS_ICON } from "../format.js";
 import { showExport, importDialog } from "./title.js";
 import { skillTable } from "../skillview.js";
 import { PAPER_NAME, issueList } from "../../core/newspaper.js";
 import { potentialCard } from "./home.js";
 import { rivalsView } from "./rivals.js";
+import { statusLabel } from "../../core/hero/trust.js";
 
 // ---------------------------------------------------------------- 成績
 
@@ -29,6 +30,16 @@ function batTable(rows) {
       h("td", {}, s.rbi || 0), h("td", {}, s.h || 0), h("td", {}, s.sb || 0), h("td", {}, s.pa ? f3(ops(s)) : "—"))))));
 }
 
+/** 投手の成績の表（第2弾 N5） */
+function pitTable(rows) {
+  const head = ["", "登板", "勝", "敗", "S", "H", "回", "防御率", "奪三振"];
+  return h("div", { class: "table-scroll" }, h("table", { class: "table" },
+    h("thead", {}, h("tr", {}, head.map((x) => h("th", {}, x)))),
+    h("tbody", {}, rows.map(([label, s, me]) => h("tr", { class: me ? "me" : "" },
+      h("td", {}, label), h("td", {}, s.g || 0), h("td", {}, s.w || 0), h("td", {}, s.l || 0), h("td", {}, s.sv || 0), h("td", {}, s.hld || 0),
+      h("td", {}, Math.floor((s.out || 0) / 3)), h("td", {}, eraText(s)), h("td", {}, s.so || 0))))));
+}
+
 /** 「首位打者2回・MVP1回」のようにまとめる */
 function titleSummary(titles) {
   const n = {};
@@ -40,8 +51,17 @@ function titleSummary(titles) {
 function myStats(G) {
   const p = heroOf(G);
   const out = [];
-  const career = (p.history || []).reduce((a, x) => addStats(a, x.s), blankBatting());
+  const pit = p.role === "p";
+  const career = (p.history || []).reduce((a, x) => addStats(a, x.s), pit ? blankPitching() : blankBatting());
   const total = addStats(structuredClone(career), p.s); // 今季の分も足す（年度別は年の終わりに増える）
+  if (pit) {
+    const s = p.s;
+    const whip = s.out ? ((s.h + s.bb) * 3 / s.out).toFixed(2) : "—";
+    out.push(card("今季", pitTable([["一軍", s], ["二軍", p.fs], ...(p.ps.g ? [["ポストシーズン", p.ps]] : []), ["一軍通算", total, true]]),
+      s.g ? h("p", { class: "muted small", style: "margin-top:8px" }, `今季の一軍　先発 ${s.gs}　投球回 ${Math.floor(s.out / 3)}${s.out % 3 ? ` ${s.out % 3}/3` : ""}　被安打 ${s.h}　被本塁打 ${s.hr}　与四球 ${s.bb}　WHIP ${whip}`) : null));
+    if (p.titles.length) out.push(card("🏆 獲得タイトル", h("p", { class: "small" }, titleSummary(p.titles))));
+    return out;
+  }
   out.push(card("今季", batTable([["一軍", p.s], ["二軍", p.fs], ...(p.ps.pa ? [["ポストシーズン", p.ps]] : []), ["一軍通算", total, true]]),
     p.s.pa ? h("p", { class: "muted small", style: "margin-top:8px" }, `今季の一軍　出塁率 ${f3(obp(p.s))}　四球 ${p.s.bb}　三振 ${p.s.so}　失策 ${p.s.e}`) : null));
   if (p.titles.length) out.push(card("🏆 獲得タイトル", h("p", { class: "small" }, titleSummary(p.titles))));
@@ -52,8 +72,9 @@ function myStats(G) {
 function yearlyStats(G) {
   const p = heroOf(G);
   const hist = (p.history || []).slice().reverse().map((x) => [`${x.year}年目`, x.s]);
-  const career = (p.history || []).reduce((a, x) => addStats(a, x.s), blankBatting());
-  return [card("年度別（一軍）", hist.length ? batTable([["通算", career, true], ...hist]) : h("p", { class: "muted" }, "1年目が終わると、ここに残ります"))];
+  const pit = p.role === "p";
+  const career = (p.history || []).reduce((a, x) => addStats(a, x.s), pit ? blankPitching() : blankBatting());
+  return [card("年度別（一軍）", hist.length ? (pit ? pitTable : batTable)([["通算", career, true], ...hist]) : h("p", { class: "muted" }, "1年目が終わると、ここに残ります"))];
 }
 
 function standingsView(G, rec = "rec") {
@@ -73,8 +94,9 @@ function leadersView(G, lgId, catId) {
   const p = heroOf(G);
   const c = CATEGORIES.find((x) => x.id === catId);
   const top = leaders(G.L, lgId, c.id, 10);
-  const fmt = (v) => (["avg", "obp", "ops"].includes(c.id) ? f3(v) : v);
-  return card(`${c.name}${c.qualify ? "（規定打席以上）" : ""}`, top.length
+  const fmt = (v) => (["avg", "obp", "ops", "wpct"].includes(c.id) ? f3(v) : c.id === "era" ? v.toFixed(2) : v);
+  const note = c.qualify === "pa" ? "（規定打席以上）" : c.qualify === "out" ? "（規定投球回以上）" : c.id === "wpct" ? "（10勝以上）" : "";
+  return card(`${c.name}${note}`, top.length
     ? h("table", { class: "table" }, h("tbody", {}, top.map((x, i) => h("tr", { class: x.p.id === p.id ? "me" : "" },
       h("td", {}, `${i + 1} ${x.p.name}`), h("td", { class: "muted" }, teamShort(x.p.teamId)), h("td", {}, fmt(x.value))))))
     : h("p", { class: "muted small" }, "まだありません"));
@@ -84,7 +106,7 @@ export function statsScreen(app, params) {
   const G = app.S.G;
   const view = params.view || "me";
   const lg = params.lg ?? CONFIG.teams[heroOf(G).teamId].league;
-  const cat = params.cat || "avg";
+  const cat = params.cat || (heroOf(G).role === "p" ? "era" : "avg");
   const go = (patch) => app.go("stats", { ...params, ...patch });
   const body = [seg([["me", "自分"], ["skills", "能力"], ["standings", "順位"], ["leaders", "ランク"], ["rivals", "ライバル"]], view, (v) => go({ view: v, sub: undefined }))];
   if (view === "me") {
@@ -101,7 +123,7 @@ export function statsScreen(app, params) {
       body.push(card("🎓 先輩", m
         ? [h("p", { class: "small" }, `${m.name}（得意：${abilityName(m.bestKey)}）`), meter("親密度", m.affinity),
           h("p", { class: "muted small", style: "margin:6px 0 0" }, "食事・自主トレ・一緒にプレーで親密度がたまり、満タンで指導を受けられる")]
-        : h("p", { class: "muted small" }, "今は、指導してくれる先輩（32歳以上の野手）がいない")));
+        : h("p", { class: "muted small" }, `今は、指導してくれる先輩（32歳以上の${p.role === "p" ? "投手" : "野手"}）がいない`)));
     } else {
       body.push(card("✨ 特殊能力", skillTable(p)));
       body.push(h("p", { class: "muted small", style: "margin:0 4px" }, "練習のスロットで金・虹が出ると、関係する特殊能力のきっかけがたまります。今の上限に届いた能力の練習でも、ときどきたまります。"));
@@ -114,7 +136,9 @@ export function statsScreen(app, params) {
     body.push(standingsView(G, level));
   } else {
     body.push(seg(CONFIG.leagues.map((l) => [l.id, l.name]), lg, (v) => go({ lg: v })));
-    body.push(h("div", { class: "chips-scroll" }, CATEGORIES.filter((c) => c.role === "f").map((c) =>
+    // 主人公の役割の部門を先に並べる
+    const mine = heroOf(G).role;
+    body.push(h("div", { class: "chips-scroll" }, [...CATEGORIES.filter((c) => c.role === mine), ...CATEGORIES.filter((c) => c.role !== mine)].map((c) =>
       h("button", { type: "button", class: "chip-btn", "aria-pressed": String(c.id === cat), onclick: () => go({ cat: c.id }) }, c.name))));
     body.push(leadersView(G, lg, cat));
   }
@@ -164,8 +188,8 @@ function issueInside(G, x) {
       h("tr", { class: t === p.teamId ? "me" : "" }, h("td", {}, `${i + 1} ${teamShort(t)}`), h("td", {}, `${w}勝${l}敗${tie ? tie + "分" : ""}`)))))));
   }
   if (x.leaders) {
-    const NAME = { avg: "打率", hr: "本塁打", rbi: "打点" };
-    out.push(card("📊 打撃部門", h("div", { class: "leaders3" }, x.leaders.map(([cat, list]) =>
+    const NAME = { avg: "打率", hr: "本塁打", rbi: "打点", era: "防御率", w: "勝利", so: "奪三振" };
+    out.push(card(x.leaders[0] && x.leaders[0][0] === "era" ? "📊 投手部門" : "📊 打撃部門", h("div", { class: "leaders3" }, x.leaders.map(([cat, list]) =>
       h("div", {}, h("div", { class: "muted small" }, NAME[cat]), list.map(([name, t, v, me]) => h("div", { class: me ? "small up" : "small" }, `${String(name).split(" ")[0]} ${v}`)))))));
   }
   if (!out.length) out.push(card(null, h("p", { class: "muted small" }, "この号の中面はありません（節目の号は1面だけ残しています）")));
@@ -240,7 +264,7 @@ export function settingsScreen(app) {
           seg([["on", "見せる"], ["off", "見せない"]], st.showDuels === false ? "off" : "on", (v) => { app.updateSettings({ showDuels: v === "on" }); app.refresh(); })),
         h("p", { class: "muted small", style: "margin:2px 0 0" }, "おまかせでも、週のまとめにライバルとの打席の実況を出します")),
       card("💾 セーブ",
-        h("p", { class: "small" }, `セーブ ${app.S.slot + 1}：${p.name}（${teamShort(p.teamId)}・${statusName(p.life.status)}）`),
+        h("p", { class: "small" }, `セーブ ${app.S.slot + 1}：${p.name}（${teamShort(p.teamId)}・${statusLabel(p)}）`),
         h("p", { class: "muted small" }, (st.lastExport ? `最後に書き出した日：${new Date(st.lastExport).toLocaleDateString("ja-JP")}` : "まだ書き出していません") + "。毎週の終わりに自動で保存されます"),
         h("div", { class: "btn-row" },
           button("書き出す", () => showExport(app, G).then(() => app.refresh()), "btn small secondary"),

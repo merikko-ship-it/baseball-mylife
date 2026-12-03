@@ -46,13 +46,18 @@ export const tests = {
     ok(recoveryBonus(bat({ recovery: "B" })) > 0);
   },
 
-  "架空の野手の一部が特殊能力を持ち、投手は持たない": () => {
+  "架空の選手の一部が特殊能力を持つ。投手は投手用（と両方用）だけ": () => {
     const L = createLeague(Rng.fromSeed("npc-skills"));
     const ps = Object.values(L.players);
     const f = ps.filter((p) => p.role === "f");
     const withSk = f.filter((p) => p.skills && Object.keys(p.skills).length).length;
     ok(withSk / f.length > 0.5 && withSk / f.length < 0.98, `持っている野手 ${Math.round((withSk / f.length) * 100)}%`);
-    ok(ps.filter((p) => p.role === "p").every((p) => !p.skills), "投手が特殊能力を持っている");
+    const pit = ps.filter((p) => p.role === "p");
+    const pWith = pit.filter((p) => p.skills && Object.keys(p.skills).length).length;
+    ok(pWith / pit.length > 0.5 && pWith / pit.length < 0.98, `持っている投手 ${Math.round((pWith / pit.length) * 100)}%`);
+    const role = (k) => CONFIG.skills.defs.find((d) => d.id === k).role || "f";
+    for (const p of pit) for (const k of Object.keys(p.skills || {})) ok(role(k) !== "f", `投手が野手の能力 ${k}`);
+    for (const p of f) for (const k of Object.keys(p.skills || {})) ok(role(k) !== "p", `野手が投手の能力 ${k}`);
     for (const p of f) for (const [k, v] of Object.entries(p.skills || {})) ok(CONFIG.skills.defs.some((d) => d.id === k) && (v === true || CONFIG.skills.grades.includes(v)), `${k}=${v}`);
   },
 

@@ -511,6 +511,15 @@ export const CONFIG = {
       // 二軍の成績も評価に入れる（一軍の出場が少ないほど重く。一軍 farmUntilGames 試合で効かなくなる）
       // 2026-12-03 提示額の決め方を変えたとき、二軍だけで大きく上がりすぎないよう 15・80 → 8・50 に
       farmGamesWeight: 8, farmGames: 110, farmOpsBase: 0.65, farmOpsMul: 50, farmUntilGames: 60,
+      // 投手（第2弾 N5。spec-phase2.md の式）。先発か中継ぎかは、登板の半分以上が先発かで決める
+      //   先発：投球回 ÷ 180 × 40 ＋（3.50 − 防御率）× 8 ＋ 勝ち × 1
+      //   中継ぎ：登板 ÷ 60 × 30 ＋（3.50 − 防御率）× 8 ＋ セーブ × 0.6 ＋ ホールド × 0.4
+      //   防御率の分は、投球回が eraFullIP（先発）・eraFullIPRelief（中継ぎ）に届くまで比例して効かせる
+      pitch: {
+        spIP: 180, spWeight: 40, eraBase: 3.5, eraMul: 8, win: 1, eraFullIP: 100,
+        rpApps: 60, rpWeight: 30, save: 0.6, hold: 0.4, eraFullIPRelief: 40,
+        farmApps: 25, farmAppsWeight: 8, farmEraBase: 4.0, farmEraMul: 3, farmEraFullIP: 40, farmUntilApps: 20,
+      },
     },
     // 提示額：評価点から「評価に見合う年俸（目安）」を出し、今の年俸からそこへ近づける。
     //   目安は [評価点, 万円] の表を、金額の比で滑らかにつないだもの（二軍で並 ≈ 700万、一軍半分 ≈ 2,500万、レギュラー ≈ 1億、MVP級 ≈ 5億）
@@ -536,21 +545,39 @@ export const CONFIG = {
       { id: "stealing", name: "盗塁センス", kind: "grade", desc: "盗塁を試みやすく、成功しやすい", practice: ["speed"], effect: { attempt: 0.12, success: 0.025 } },
       { id: "running", name: "走塁判断", kind: "grade", desc: "ヒットで次の塁を狙える", practice: ["speed"], effect: { extraBase: 0.035 } },
       { id: "throwing", name: "送球の精度", kind: "grade", desc: "失策が少ない", practice: ["fielding", "arm"], effect: { error: -0.08 } },
-      { id: "durable", name: "体の強さ", kind: "grade", desc: "ケガをしにくい", practice: ["power", "arm"], effect: { injury: -0.12 } },
-      { id: "recovery", name: "疲れの抜け", kind: "grade", desc: "疲れが抜けやすい", practice: ["mental"], effect: { recovery: 1.2 } },
+      { id: "durable", name: "体の強さ", kind: "grade", role: "both", desc: "ケガをしにくい", practice: ["power", "arm", "stamina"], effect: { injury: -0.12 } },
+      { id: "recovery", name: "疲れの抜け", kind: "grade", role: "both", desc: "疲れが抜けやすい", practice: ["mental", "stamina"], effect: { recovery: 1.2 } },
       { id: "slugger", name: "長打の才", kind: "plus", desc: "打球が伸び、本塁打が出やすい", practice: ["power"], effect: { hrMul: 1.1 } },
       { id: "spray", name: "ミート巧者", kind: "plus", desc: "芯でとらえ、安打が出やすい", practice: ["contact"], effect: { hitMul: 1.025 } },
       { id: "eye", name: "見極め上手", kind: "plus", desc: "四球を選びやすい", practice: ["contact", "mental"], effect: { bbMul: 1.15 } },
       { id: "tough", name: "しぶとさ", kind: "plus", desc: "三振しにくい", practice: ["contact"], effect: { kMul: 0.94 } },
       { id: "leadoff", name: "先頭打者の鑑", kind: "plus", desc: "回の先頭打者のときに打てる", practice: ["contact", "speed"], effect: { contact: 5 } },
       { id: "legs", name: "足で稼ぐ", kind: "plus", desc: "足が速いと内野安打が増える", practice: ["speed"], effect: { hitMul: 1.03, minSpeed: 70 } },
-      { id: "sunshine", name: "チームの太陽", kind: "plus", desc: "明るさで監督の信頼を得る", practice: ["mental"], effect: { trust: 0.5 } },
+      { id: "sunshine", name: "チームの太陽", kind: "plus", role: "both", desc: "明るさで監督の信頼を得る", practice: ["mental"], effect: { trust: 0.5 } },
       { id: "whiffs", name: "三振グセ", kind: "minus", desc: "三振しやすい", practice: ["contact"], effect: { kMul: 1.1 } },
       { id: "butter", name: "ポロリ癖", kind: "minus", desc: "失策しやすい", practice: ["fielding"], effect: { errorMul: 1.4 } },
       { id: "oldInjury", name: "古傷", kind: "minus", desc: "ケガをしやすい", practice: ["power"], effect: { injuryMul: 1.4 } },
       { id: "timid", name: "小心者", kind: "minus", desc: "得点圏で力が出ない", practice: ["mental"], effect: { contact: -4 } },
       { id: "showman", name: "千両役者", kind: "super", base: "clutch", desc: "得点圏でめっぽう強い（勝負どころの上）", practice: ["contact", "mental"], effect: { contact: 6, power: 4 } },
       { id: "cannon", name: "豪快弾", kind: "super", base: "slugger", desc: "とてつもない本塁打を打つ（長打の才の上）", practice: ["power"], effect: { hrMul: 1.16 } },
+      // 投手（第2弾 N5）。role: "p"。pitcher は投手の力（pitchingRating）に足す分
+      { id: "pPinch", name: "ピンチの粘り", kind: "grade", role: "p", desc: "得点圏に走者がいると力を発揮する", practice: ["mental", "control"], effect: { pitcher: 1.5 } },
+      { id: "vsLeftyP", name: "左打者封じ", kind: "grade", role: "p", desc: "左打者に強い", practice: ["control", "breaking"], effect: { pitcher: 1.5 } },
+      { id: "grit", name: "打たれ強さ", kind: "grade", role: "p", desc: "走者を背負っても崩れない", practice: ["mental", "stamina"], effect: { pitcher: 1 } },
+      { id: "bite", name: "球のキレ", kind: "grade", role: "p", desc: "変化球で空振りを取れる", practice: ["breaking"], effect: { kMul: 0.04 } },
+      { id: "rise", name: "球の伸び", kind: "grade", role: "p", desc: "直球で空振りを取れ、長打されにくい", practice: ["velocity"], effect: { kMul: 0.04, hrMul: -0.03 } },
+      { id: "quick", name: "クイック", kind: "grade", role: "p", desc: "盗塁されにくい", practice: ["control"], effect: { attempt: -0.12, success: -0.025 } },
+      { id: "punchout", name: "奪三振", kind: "plus", role: "p", desc: "追い込むと強く、三振を取りやすい", practice: ["velocity", "breaking"], effect: { kMul: 1.06 } },
+      { id: "heavy", name: "重い球", kind: "plus", role: "p", desc: "芯で打たれても飛ばされにくい", practice: ["velocity"], effect: { hrMul: 0.88 } },
+      { id: "lowZone", name: "低め集中", kind: "plus", role: "p", desc: "低めに集まり、長打と安打が減る", practice: ["control"], effect: { hrMul: 0.94, hitMul: 0.99 } },
+      { id: "closeout", name: "逃げ切り", kind: "plus", role: "p", desc: "7回からの終盤に強い", practice: ["mental"], effect: { pitcher: 4, fromInning: 7 } },
+      { id: "pickoff", name: "牽制上手", kind: "plus", role: "p", desc: "走者が走りにくい", practice: ["control"], effect: { attemptMul: 0.7 } },
+      { id: "gopher", name: "一発病", kind: "minus", role: "p", desc: "本塁打を打たれやすい", practice: ["control"], effect: { hrMul: 1.15 } },
+      { id: "wild", name: "四球癖", kind: "minus", role: "p", desc: "四球を出しやすい", practice: ["control"], effect: { bbMul: 1.2 } },
+      { id: "slowStart", name: "立ち上がり難", kind: "minus", role: "p", desc: "先発した試合の1回に打たれやすい", practice: ["mental"], effect: { pitcher: -5 } },
+      { id: "fade", name: "スタミナ切れ", kind: "minus", role: "p", desc: "18人目の打者から急に球威が落ちる", practice: ["stamina"], effect: { pitcher: -4, fromBatters: 18 } },
+      { id: "monsterK", name: "怪物級の奪三振", kind: "super", role: "p", base: "punchout", desc: "三振の山を築く（奪三振の上）", practice: ["velocity", "breaking"], effect: { kMul: 1.12 } },
+      { id: "ironArm", name: "鉄腕", kind: "super", role: "p", base: "recovery", desc: "登板の疲れがたまりにくい（疲れの抜けの上）", practice: ["stamina"], effect: { pitchFatigue: 0.7 } },
     ],
     grades: ["G", "F", "E", "D", "C", "B", "A"], // D が普通（効果 0）。A は +3、G は −3
     // 架空選手の持ち方
@@ -560,6 +587,7 @@ export const CONFIG = {
       plusBase: 0.03,
       minusChance: 0.04, // マイナス型それぞれを持つ確率
       superChance: 0.15, // 元の能力を持っている選手が上位型も持つ確率
+      gradeCenter: { f: 62, p: 57 }, // 段階型がプラスにもマイナスにも寄らない能力（投手は二軍も含めた平均が57ほどなので低め。2026-12-04）
     },
     // 主人公の覚え方：スロットの金で1、虹で2、きっかけがたまる。threshold で覚える（段階は1段上がる）
     // focus：すでにきっかけのある能力に寄せる確率

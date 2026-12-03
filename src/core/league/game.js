@@ -8,7 +8,7 @@
 import { CONFIG } from "../config.js";
 import { clamp, pitchingRating, battingRating } from "./player.js";
 import { buildLineup, effectiveFielding } from "./lineup.js";
-import { applyBatterSkills, stealAdjust, runningAdjust, errorMul } from "./skills.js";
+import { applyBatterSkills, applyPitcherSkills, stealAdjust, runningAdjust, errorMul } from "./skills.js";
 import { choosePitch } from "./atbat.js";
 import { pitchEffect } from "./pitches.js";
 
@@ -101,7 +101,7 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
   let inning = 1, walkoff = false;
 
   /** 盗塁の成功率（二塁・三塁） */
-  const stealSuccess = (spd, S, catcherArm, from, runner) => clamp(S.success + (spd - from) * S.perSpeed + (catcherArm - 60) * S.perArm + (runner ? stealAdjust(runner, cfg).success : 0), S.min, S.max);
+  const stealSuccess = (spd, S, catcherArm, from, runner, pitcher) => clamp(S.success + (spd - from) * S.perSpeed + (catcherArm - 60) * S.perArm + (runner ? stealAdjust(runner, cfg, pitcher).success : 0), S.min, S.max);
 
   function* half(b) {
     const B = sides[b], F = sides[1 - b];
@@ -181,6 +181,14 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
         if (mod === NO_MOD) mod = newMod();
         applyBatterSkills(mod, bt, { risp: !!(bases[1] || bases[2]), leadoff: outs === 0 && !bases[0] && !bases[1] && !bases[2], lefty: c.throws === "L" }, cfg);
       }
+      // 投手の特殊能力（第2弾 N5）
+      if (c.skills) {
+        if (mod === NO_MOD) mod = newMod();
+        applyPitcherSkills(mod, c, {
+          risp: !!(bases[1] || bases[2]), runners: !!(bases[0] || bases[1] || bases[2]), lefty: bt.bats === "L",
+          inning, firstOfStart: c === F.starter && inning === 1, bf: F.bf, pitchKind: (ctx && ctx.pitch ? ctx.pitch : pitch).kind,
+        }, cfg);
+      }
       const tactic = mod.tactic;
       const pre = []; // 打席の前のできごと（盗塁など。実況用）
 
@@ -188,7 +196,7 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
       if (tactic === "steal" && bases[0] && !bases[1]) {
         const spd = bases[0].ab.speed;
         const runner = bases[0];
-        if (rng.chance(stealSuccess(spd, ST.second, F.L.catcherArm, 60, runner))) {
+        if (rng.chance(stealSuccess(spd, ST.second, F.L.catcherArm, 60, runner, c))) {
           bases[1] = bases[0]; bases[0] = null;
           if (key) st(bases[1]).sb++;
           pre.push({ type: "steal", base: 2, ok: true, runner });
@@ -201,7 +209,7 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
       } else if (tactic === "steal" && bases[1] && !bases[2]) {
         const spd = bases[1].ab.speed;
         const runner = bases[1];
-        if (rng.chance(stealSuccess(spd, ST.third, F.L.catcherArm, 70, runner))) {
+        if (rng.chance(stealSuccess(spd, ST.third, F.L.catcherArm, 70, runner, c))) {
           bases[2] = bases[1]; bases[1] = null;
           if (key) st(bases[2]).sb++;
           pre.push({ type: "steal", base: 3, ok: true, runner });
@@ -214,9 +222,9 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
       } else if (tactic !== "hitAndRun" && tactic !== "bunt") {
         if (bases[0] && !bases[1]) {
           const s2 = ST.second, spd = bases[0].ab.speed;
-          if (spd >= s2.minSpeed && rng.chance(stealAttempt(spd, s2) * stealAdjust(bases[0], cfg).attemptMul)) {
+          if (spd >= s2.minSpeed && rng.chance(stealAttempt(spd, s2) * stealAdjust(bases[0], cfg, c).attemptMul)) {
             const runner = bases[0];
-            if (rng.chance(stealSuccess(spd, s2, F.L.catcherArm, 60, runner))) {
+            if (rng.chance(stealSuccess(spd, s2, F.L.catcherArm, 60, runner, c))) {
               bases[1] = bases[0]; bases[0] = null;
               if (key) st(bases[1]).sb++;
               pre.push({ type: "steal", base: 2, ok: true, runner });
@@ -229,9 +237,9 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
           }
         } else if (bases[1] && !bases[2] && outs < 2) {
           const s3 = ST.third, spd = bases[1].ab.speed;
-          if (spd >= s3.minSpeed && rng.chance(stealAttempt(spd, s3) * stealAdjust(bases[1], cfg).attemptMul)) {
+          if (spd >= s3.minSpeed && rng.chance(stealAttempt(spd, s3) * stealAdjust(bases[1], cfg, c).attemptMul)) {
             const runner = bases[1];
-            if (rng.chance(stealSuccess(spd, s3, F.L.catcherArm, 70, runner))) {
+            if (rng.chance(stealSuccess(spd, s3, F.L.catcherArm, 70, runner, c))) {
               bases[2] = bases[1]; bases[1] = null;
               if (key) st(bases[2]).sb++;
               pre.push({ type: "steal", base: 3, ok: true, runner });
@@ -339,7 +347,7 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
           // エンドランの空振り：一塁走者はそのまま盗塁の形に
           if (hitAndRun && outs < 3) {
             const runner = bases[0];
-            if (rng.chance(stealSuccess(runner.ab.speed, ST.second, F.L.catcherArm, 60, runner))) {
+            if (rng.chance(stealSuccess(runner.ab.speed, ST.second, F.L.catcherArm, 60, runner, c))) {
               if (!bases[1]) { bases[1] = runner; bases[0] = null; if (key) st(runner).sb++; pre.push({ type: "steal", base: 2, ok: true, runner, hitAndRun: true }); }
             } else {
               bases[0] = null; outs++;
@@ -463,6 +471,7 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
     win: null, lose: null, save: null,
     lineups: [A.L.lineup, H.L.lineup],
     starters: [A.starter, H.starter],
+    cg: [A, H].filter((S) => S.used.length === 1).map((S) => S.starter.id), // 完投した先発（第2弾 N5、新聞用）
   };
 
   if (!res.tie) {

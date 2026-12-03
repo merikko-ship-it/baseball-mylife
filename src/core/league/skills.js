@@ -23,6 +23,9 @@ export function grade(p, id, cfg = CONFIG) {
 
 export const has = (p, id) => !!(p.skills && p.skills[id] === true);
 
+/** その役割（"f" 野手・"p" 投手）が持てる特殊能力か。role のない定義は野手用、"both" はどちらも */
+export const forRole = (d, role) => (d.role || "f") === role || d.role === "both";
+
 // ---------------------------------------------------------------- 試合への効き方
 
 /**
@@ -52,12 +55,49 @@ export function applyBatterSkills(mod, b, sit, cfg = CONFIG) {
   if (has(b, "whiffs")) mod.kMul *= E("whiffs").kMul;
 }
 
-/** 盗塁：試みやすさの倍率と、成功率に足す分 */
-export function stealAdjust(runner, cfg = CONFIG) {
+/**
+ * 打席の補正に、投手の特殊能力を足す（第2弾 N5）
+ * @param sit { risp, runners（走者がいる）, lefty（打者が左）, inning, firstOfStart（先発した試合の1回）, bf（この投手が対戦した打者数）, pitchKind（勝負球 "fast"|"break"） }
+ */
+export function applyPitcherSkills(mod, c, sit, cfg = CONFIG) {
+  if (!c.skills) return;
+  const E = (id) => skillDef(id, cfg).effect;
+  let g;
+  if (sit.risp && (g = grade(c, "pPinch", cfg))) mod.pitcher += g * E("pPinch").pitcher;
+  if (sit.lefty && (g = grade(c, "vsLeftyP", cfg))) mod.pitcher += g * E("vsLeftyP").pitcher;
+  if (sit.runners && (g = grade(c, "grit", cfg))) mod.pitcher += g * E("grit").pitcher;
+  if (sit.pitchKind === "break" && (g = grade(c, "bite", cfg))) mod.kMul *= 1 + g * E("bite").kMul;
+  if (sit.pitchKind === "fast" && (g = grade(c, "rise", cfg))) { mod.kMul *= 1 + g * E("rise").kMul; mod.hrMul *= 1 + g * E("rise").hrMul; }
+  if (has(c, "punchout")) mod.kMul *= E("punchout").kMul;
+  if (has(c, "monsterK")) mod.kMul *= E("monsterK").kMul;
+  if (has(c, "heavy")) mod.hrMul *= E("heavy").hrMul;
+  if (has(c, "lowZone")) { mod.hrMul *= E("lowZone").hrMul; mod.hitMul *= E("lowZone").hitMul; }
+  if (has(c, "closeout") && sit.inning >= E("closeout").fromInning) mod.pitcher += E("closeout").pitcher;
+  if (has(c, "gopher")) mod.hrMul *= E("gopher").hrMul;
+  if (has(c, "wild")) mod.bbMul *= E("wild").bbMul;
+  if (has(c, "slowStart") && sit.firstOfStart) mod.pitcher += E("slowStart").pitcher;
+  if (has(c, "fade") && sit.bf >= E("fade").fromBatters) mod.pitcher += E("fade").pitcher;
+}
+
+/** 盗塁：試みやすさの倍率と、成功率に足す分（pitcher があれば、投手のクイック・牽制も入れる） */
+export function stealAdjust(runner, cfg = CONFIG, pitcher = null) {
+  let attemptMul = 1, success = 0;
   const g = grade(runner, "stealing", cfg);
-  if (!g) return { attemptMul: 1, success: 0 };
-  const e = skillDef("stealing", cfg).effect;
-  return { attemptMul: Math.max(0.2, 1 + g * e.attempt), success: g * e.success };
+  if (g) {
+    const e = skillDef("stealing", cfg).effect;
+    attemptMul *= 1 + g * e.attempt; success += g * e.success;
+  }
+  if (pitcher && pitcher.skills) {
+    const q = grade(pitcher, "quick", cfg);
+    if (q) { const e = skillDef("quick", cfg).effect; attemptMul *= 1 + q * e.attempt; success += q * e.success; }
+    if (has(pitcher, "pickoff")) attemptMul *= skillDef("pickoff", cfg).effect.attemptMul;
+  }
+  return { attemptMul: Math.max(0.2, attemptMul), success };
+}
+
+/** 投手の主人公：登板の疲れの倍率（鉄腕） */
+export function pitchFatigueMul(p, cfg = CONFIG) {
+  return has(p, "ironArm") ? skillDef("ironArm", cfg).effect.pitchFatigue : 1;
 }
 
 /** 走塁：次の塁を狙う確率に足す分 */
@@ -93,15 +133,15 @@ export function trustBonus(p, cfg = CONFIG) {
 
 /** 架空の野手に特殊能力を持たせる（能力の高い選手ほど良いものを持ちやすい） */
 export function rollNpcSkills(rng, p, cfg = CONFIG) {
-  if (p.role !== "f") return;
   const N = cfg.skills.npc, G = cfg.skills.grades;
   const sk = {};
-  const relAbility = (d) => Math.max(...d.practice.map((k) => p.ab[k] || 0));
-  for (const d of cfg.skills.defs) {
+  const relAbility = (d) => Math.max(...d.practice.filter((k) => k in p.ab).map((k) => p.ab[k]), 0);
+  const defs = cfg.skills.defs.filter((d) => forRole(d, p.role));
+  for (const d of defs) {
     if (d.kind === "grade") {
       if (rng.chance(N.gradeChance)) {
         // 関係する能力が高いほど上の段階になりやすい
-        const lean = (relAbility(d) - 62) / 12;
+        const lean = (relAbility(d) - (N.gradeCenter ? N.gradeCenter[p.role] : 62)) / 12;
         const v = Math.max(-3, Math.min(3, Math.round(lean + rng.gauss() * 1.1))) || (rng.chance(0.5) ? 1 : -1);
         sk[d.id] = G[v + 3];
       }
@@ -111,7 +151,7 @@ export function rollNpcSkills(rng, p, cfg = CONFIG) {
       if (rng.chance(N.minusChance)) sk[d.id] = true;
     }
   }
-  for (const d of cfg.skills.defs) {
+  for (const d of defs) {
     if (d.kind !== "super") continue;
     const baseOk = skillDef(d.base, cfg).kind === "grade" ? gradeValue(sk[d.base] || "D", cfg) >= 2 : sk[d.base] === true;
     if (baseOk && rng.chance(N.superChance)) sk[d.id] = true;
@@ -133,7 +173,7 @@ export function practiceCue(p, rng, keys, spin, cfg = CONFIG, atCap = false) {
   const events = [];
   p.skills = p.skills || {};
   p.life.cues = p.life.cues || {};
-  const related = cfg.skills.defs.filter((d) => d.practice.some((k) => keys.includes(k)));
+  const related = cfg.skills.defs.filter((d) => forRole(d, p.role) && d.practice.some((k) => keys.includes(k)));
 
   // マイナス型が消える
   for (const d of related.filter((d) => d.kind === "minus" && has(p, d.id))) {

@@ -228,6 +228,9 @@ export function weeklyRivals(G, info, cfg = CONFIG) {
     const n = { type: "rival", text: duelText(duels, heroBat, duel.name) + (mot ? `（やる気 +${mot}）` : "") };
     if (hr) { n.big = "hr"; n.text = `${duel.name}から、宿命の一発！ ` + n.text; }
     if (streak >= C.kStreak) { n.big = "k"; n.streak = streak; n.text += `。${streak}打席連続の三振…`; }
+    // 投手の主人公：ライバルを三振に取った・一発を浴びた
+    if (!heroBat && duels.some((d) => !d.heroBat && d.ev === "K")) { n.big = "pk"; n.text = `${duel.name}から三振を奪った！ ` + n.text; }
+    else if (!heroBat && duels.some((d) => !d.heroBat && d.ev === "HR")) n.big = "phr";
     news.push(n);
   }
 

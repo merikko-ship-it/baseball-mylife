@@ -12,13 +12,14 @@ import { gameIter } from "./league/game.js";
 import { choosePitch, applyDirect, narrate, resultText, pitcherType, tacticsAvailable } from "./league/atbat.js";
 import { avg as batAvg, f3 } from "./league/stats.js";
 import { sortedPitches } from "./league/pitches.js";
+import { pitchFatigueMul } from "./league/skills.js";
 import { createHero } from "./hero/create.js";
 import { applyPlan, stayChance, batterLean, isPinch, pitchMenu, newCount, throwPitch } from "./hero/pitchcall.js";
 import { practiceWeek, finishHeroWeek, heroYearEnd } from "./hero/week.js";
 import { initTrust, weeklyTrust, reviewStatus, recordWeek, blankLine, blankPitchLine, tallyPA, decidePitchRole } from "./hero/trust.js";
 import { ensureMentor, weeklyEvents, finishWinter, lastLesson } from "./hero/events.js";
 import { openContract, closeContract } from "./hero/contract.js";
-import { gameIssue, weeklyIssue, archiveSeason, milestonesCrossed } from "./newspaper.js";
+import { gameIssue, weeklyIssue, archiveSeason, milestonesCrossed, pitchMilestonesCrossed } from "./newspaper.js";
 import { retirementCheck, retireNow, canAskPosting } from "./hero/retire.js";
 import { overall } from "./league/player.js";
 import { weeklyFamily, familyCost } from "./hero/family.js";
@@ -426,7 +427,7 @@ function* gameGen(G, interactive, live, cfg) {
   const appeared = pitcher ? line.g : (p.s.g - before.s) + (p.fs.g - before.fs) + (p.ps.g - before.ps) + (kind === "exhibition" || kind === "allStar" ? (line.pa > 0 ? 1 : 0) : 0);
   ws.gamesPlayed += appeared;
   if (pitcher) {
-    ws.pitchFatigue += line.g * cfg.heroPitch.fatigue.perApp + (line.bf || 0) * cfg.heroPitch.fatigue.perBF;
+    ws.pitchFatigue += (line.g * cfg.heroPitch.fatigue.perApp + (line.bf || 0) * cfg.heroPitch.fatigue.perBF) * pitchFatigueMul(p, cfg);
     p.life.curMode = null;
     delete line.lastSerial;
     delete line.bf;
@@ -447,6 +448,8 @@ function* gameGen(G, interactive, live, cfg) {
       milestones: milestonesCrossed(p, line),
     };
   }
+  // 投手の新聞の材料（一軍の公式戦で投げた日）
+  if (pitcher && out.level === "active" && line.g && out.result) out.facts = pitchFacts(p, line, out.result);
   delete line.leadBy;
   delete line.lastPA;
   out.heroLine = line;
@@ -454,6 +457,27 @@ function* gameGen(G, interactive, live, cfg) {
   ws.gamesLeft--;
   ws.games.push(out);
   return out;
+}
+
+/** 投手の主人公が投げた試合のできごと（新聞の見出し用）。連続無失点の回数もここで数える */
+function pitchFacts(p, line, r) {
+  const cg = (r.cg || []).includes(p.id) && line.gs > 0;
+  const life = p.life;
+  const before = life.scoreless || 0;
+  life.scoreless = line.r === 0 ? before + line.out : 0;
+  const STREAK = [27, 60, 90, 120, 150]; // 9回・20回・30回・40回・50回
+  const streakHit = line.r === 0 ? STREAK.filter((m) => before < m && life.scoreless >= m).pop() : null;
+  return {
+    pitched: true,
+    cg, shutout: cg && line.r === 0,
+    noHitter: cg && line.h === 0,
+    perfect: cg && line.h === 0 && line.bb === 0 && line.r === 0,
+    k10: line.so >= 10,
+    firstWin: line.w > 0 && (p.c.w || 0) + p.s.w - line.w === 0,
+    firstSave: line.sv > 0 && (p.c.sv || 0) + p.s.sv - line.sv === 0,
+    streak: streakHit ? Math.floor(life.scoreless / 3) : 0,
+    milestones: pitchMilestonesCrossed(p, line),
+  };
 }
 
 /**
@@ -555,6 +579,7 @@ function yearEnd(G, cfg) {
       titles: aw.titles.map((t) => ({ ...t, ...nameOf(t.playerId) })),
       mvp: aw.mvp.map((t) => ({ ...t, ...nameOf(t.playerId) })),
       rookie: aw.rookie.map((t) => ({ ...t, ...nameOf(t.playerId) })),
+      bestPitcher: (aw.bestPitcher || []).map((t) => ({ ...t, ...nameOf(t.playerId) })),
       bestNine: aw.bestNine.filter((t) => t.playerId === p.id),
       goldGlove: aw.goldGlove.filter((t) => t.playerId === p.id),
       champions: aw.champions,
