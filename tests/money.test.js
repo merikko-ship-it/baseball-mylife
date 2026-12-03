@@ -43,16 +43,27 @@ export const tests = {
     const none = evaluate(p, G.L, null).score;
     const good = evaluate(p, G.L, null, CONFIG, farmGood).score;
     const bad = evaluate(p, G.L, null, CONFIG, farmBad).score;
-    ok(good > bad && bad >= none, `二軍の評価 ${none} / ${bad} / ${good}`);
-    ok(offerFor(1200, good, false).offer >= 1200, "二軍で打った年に年俸が下がる");
+    ok(good > bad && good > none, `二軍の評価 ${none} / ${bad} / ${good}`);
+    // 二軍で打った年は、打てなかった年より年俸が上。下がっても少し
+    ok(offerFor(1200, good, false).offer > offerFor(1200, bad, false).offer, "二軍で打っても打たなくても同じ");
+    ok(offerFor(1200, good, false).offer >= 1200 * 0.95, "二軍で打った年に大きく下がる");
     // 一軍のレギュラーには二軍の成績は効かない
     const reg = { ...blankBatting(), g: 143, pa: 600, ab: 520, h: 150, d: 25, hr: 20, bb: 60 };
     equal(evaluate(p, G.L, reg, CONFIG, farmGood).score, evaluate(p, G.L, reg).score);
   },
 
-  "提示額：増減率は −25%〜+100%、最低年俸を下回らない": () => {
-    equal(offerFor(1000, 100, false).rate, Math.min(1, (100 - 30) / 100));
-    equal(offerFor(1000, 0, false).rate, -0.25);
+  "提示額：評価に見合う目安へ近づく。下がるのは最大25%、最低年俸を下回らない": () => {
+    // 評価が高いと目安へ大きく近づく（低い年俸からでも一気に上がる）。下がるのは最大25%
+    ok(offerFor(1200, 60, false).offer >= 4000, `活躍した若手 ${offerFor(1200, 60, false).offer}`);
+    ok(offerFor(1200, 31, false).offer > 1500, "守備の名手をとった若手が数%しか上がらない");
+    equal(offerFor(10000, 100, false).offer, Math.round((10000 + (CONFIG.contract.maxSalary - 10000) * CONFIG.contract.upShare) / 10) * 10);
+    equal(offerFor(1000, 100, false).offer, 1000 * (1 + CONFIG.contract.maxRate), "1年で上がるのは最大7倍");
+    // 全試合出場・守備の名手の捕手（評価点およそ70）は、1,280万から8,000万前後へ
+    const big = offerFor(1280, 70, false).offer;
+    ok(big >= 6500 && big <= 9500, `全試合出場の若手 ${big}`);
+    equal(offerFor(30000, 0, false).rate, -0.25);
+    ok(offerFor(30000, 40, false).offer > 30000 * 0.75 - 1, "下がりすぎ");
+    ok(offerFor(50000, 100, false).offer <= CONFIG.contract.maxSalary);
     equal(offerFor(500, 0, false).offer, CONFIG.minSalary);
     equal(offerFor(300, 0, true).offer, CONFIG.ikusei.minSalary);
   },

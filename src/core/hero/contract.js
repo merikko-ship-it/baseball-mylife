@@ -37,13 +37,27 @@ export function evaluate(p, L, season, cfg = CONFIG, farm = null) {
   return { score: Math.round(score * 10) / 10, parts };
 }
 
-/** 評価点から提示額（万円） */
+/** 評価に見合う年俸の目安（万円） */
+export function salaryValue(score, cfg = CONFIG) {
+  const t = cfg.contract.value;
+  if (score <= t[0][0]) return t[0][1];
+  for (let i = 1; i < t.length; i++) {
+    const [s1, v1] = t[i], [s0, v0] = t[i - 1];
+    if (score <= s1) return Math.min(cfg.contract.maxSalary, v0 * Math.pow(v1 / v0, (score - s0) / (s1 - s0)));
+  }
+  return Math.min(cfg.contract.maxSalary, t[t.length - 1][1]);
+}
+
+/** 評価点から提示額（万円）：今の年俸から目安へ近づける */
 export function offerFor(salary, score, ikusei, cfg = CONFIG) {
   const C = cfg.contract;
-  const rate = clamp((score - C.raiseCenter) / 100, C.minRate, C.maxRate);
+  const value = salaryValue(score, cfg);
+  let target = value > salary ? salary + (value - salary) * C.upShare : salary - (salary - value) * C.downShare;
+  target = clamp(target, salary * (1 + C.minRate), salary * (1 + C.maxRate));
   const min = ikusei ? cfg.ikusei.minSalary : cfg.minSalary;
-  const offer = Math.min(C.maxSalary, Math.max(min, Math.round((salary * (1 + rate)) / 10) * 10));
-  return { rate: salary ? offer / salary - 1 : rate, offer };
+  const max = ikusei ? cfg.ikusei.maxSalary : C.maxSalary;
+  const offer = Math.min(max, Math.max(min, Math.round(target / 10) * 10));
+  return { rate: salary ? offer / salary - 1 : 0, offer, value: Math.round(value / 10) * 10 };
 }
 
 /** 契約更改を始める（12月の最初の週の前に呼ぶ） */
@@ -53,7 +67,7 @@ export function openContract(G, cfg = CONFIG) {
   const season = last && last.year === L.year ? last.s : null;
   const ev = evaluate(p, L, season, cfg, last && last.year === L.year ? last.fs : null);
   const o = offerFor(p.life.salary, ev.score, p.ikusei, cfg);
-  p.life.contract = { year: L.year, score: ev.score, parts: ev.parts, before: p.life.salary, offer: o.offer, rate: o.rate, holds: 0, asked: false, done: false };
+  p.life.contract = { year: L.year, score: ev.score, parts: ev.parts, before: p.life.salary, offer: o.offer, rate: o.rate, value: o.value, holds: 0, asked: false, done: false };
   return p.life.contract;
 }
 

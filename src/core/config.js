@@ -226,7 +226,7 @@ export const CONFIG = {
     seriousInjuryWeeks: 3, // これ以上のケガは登録抹消（二軍へ）
   },
   bench: { pinchChance: 0.35, pinchFromInning: 7 }, // 一軍ベンチの代打：1試合で出番がある確率
-  ikusei: { deadlineWeek: 24, minOverall: 50, minTrust: 0, farmOps: 0, releaseYears: 3, minSalary: 300 },
+  ikusei: { deadlineWeek: 24, minOverall: 50, minTrust: 0, farmOps: 0, releaseYears: 3, minSalary: 300, maxSalary: 450 }, // 育成のうちは年俸450万まで（支配下登録で最低500万に）
   minSalary: 500, // 支配下の最低年俸（万円）
   // お金（万円）：年俸は月割りで毎月入る。寮費は毎月、用具代は年のはじめに
   money: { dormPerMonth: 5, equipmentPerYear: 30 },
@@ -238,14 +238,21 @@ export const CONFIG = {
     score: {
       gamesWeight: 40, // 一軍の出場試合 ÷ 143 × これ
       opsBase: 0.65, opsMul: 150, opsFullPA: 300, // （OPS − opsBase）× opsMul。打席が opsFullPA 未満なら打席数に比例して効かせる
-      title: 15, mvp: 20, rookie: 20, allStar: 5, bestNine: 10, goldGlove: 8,
+      title: 15, mvp: 20, rookie: 20, allStar: 5, bestNine: 12, goldGlove: 12, // ベストナイン・守備の名手は 10・8 → 12（2026-12-03 とった実感が薄かった）
       trustMul: 0.1,
       // 二軍の成績も評価に入れる（一軍の出場が少ないほど重く。一軍 farmUntilGames 試合で効かなくなる）
-      farmGamesWeight: 15, farmGames: 110, farmOpsBase: 0.65, farmOpsMul: 80, farmUntilGames: 60,
+      // 2026-12-03 提示額の決め方を変えたとき、二軍だけで大きく上がりすぎないよう 15・80 → 8・50 に
+      farmGamesWeight: 8, farmGames: 110, farmOpsBase: 0.65, farmOpsMul: 50, farmUntilGames: 60,
     },
-    raiseCenter: 30, // 増減率 =（評価点 − 30）÷ 100
-    minRate: -0.25, maxRate: 1.0,
-    maxSalary: 50000, // 年俸の上限（5億円）。上限に近いほど上がり幅も小さくなる
+    // 提示額：評価点から「評価に見合う年俸（目安）」を出し、今の年俸からそこへ近づける。
+    //   目安は [評価点, 万円] の表を、金額の比で滑らかにつないだもの（二軍で並 ≈ 700万、一軍半分 ≈ 2,500万、レギュラー ≈ 1億、MVP級 ≈ 5億）
+    //   上がるときは差の upShare、下がるときは差の downShare だけ動く（1年の活躍で一気に上がり、1年の不振では下がりきらない）
+    // 以前は「増減率 =（評価点 − 30）÷ 100」で、年俸が低い若手は活躍しても数%しか上がらなかった（2026-12-03 遊んでもらった感想）
+    value: [[0, 300], [15, 900], [30, 2400], [55, 8000], [75, 18000], [90, 35000], [100, 50000]],
+    upShare: 0.5, downShare: 0.35,
+    minRate: -0.25, maxRate: 6.0, // 1年で下がるのは最大25%、上がるのは最大7倍（2026-12-03 3倍だと全試合出場・守備の名手の捕手が1,280万→3,840万止まりだった）
+    raiseCenter: 30, // 増額を求めたときの通りやすさの基準
+    maxSalary: 50000, // 年俸の上限（5億円）
     ask: { extra: 0.1, chanceMin: 0.1, chanceMax: 0.9, failTrust: -5 }, // 増額を求める：通れば +10%。通る確率 =（評価点 − 30）÷ 70
     holdMax: 2,
   },
