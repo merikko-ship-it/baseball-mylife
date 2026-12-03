@@ -4,6 +4,7 @@ import { newCareer, heroOf, advanceWeek, startWeek, finishWeek } from "../src/co
 import { ensureMentor, weeklyEvents, acceptWinter, declineWinter, finishWinter, lastLesson } from "../src/core/hero/events.js";
 import { availableActions } from "../src/core/hero/week.js";
 import { blankLine } from "../src/core/hero/trust.js";
+import { capOf } from "../src/core/hero/slot.js";
 import { weekInfo } from "../src/core/calendar.js";
 import { ok, equal } from "./assert.js";
 
@@ -49,10 +50,14 @@ export const tests = {
       p.life.awake = { gauge: 100, count: p.life.awake ? p.life.awake.count : 0 };
       const pf = perf(); pf.active.clutch = 1;
       const potBefore = { ...p.pot };
+      const roomBefore = Object.fromEntries(CONFIG.ability.keys.map((k) => [k, capOf(p, k) - p.ab[k]]));
       const ev = weeklyEvents(G, { action: "rest", spin: null }, pf, weekInfo(12), rng);
       if (ev.awakening) {
         count++;
         for (const c of ev.awakening) {
+          // 覚醒の後も、練習で伸ばせる残りは減らない（本当の伸びしろに届いたときは別）
+          const after = capOf(p, c.key) - p.ab[c.key];
+          ok(after >= Math.min(roomBefore[c.key], p.pot[c.key] - p.ab[c.key]) - 1e-9, `${c.name} の練習の残りが減った ${roomBefore[c.key]} → ${after}`);
           ok(c.after >= c.before + CONFIG.events.awaken.gain[0] || c.after === CONFIG.ability.max, `${c.name} ${c.before}→${c.after}`);
           ok(p.pot[c.key] >= potBefore[c.key] + CONFIG.events.awaken.potBonus || p.pot[c.key] === 99, "伸びしろが上がらない");
         }
@@ -104,6 +109,21 @@ export const tests = {
     p.life.winter = { weeksLeft: 0, keys: ["power", "speed"], score: 30 };
     finishWinter(p);
     ok(p.ab.power <= p.pot.power, "上限を超えた");
+  },
+
+  "若いうちのイベントは壁を破る：今の上限を越えて伸び、練習で伸ばせる残りは減らない": () => {
+    const G = newCareer("wall", { ...HERO, draftClass: "hs1" });
+    const p = heroOf(G);
+    p.age = 19; p.gtype = "late";
+    p.potBase.power = 45; p.pot.power = 85;
+    p.ab.power = capOf(p, "power"); // 今の上限に届いている
+    const roomBefore = capOf(p, "power") - p.ab.power;
+    p.life.winter = { weeksLeft: 0, keys: ["power", "speed"], score: 30 };
+    const abBefore = p.ab.power;
+    finishWinter(p);
+    ok(p.ab.power > abBefore + 1, `今の上限で止まった ${abBefore} → ${p.ab.power}`);
+    ok(p.ab.power <= p.pot.power, "本当の伸びしろを超えた");
+    ok(Math.abs(capOf(p, "power") - p.ab.power - roomBefore) < 1e-9, "練習で伸ばせる残りが変わった");
   },
 
   "2年目のオフに、コーチが成長の型を教えてくれる": () => {

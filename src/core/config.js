@@ -288,8 +288,8 @@ export const CONFIG = {
     },
     // 主人公の覚え方：スロットの金で1、虹で2、きっかけがたまる。threshold で覚える（段階は1段上がる）
     // focus：すでにきっかけのある能力に寄せる確率
-    // atCap：今の上限に届いた能力の練習は、ふつうの目でもこの確率できっかけ +1（伸びない分を特殊能力に回す。2026-12-03）
-    cue: { gold: 1, rainbow: 2, threshold: 3, atCap: 0.25, focus: 0.6, removeMinusChance: 0.5, superOnRainbowChance: 0.35 },
+    // atCap：今の上限に届いた能力の練習は、ふつうの目でもこの確率できっかけ +1（伸びない分を特殊能力に回す。25%だと1人あたりの特殊能力が7個→10個に増えすぎたので10%。2026-12-03）
+    cue: { gold: 1, rainbow: 2, threshold: 3, atCap: 0.1, focus: 0.6, removeMinusChance: 0.5, superOnRainbowChance: 0.35 },
   },
 
   // ---- 一気に伸びるイベント ----

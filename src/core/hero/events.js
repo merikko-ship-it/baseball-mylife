@@ -5,17 +5,21 @@ import { overall, clamp } from "../league/player.js";
 import { teamPlayers } from "../league/season.js";
 import { skillDef, grade, has } from "../league/skills.js";
 import { lineOps } from "./trust.js";
-import { capOf } from "./slot.js";
+import { breakWall } from "./slot.js";
 
 const abilityName = (k, cfg) => cfg.ability.names[k];
-const room = (p, k) => capOf(p, k) - p.ab[k];
+const room = (p, k) => p.pot[k] - p.ab[k]; // 本当の伸びしろまでの残り（コーチの一言・覚醒で伸ばす能力選び）
 
-/** 能力を伸ばす（伸びしろの上限まで。練習と同じく、上限の近くでは伸びが落ちる）。実際に伸びた量を返す */
+/**
+ * イベントで能力を伸ばす（本当の伸びしろの上限まで。練習と同じく、上限の近くでは伸びが落ちる）。
+ * 年齢で開いていない上限は越えられ、伸びた分だけ今の上限も上がる（壁を破る）。実際に伸びた量を返す
+ */
 function raise(p, k, amount, cfg) {
-  const cap = Math.max(capOf(p, k, cfg), p.ab[k]);
+  const cap = Math.max(p.pot[k], p.ab[k]);
   const before = p.ab[k];
   if (p.pot[k] - before < cfg.slot.nearCapRange) amount *= cfg.slot.nearCapMul;
   p.ab[k] = Math.min(cfg.ability.max, Math.min(cap, p.ab[k] + amount));
+  breakWall(p, k, p.ab[k] - before);
   return p.ab[k] - before;
 }
 
@@ -90,6 +94,7 @@ function awaken(p, rng, cfg) {
     p.pot[k] = Math.min(99, p.pot[k] + A.potBonus);
     p.ab[k] = Math.min(cfg.ability.max, p.ab[k] + rng.int(A.gain[0], A.gain[1]));
     p.pot[k] = Math.max(p.pot[k], p.ab[k]);
+    breakWall(p, k, p.ab[k] - before); // 覚醒の後も、練習で伸ばせる残りは減らない
     changes.push({ key: k, name: abilityName(k, cfg), before, after: p.ab[k] });
   }
   p.life.awake.count++;

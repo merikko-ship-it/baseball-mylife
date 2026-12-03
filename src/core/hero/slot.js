@@ -25,7 +25,18 @@ export function potOpenRate(p, cfg = CONFIG) {
 export function capOf(p, k, cfg = CONFIG) {
   if (!p.potBase || p.potBase[k] === undefined) return p.pot[k];
   const base = Math.min(p.potBase[k], p.pot[k]);
-  return base + (p.pot[k] - base) * potOpenRate(p, cfg);
+  const extra = (p.potExtra && p.potExtra[k]) || 0; // イベントで破った壁の分
+  return Math.min(p.pot[k], base + (p.pot[k] - base) * potOpenRate(p, cfg) + extra);
+}
+
+/**
+ * 壁を破る：イベント（先輩の指導・ウインターリーグ・覚醒）で伸びた分だけ、今の上限も一緒に上げる。
+ * 年齢より先に伸びても、練習で伸ばせる残りは減らない
+ */
+export function breakWall(p, k, gain) {
+  if (!p.potBase || !(gain > 0)) return;
+  p.potExtra = p.potExtra || {};
+  p.potExtra[k] = (p.potExtra[k] || 0) + gain;
 }
 
 /** 今の上限に届いているか */
