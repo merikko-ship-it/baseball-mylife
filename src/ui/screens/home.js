@@ -17,6 +17,7 @@ const COND_CHIP = ["red", "red", "gray", "green", "gold"];
 
 /** ウインターリーグに行くか決める小窓（伸ばす能力を2つ選ぶ） */
 function winterDialog(app) {
+  if (document.querySelector(".overlay")) return; // 続けて押しても1枚だけ
   const G = app.S.G;
   const W = CONFIG.events.winter;
   const picked = [];
@@ -82,16 +83,19 @@ export function homeScreen(app) {
       "しばらくセーブを書き出していません。Safari はしばらく開かなかったサイトのデータを消すことがあるので、書き出しておきましょう。",
       button("いま書き出す", () => showExport(app, G).then(() => app.refresh()), "btn small secondary")));
   }
-  if (life.injury) {
-    body.push(h("div", { class: "banner red" }, `🩹 ケガ（${life.injury.name}）で離脱中。あと${life.injury.weeksLeft}週は休養しかできません。`));
-  }
   // やること（契約更改・ウインターリーグの誘い）と、ウインターリーグ参加中の表示は1行にまとめる
   const todo = [];
   if (contractPending(G)) todo.push(button("📝 契約更改", () => app.go("contract"), "btn small"));
   if (life.winterOffer) todo.push(button(todo.length ? "🌏 ウインター" : "🌏 ウインターリーグの誘い", () => winterDialog(app), "btn small"));
-  const left = life.winter
-    ? `🌏 ウインター中 あと${life.winter.weeksLeft}週・手ごたえ${life.winter.score}`
-    : todo.length > 1 ? "" : "やること";
+  // ケガは赤い帯で。やることの帯と重なるときは、1つの帯にまとめて1画面に収める
+  if (life.injury && !todo.length && !life.winter) {
+    body.push(h("div", { class: "banner red one-line" }, `🩹 ケガ（${life.injury.name}）で離脱中・あと${life.injury.weeksLeft}週は休養のみ`));
+  }
+  const left = life.injury && (todo.length || life.winter)
+    ? (todo.length > 1 ? `🩹${life.injury.weeksLeft}週` : `🩹 ケガ あと${life.injury.weeksLeft}週`)
+    : life.winter
+      ? `🌏 ウインター中 あと${life.winter.weeksLeft}週・手ごたえ${life.winter.score}`
+      : todo.length > 1 ? "" : "やること";
   if (todo.length || life.winter) body.push(h("div", { class: "banner banner-action" }, left ? h("span", {}, left) : null, todo.length ? h("div", { class: "todo" }, todo) : null));
 
   // 選手カード：アイコン・名前・立場・体調

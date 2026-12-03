@@ -83,6 +83,7 @@ function render() {
   }
   titleEl.textContent = out.title || "野球マイライフ";
   subEl.textContent = out.sub || "";
+  screenEl.dataset.screen = S.screen; // 画面ごとの細かい見た目の調整用
   screenEl.replaceChildren(...[].concat(out.body).filter(Boolean));
   const showTabs = !!S.G && TAB_SCREENS.includes(S.screen);
   tabBar.hidden = !showTabs;

@@ -159,12 +159,19 @@ export function liveScreen(app) {
   body.push(scoreboard(info, lv.phase === "result" ? info.after : null));
 
   if (lv.phase === "result") {
+    const step = fast ? 0.12 : 0.55;
     const feed = h("section", { class: "card feed" }, lv.lines.map((t, i) =>
-      h("p", { class: "feed-line", style: `animation-delay:${(fast ? 0.12 : 0.55) * i}s` }, t)));
+      h("p", { class: "feed-line", style: `animation-delay:${step * i}s` }, t)));
     body.push(feed);
+    // 実況が流れている途中で押したら、まず全文を出す（結果を見逃さないように）
+    const shownAt = Date.now() + (step * (lv.lines.length - 1) + 0.35) * 1000;
+    const nextPA = () => {
+      if (Date.now() < shownAt && !feed.classList.contains("all")) { feed.classList.add("all"); return; }
+      advance(app, null);
+    };
     if (lv.log.length > 1) body.push(h("p", { class: "muted small", style: "margin:0 4px 8px" }, `この試合：${lv.log.join(" / ")}`));
     body.push(h("div", { class: "sticky-cta" },
-      button("次の打席へ", () => advance(app, null)),
+      button("次の打席へ", nextPA),
       h("div", { class: "btn-row" },
         button("試合を最後まで", () => finishGame(app), "btn small secondary"),
         button("残りはおまかせ", () => autoRest(app), "btn small secondary"))));

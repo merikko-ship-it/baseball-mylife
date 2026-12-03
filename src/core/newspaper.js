@@ -141,7 +141,14 @@ export function weeklyIssue(G, sum) {
   const awaken = news.find((n) => n.type === "awaken");
   const up = st && CONFIG.statuses.findIndex((x) => x.id === st.to) > CONFIG.statuses.findIndex((x) => x.id === st.from);
 
-  if (champ !== null && sum.week === 35) {
+  // 他球団が日本一でも、主人公が今季の表彰を受けていれば、そちらを1面に（オフの間ずっと1面に残るので）
+  const myTitles = champ !== null && champ !== p.teamId && sum.week === 35 ? p.titles.filter((t) => t.year === L.year).map((t) => t.name) : [];
+  if (myTitles.length) {
+    pr = 3;
+    head = myTitles.length > 1 ? `${nm} ${myTitles[0]}など${myTitles.length}冠` : `${nm} ${myTitles[0]}`;
+    sub = `日本一は${teamShort(champ)}`;
+    body = [`今季の表彰で、${nm}は${myTitles.join("・")}に輝いた。`, `日本シリーズは${teamShort(champ)}が制した。${my}は来季の巻き返しを誓う。`];
+  } else if (champ !== null && sum.week === 35) {
     pr = 1;
     head = champ === p.teamId ? `${my}、歓喜の日本一！` : `${teamShort(champ)}が日本一`;
     sub = champ === p.teamId ? `${nm}も歓喜の輪に` : `${my}の挑戦は来季へ`;

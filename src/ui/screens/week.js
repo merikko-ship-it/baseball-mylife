@@ -60,6 +60,13 @@ function gainLine(k, v, now) {
     h("span", { class: "muted small", style: "font-weight:400;margin-left:6px" }, before === after ? `（${after}）` : `（${before} → ${after}）`));
 }
 
+/** 先輩との親密度が変わった週だけ、変化を1行で（指導を受けて0に戻った週は、お知らせの方に出る） */
+function mentorRow(p, rep) {
+  const m = p.life.mentor, b = rep.mentorBefore;
+  if (!m || !b || b.id !== m.id || Math.round(b.affinity) === Math.round(m.affinity) || m.affinity < b.affinity) return null;
+  return [h("dt", {}, `🍜 先輩・${m.name.split(" ")[0]}`), h("dd", {}, `親密度 ${Math.round(b.affinity)} → ${Math.round(m.affinity)}`)];
+}
+
 const actionName = (id) => (CONFIG.actions.find((a) => a.id === id) || {}).name || id;
 
 export function slotScreen(app) {
@@ -151,7 +158,7 @@ function resultMark(r, myTeam) {
 }
 
 /** 1試合を1行で。押すとスコアの表と勝ち負けの投手が開く */
-function gameRow(G, r, heroLine, title) {
+function gameRow(G, r, heroLine, title, compact = false) {
   const p = heroOf(G);
   const L = G.L;
   const pname = (id) => (id && L.players[id] ? L.players[id].name : null);
@@ -164,7 +171,7 @@ function gameRow(G, r, heroLine, title) {
       resultMark(r, p.teamId),
       h("span", { class: "opp" }, `${title ? title + " " : ""}vs ${teamShort(opp)}${r.walkoff ? "（サヨナラ）" : ""}`),
       h("span", { class: "score" }, `${mine}-${theirs}`),
-      h("span", { class: "line" }, `⚾ ${heroLine ? gameLine(heroLine) : "出番なし"}`)),
+      heroLine || !compact ? h("span", { class: "line" }, `⚾ ${heroLine ? gameLine(heroLine) : "出番なし"}`) : null),
     h("div", { class: "detail" }, linescore(r), pitchers ? h("p", { class: "muted small" }, pitchers) : null));
 }
 
@@ -172,12 +179,36 @@ function gameRow(G, r, heroLine, title) {
 function gameList(G, rows, heading) {
   const wins = rows.filter((x) => !x.r.tie && (x.r.home === heroOf(G).teamId) === (x.r.homeScore > x.r.awayScore)).length;
   const ties = rows.filter((x) => x.r.tie).length;
-  return h("section", { class: "card games" },
+  const compact = rows.length > 6; // ポストシーズンなど試合が多いときは詰めて、出番のない試合の行を省く
+  return h("section", { class: "card games" + (compact ? " compact" : "") },
     h("h2", { style: "margin-top:8px" }, `${heading}　${wins}勝${rows.length - wins - ties}敗${ties ? ties + "分" : ""}`),
-    rows.map((x) => gameRow(G, x.r, x.heroLine, x.title)));
+    rows.map((x) => gameRow(G, x.r, x.heroLine, x.title, compact)));
 }
 
 const STAGE = { first: "第1ステージ", final: "ファイナル", series: "日本シリーズ" };
+
+/** ポストシーズンは試合が多い（最大16試合ほど）ので、ステージごとに1行にまとめ、押すと各試合が開く */
+function postList(G, games) {
+  const me = heroOf(G).teamId;
+  const won = (r) => !r.tie && (r.home === me) === (r.homeScore > r.awayScore);
+  const KEYS = ["pa", "ab", "h", "d", "t", "hr", "rbi", "bb", "so", "sb", "r"];
+  const rows = Object.keys(STAGE).map((st) => {
+    const gs = games.filter((x) => x.stage === st);
+    if (!gs.length) return null;
+    const w = gs.filter(won).length, ties = gs.filter((x) => x.tie).length, l = gs.length - w - ties;
+    const opp = gs[0].home === me ? gs[0].away : gs[0].home;
+    const lines = gs.map((x) => x.heroLine).filter(Boolean);
+    const sum = lines.length ? Object.fromEntries(KEYS.map((k) => [k, lines.reduce((a, x) => a + (x[k] || 0), 0)])) : null;
+    return h("details", { class: "game-row" },
+      h("summary", {},
+        h("span", { class: `wl ${w > l ? "win" : "lose"}` }, w > l ? "勝" : "負"),
+        h("span", { class: "opp" }, `${STAGE[st]} vs ${teamShort(opp)}`),
+        h("span", { class: "score" }, `${w}勝${l}敗${ties ? ties + "分" : ""}`),
+        h("span", { class: "line" }, `⚾ ${sum ? gameLine(sum) : "出番なし"}`)),
+      h("div", { class: "detail games compact" }, gs.map((x) => gameRow(G, x, x.heroLine, null, true))));
+  });
+  return h("section", { class: "card games" }, h("h2", { style: "margin-top:8px" }, "🏆 ポストシーズン"), rows);
+}
 
 export function gamesScreen(app) {
   const G = app.S.G;
@@ -198,7 +229,7 @@ export function gamesScreen(app) {
   } else if (kind === "postseason") {
     const g = played[0];
     if (!g.games.length) body.push(card("ポストシーズン", h("p", {}, `${team(p.teamId)}は出場していない。`)));
-    else body.push(gameList(G, g.games.map((x) => ({ r: x, heroLine: x.heroLine, title: STAGE[x.stage] })), "🏆 ポストシーズン"));
+    else body.push(postList(G, g.games));
     const post = G.L.post;
     if (post && post.done) body.push(card("日本一", h("p", {}, `${team(post.champion)}が日本一！`)));
     const line = G.ws.perf.post;
@@ -266,7 +297,8 @@ export function summaryScreen(app) {
   body.push(h("section", { class: "card compact" }, h("dl", { class: "kv small" },
     h("dt", {}, "🩺 体調"), h("dd", {}, `${CONDITION_ICON[p.life.condition]} ${conditionName(p.life.condition)}`),
     h("dt", {}, "😮‍💨 疲労"), h("dd", {}, `${Math.round(rep.fatigueBefore)} → ${Math.round(p.life.fatigue)}`),
-    h("dt", {}, "🔥 やる気"), h("dd", {}, Math.round(p.life.motivation)),
+    h("dt", {}, "🔥 やる気"), h("dd", {}, rep.motivationBefore !== undefined && Math.round(rep.motivationBefore) !== Math.round(p.life.motivation) ? `${Math.round(rep.motivationBefore)} → ${Math.round(p.life.motivation)}` : Math.round(p.life.motivation)),
+    mentorRow(p, rep),
     (s.money || []).map((m) => [h("dt", {}, `💴 ${m.text}`), h("dd", { class: m.amount >= 0 ? "up" : "" }, `${m.amount >= 0 ? "+" : ""}${money(m.amount)}`)]),
     s.money && s.money.length ? [h("dt", {}, "🏦 貯金"), h("dd", {}, money(p.life.money))] : null)));
 

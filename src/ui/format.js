@@ -47,7 +47,8 @@ export { avg, obp, ops, f3 };
 /** 万円の表示（1億以上は「億」） */
 export function money(man) {
   const neg = man < 0;
-  const m = Math.abs(Math.round(man * 10) / 10);
+  const a = Math.abs(man);
+  const m = a >= 10 ? Math.round(a) : Math.round(a * 10) / 10; // 10万円以上は小数を出さない（貯金が「4,961.2万円」にならないように）
   if (neg) return "−" + money(m);
   if (Math.abs(m) >= 10000) {
     const oku = Math.floor(m / 10000), rest = Math.round(m % 10000);
@@ -65,12 +66,12 @@ export function fatigueWord(f) {
 export const ACTION_ICON = {
   batting: "⚾", slugging: "💥", baserunning: "👟", defense: "🧤", weights: "🏋️",
   mental: "🧘", special: "🔥", rest: "🛌", play: "🎡",
-  mentorMeal: "🍜", mentorTraining: "🤝", winter: "🌏",
+  mentorMeal: "🍜", mentorTraining: "🏃", winter: "🌏",
 };
 export const ACTION_SHORT = {
   batting: "打撃", slugging: "長打", baserunning: "走塁", defense: "守備", weights: "筋トレ",
   mental: "メンタル", special: "特打・特守", rest: "休養", play: "遊ぶ",
-  mentorMeal: "先輩と食事", mentorTraining: "先輩と自主トレ", winter: "現地で試合",
+  mentorMeal: "先輩と食事", mentorTraining: "先輩と自主練", winter: "現地で試合",
 };
 export const NEWS_ICON = { injury: "🩹", title: "🏆", allStar: "🌟", skill: "✨", coach: "🗣️", lesson: "🎓", winter: "🌏", awaken: "⚡", danger: "⚠️", draft: "📝", contract: "📝", retire: "🧢" };
 export const CONDITION_ICON = ["😫", "😣", "😐", "🙂", "😆"];

@@ -255,6 +255,7 @@ textarea.input { min-height: 120px; font-size: 13px; font-family: ui-monospace, 
 .tile:disabled { opacity: 0.4; cursor: default; }
 .tiles.many .tile { min-height: 62px; }
 .tiles.many .tile-icon { font-size: 20px; }
+.tiles.many .tile { min-height: 58px; padding: 4px; }
 .tile[aria-pressed="true"] { border-color: var(--grass); background: #eef7f1; box-shadow: inset 0 0 0 2px var(--grass); }
 .tile-icon { font-size: 24px; line-height: 1.1; }
 .tile-name { font-size: 15px; font-weight: 700; }
@@ -357,6 +358,7 @@ textarea.input { min-height: 120px; font-size: 13px; font-family: ui-monospace, 
 .feed { min-height: 150px; }
 .feed-line { margin: 0 0 6px; font-size: 14px; opacity: 0; animation: feedIn 0.35s ease-out forwards; }
 .feed-line:last-child { margin-bottom: 0; }
+.feed.all .feed-line { animation: none; opacity: 1; }
 @keyframes feedIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 .pick-row { display: grid; grid-template-columns: 4em 1fr; align-items: center; gap: 6px; }
 .pick-label { font-size: 13px; color: var(--muted); }
@@ -366,6 +368,7 @@ textarea.input { min-height: 120px; font-size: 13px; font-family: ui-monospace, 
 
 /* ---- 試合の一覧（1試合1行、押すとスコアが開く） ---- */
 .games { padding: 2px 12px; }
+.game-row .detail.games { padding: 0 0 4px 8px; }
 .game-row { border-bottom: 1px solid var(--line); }
 .game-row:last-child { border-bottom: 0; }
 .game-row summary { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 8px; align-items: center; padding: 8px 0; cursor: pointer; list-style: none; }
@@ -376,6 +379,8 @@ textarea.input { min-height: 120px; font-size: 13px; font-family: ui-monospace, 
 .game-row[open] summary .score::after { content: " ▲"; font-size: 10px; color: var(--muted); }
 .game-row:not([open]) summary .score::after { content: " ▼"; font-size: 10px; color: var(--muted); }
 .game-row .detail { padding: 0 0 8px; }
+.games.compact .game-row summary { padding: 5px 0; }
+.games.compact .game-row .opp { font-size: 13px; }
 
 /* ---- 試合のスコア ---- */
 .game { padding: 12px 14px; }
@@ -424,10 +429,16 @@ textarea.input { min-height: 120px; font-size: 13px; font-family: ui-monospace, 
 /* お知らせ */
 .banner { padding: 8px 12px; border-radius: var(--radius); background: #fff6dc; border: 1px solid #f0dc9c; margin-bottom: 8px; font-size: 14px; }
 .banner.red { background: #fbe9e6; border-color: #f0c2bb; }
+.banner.one-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 6px 12px; font-size: 13px; }
+/* ホームは帯（ケガ・やること）が出ても1画面に収まるよう、カードを少し詰める */
+.app-main[data-screen="home"] .card { padding: 8px 14px; margin-bottom: 6px; }
+.app-main[data-screen="home"] .banner { margin-bottom: 6px; }
 .banner-avatar { display: flex; gap: 12px; align-items: center; }
 .banner-action { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 6px 8px 6px 12px; }
 .banner-action > span { font-size: 13px; flex: none; }
-.todo { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.todo { display: flex; gap: 6px; flex-wrap: nowrap; justify-content: flex-end; align-items: center; min-width: 0; }
+.todo .btn + .btn { margin-top: 0; }
+.banner-action .todo .btn { padding: 4px 10px; margin: 0; }
 .banner-action .btn { flex: none; width: auto; min-height: 36px; margin: 0; padding: 4px 14px; font-size: 14px; white-space: nowrap; box-shadow: 0 2px 0 var(--grass-2); }
 .banner .btn { margin-top: 8px; }
 .news-item { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }

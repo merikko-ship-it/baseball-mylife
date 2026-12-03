@@ -117,7 +117,9 @@ export function saveSummary(G, cfg = CONFIG) {
     age: p.age,
     status: st ? st.name : "",
     overall: overall(p),
-    career: `通算 ${c.g || 0}試合 打率${f3(avg(c))} ${c.hr || 0}本`,
+    career: c.g
+      ? `一軍通算 ${c.g}試合 打率${f3(avg(c))} ${c.hr || 0}本`
+      : p.fs && p.fs.g ? `一軍出場なし・二軍 今季${p.fs.g}試合 打率${f3(avg(p.fs))} ${p.fs.hr || 0}本` : "一軍出場なし", // 二軍暮らしでも何もしていないように見えないように
     retired: !!G.retired,
     savedAt: Date.now(),
   };

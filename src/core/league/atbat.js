@@ -80,10 +80,10 @@ export function runnersText(bases) {
   return on.map((i) => ["一", "二", "三"][i]).join("・") + "塁";
 }
 
-function pitchPhrase(rng, pitch, p) {
-  // 見せ球は勝負球とは別に適当に選ぶ
+function pitchPhrase(rng, pitch, p, result = null) {
+  // 見せ球は勝負球とは別に適当に選ぶ。ボールの球は「真ん中寄り」にしない
   const kind = rng.chance(0.5) ? "ストレート" : rng.pick(repertoire(p));
-  const where = rng.pick(["内角", "外角", "低め", "高め", "真ん中寄り"]);
+  const where = rng.pick(result === "ball" ? ["内角", "外角", "低め", "高め"] : ["内角", "外角", "低め", "高め", "真ん中寄り"]);
   return `${where}の${kind}`;
 }
 
@@ -136,7 +136,7 @@ export function narrate(rng, ctx, r, pitch, input, read) {
     const flow = countFlow(rng, r.ev, style);
     if (flow.length) {
       // 2〜3球ずつ1行にまとめる
-      const parts = flow.map((k, i) => `${NUM[i]}は${pitchPhrase(rng, pitch, p)}、${rng.pick(RESULT_WORD[k])}`);
+      const parts = flow.map((k, i) => `${NUM[i]}は${pitchPhrase(rng, pitch, p, k)}、${rng.pick(RESULT_WORD[k])}`);
       for (let i = 0; i < parts.length; i += 3) lines.push(parts.slice(i, i + 3).join("。") + "。");
     }
     const n = flow.length;

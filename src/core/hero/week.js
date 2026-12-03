@@ -77,6 +77,7 @@ export function practiceWeek(p, rng, o, cfg = CONFIG) {
     week: o.week, phase: info.phase.name, action: a.id, extra, forcedRest: wasInjured,
     spin: null, gains: {}, cost: 0,
     fatigueBefore: life.fatigue, conditionBefore: life.condition, motivationBefore: life.motivation,
+    mentorBefore: life.mentor ? { id: life.mentor.id, affinity: life.mentor.affinity } : null, // 先輩との親密度の変化を週のまとめに出す
     injury: null, healed: false, games: 0,
   };
 
