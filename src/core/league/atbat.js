@@ -3,14 +3,12 @@
 // 実況の文はすべて本作オリジナル。
 import { CONFIG } from "../config.js";
 import { clamp } from "./player.js";
+import { ensurePitches, sortedPitches, pickBreaking } from "./pitches.js";
 
-const BREAKING = ["スライダー", "カーブ", "フォーク", "チェンジアップ", "シュート", "カットボール", "シンカー"];
-
-/** 投手の持ち球（変化球2つ。選手の番号から決まる） */
+/** 投手の持ち球（変化球の名前。変化量の大きい順） */
 export function repertoire(p) {
-  const a = BREAKING[p.id % BREAKING.length];
-  const b = BREAKING[(p.id * 3 + 1) % BREAKING.length];
-  return a === b ? [a] : [a, b];
+  ensurePitches(p);
+  return sortedPitches(p).map((x) => x.name);
 }
 
 /** 投手のタイプ：速球派・変化球派・バランス型 */
@@ -26,11 +24,14 @@ export function fastballShare(p, cfg = CONFIG) {
   return clamp(F.base + (p.ab.velocity - p.ab.breaking) * F.perDiff, F.min, F.max);
 }
 
-/** 勝負球を決める { kind: "fast"|"break", name, loc: "in"|"out" } */
+/** 勝負球を決める { kind: "fast"|"break", name, lv, loc: "in"|"out" }。変化球は変化量が大きいほど選ばれやすい */
 export function choosePitch(rng, p, cfg = CONFIG) {
+  ensurePitches(p, cfg);
   const fast = rng.chance(fastballShare(p, cfg));
-  const rep = repertoire(p);
-  return { kind: fast ? "fast" : "break", name: fast ? "ストレート" : rng.pick(rep), loc: rng.chance(0.5) ? "in" : "out" };
+  const b = fast ? null : pickBreaking(rng, p, cfg);
+  const loc = rng.chance(0.5) ? "in" : "out";
+  if (!b) return { kind: "fast", name: "ストレート", lv: 0, loc };
+  return { kind: "break", name: b.name, lv: b.lv, loc };
 }
 
 /**

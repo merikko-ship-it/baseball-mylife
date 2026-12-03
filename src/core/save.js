@@ -4,6 +4,7 @@ import { Rng } from "./rng.js";
 import { CONFIG } from "./config.js";
 import { overall } from "./league/player.js";
 import { avg, f3 } from "./league/stats.js";
+import { ensurePitches } from "./league/pitches.js";
 
 export const SAVE_VERSION = 1;
 const EXPORT_PREFIX = "YML1."; // 書き出した文字列の頭につける目印
@@ -36,6 +37,8 @@ export function fromSaveObject(o) {
 /** 古いセーブを今の形に直す（版が上がったらここに足す） */
 function migrate(o) {
   if (o.v > SAVE_VERSION) throw new Error("新しい版のセーブデータです。ページを更新してください");
+  // 第2弾 N1：球種がまだない投手に配る（選手の番号から決まるので、何度読み込んでも同じ）
+  for (const p of Object.values(o.L.players || {})) ensurePitches(p);
   return o;
 }
 

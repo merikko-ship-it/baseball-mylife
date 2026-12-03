@@ -3,6 +3,7 @@ import { CONFIG } from "../config.js";
 import { randomName } from "./names.js";
 import { blankBatting, blankPitching } from "./stats.js";
 import { rollNpcSkills } from "./skills.js";
+import { ensurePitches, fitPitches } from "./pitches.js";
 
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -120,6 +121,7 @@ export function createPlayer(L, rng, o, cfg = CONFIG) {
     rookieEligible: true,
   };
   rollNpcSkills(rng, p, cfg);
+  ensurePitches(p, cfg);
   L.players[p.id] = p;
   return p;
 }
@@ -148,4 +150,5 @@ export function growNpc(p, rng, cfg = CONFIG) {
     if (d > 0) v = Math.min(v, Math.max(p.pot[k], p.ab[k]));
     p.ab[k] = Math.round(clamp(v, cfg.ability.min, cfg.ability.max));
   }
+  if (p.role === "p") fitPitches(p, cfg); // 球種の変化量を、変わった「変化球」に合わせる
 }

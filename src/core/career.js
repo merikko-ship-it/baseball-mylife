@@ -9,7 +9,8 @@ import {
   playAllStar, offseason, teamPlayers, summarize,
 } from "./league/season.js";
 import { gameIter } from "./league/game.js";
-import { choosePitch, applyDirect, narrate, pitcherType, repertoire, tacticsAvailable } from "./league/atbat.js";
+import { choosePitch, applyDirect, narrate, pitcherType, tacticsAvailable } from "./league/atbat.js";
+import { sortedPitches } from "./league/pitches.js";
 import { createHero } from "./hero/create.js";
 import { practiceWeek, finishHeroWeek, heroYearEnd } from "./hero/week.js";
 import { initTrust, weeklyTrust, reviewStatus, recordWeek, blankLine, tallyPA } from "./hero/trust.js";
@@ -73,8 +74,7 @@ function heroHooks(G, line, cfg, live = null, pause = false) {
       ctx.mod.power += eff;
       ctx.mod.speed += eff;
       if (live) {
-        // 勝負球は演出用の乱数で決める（試合の乱数は使わないので、おまかせと結果の出方は変わらない）
-        ctx.pitch = choosePitch(live.narr, ctx.pitcher, cfg);
+        // 勝負球は試合の計算が決めたもの（ctx.pitch）。読みが当たったかをここで見る
         ctx.read = ctx.input ? applyDirect(ctx.mod, ctx.input, ctx.pitch, cfg) : null;
       }
     },
@@ -207,7 +207,7 @@ function paInfo(G, ctx, cfg) {
     teams: [ctx.top ? ctx.batting.teamId : ctx.fielding.teamId, ctx.top ? ctx.fielding.teamId : ctx.batting.teamId], // [ビジター, ホーム]
     order: ctx.order,
     batter: p.name,
-    pitcher: { name: ctx.pitcher.name, type: pitcherType(ctx.pitcher, cfg), pitches: ["ストレート", ...repertoire(ctx.pitcher)] },
+    pitcher: { name: ctx.pitcher.name, type: pitcherType(ctx.pitcher, cfg), pitches: ["ストレート", ...sortedPitches(ctx.pitcher).map((x) => `${x.name}${x.lv}`)] },
     tactics: tacticsAvailable(ctx.bases, ctx.outs),
   };
 }

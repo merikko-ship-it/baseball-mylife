@@ -9,8 +9,11 @@ import { CONFIG } from "../config.js";
 import { clamp, pitchingRating, battingRating } from "./player.js";
 import { buildLineup, effectiveFielding } from "./lineup.js";
 import { applyBatterSkills, stealAdjust, runningAdjust, errorMul } from "./skills.js";
+import { choosePitch } from "./atbat.js";
+import { pitchEffect } from "./pitches.js";
 
 /** 補正なし（hooks がないときに使い回す） */
+const NO_PITCH = Object.freeze({ k: 1, hit: 1, hr: 1 });
 const NO_MOD = Object.freeze({ contact: 0, power: 0, speed: 0, mental: 0, bbMul: 1, kMul: 1, hitMul: 1, hrMul: 1, pitcher: 0, tactic: null });
 
 export function newMod() {
@@ -121,10 +124,13 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
 
       // 打席の前：止める打席なら入力を待ち、補正を決める
       let mod = NO_MOD, ctx = null, paused = false;
+      // 勝負球（球種で三振・安打の出やすさが少し変わる）。どのモードでも試合の乱数で決めるので、結果の出方はモードで変わらない
+      const pitch = choosePitch(rng, c, cfg);
+      const pe = pitchEffect(pitch, cfg) || NO_PITCH;
       if (hooks) {
         ctx = {
           batter: bt, pitcher: c, inning, top: b === 0, outs, bases: bases.slice(), score: score.slice(),
-          batting: B.spec, fielding: F.spec, catcherArm: F.L.catcherArm, order: (B.bi % B.L.lineup.length) + 1, mod: null, input: null,
+          batting: B.spec, fielding: F.spec, catcherArm: F.L.catcherArm, order: (B.bi % B.L.lineup.length) + 1, mod: null, input: null, pitch,
         };
         if (hooks.pauseAt && hooks.pauseAt(ctx)) {
           paused = true;
@@ -256,14 +262,14 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
       } else {
         const hitAndRun = tactic === "hitAndRun" && bases[0] && outs < 2;
         const pBB = clamp(P.bb.base + (c.ab.control - P.avg) * P.bb.control + (men - P.avg) * P.bb.mental, P.bb.min, P.bb.max) * mod.bbMul;
-        const pK = clamp(P.k.base + soften(q - con, P.soft) * P.k.diff, P.k.min, P.k.max) * mod.kMul;
+        const pK = clamp(P.k.base + soften(q - con, P.soft) * P.k.diff, P.k.min, P.k.max) * mod.kMul * pe.k;
         const u = rng.next();
         if (u < pBB) ev = "BB";
         else if (u < pBB + pK) ev = "K";
         else {
-          const pH = clamp(P.hit.base + soften(con - q, P.soft) * P.hit.diff + (F.L.def - P.avg) * P.hit.defense, P.hit.min, P.hit.max) * mod.hitMul;
+          const pH = clamp(P.hit.base + soften(con - q, P.soft) * P.hit.diff + (F.L.def - P.avg) * P.hit.defense, P.hit.min, P.hit.max) * mod.hitMul * pe.hit;
           if (rng.chance(pH)) {
-            const hr = clamp(P.hr.base + (pw - P.avg) * P.hr.power + (q - P.avg) * P.hr.pitcher, P.hr.min, P.hr.max) * mod.hrMul;
+            const hr = clamp(P.hr.base + (pw - P.avg) * P.hr.power + (q - P.avg) * P.hr.pitcher, P.hr.min, P.hr.max) * mod.hrMul * pe.hr;
             const tr = clamp(P.triple.base + (spd - P.avg) * P.triple.speed, P.triple.min, P.triple.max);
             const t = rng.next();
             ev = t < hr ? "HR" : t < hr + P.double ? "2B" : t < hr + P.double + tr ? "3B" : "1B";
