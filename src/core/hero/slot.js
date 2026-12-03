@@ -49,6 +49,7 @@ export function growthMultiplier(p, cfg = CONFIG) {
   const S = cfg.slot;
   let m = byAge(S.ageMul, p.age) * byAge(S.typeAgeMul[p.gtype], p.age);
   if (p.gtype === "genius") m *= cfg.genius.growthMul;
+  if (p.star) m *= 1 + cfg.hero.star.lateBoost * Math.max(0, (p.startAge || 18) - 18);
   return m;
 }
 

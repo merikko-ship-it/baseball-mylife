@@ -55,7 +55,7 @@ function gamesFor(info) {
 function runCareer(L, rng, dc, pol) {
   const p = createHero(L, rng, { name: "試験", pos: rng.pick(CONFIG.positions), hand: "右投右打", type: rng.pick(CONFIG.heroTypes).id, draftClass: dc.id, age: rng.pick(dc.ages) });
   const startAge = p.age;
-  const rec = { gtype: p.gtype, startAge, startOvr: overall(p), years: [], nearAge: null, near5Age: null, mainAge: null, peakOvr: 0, peakAge: 0, injuries: 0 };
+  const rec = { gtype: p.gtype, startAge, startOvr: overall(p), years: [], nearAge: null, near5Age: null, mainAge: null, peakOvr: 0, peakAge: 0, injuries: 0, star: !!p.star };
   const W = weeksPerYear();
   while (p.age <= LAST_AGE) {
     let gain = 0;
@@ -104,6 +104,8 @@ for (const dc of CONFIG.draftClasses) {
   const first = recs.map((r) => r.years[0].gain);
   const first3 = recs.map((r) => r.years.slice(0, 3).reduce((s, y) => s + y.gain, 0) / 3);
   console.log(`\n■ ${dc.name}（${dc.ages.join("か")}歳・初期${dc.avg}・伸びしろ${dc.potential.join("〜")}）`);
+  const big = (t) => recs.filter((r) => r.peakOvr >= t).length / recs.length;
+  console.log(`  最高能力 80以上 ${pct(big(80))}・85以上 ${pct(big(85))}・90以上 ${pct(big(90))}（大器 ${pct(recs.filter((r) => r.star).length / recs.length)}、大器の最高 平均${mean(recs.filter((r) => r.star).map((r) => r.peakOvr)).toFixed(1)}・${median(recs.filter((r) => r.star).map((r) => r.peakAge))}歳）`);
   console.log(`  1年目の伸び 合計${mean(first).toFixed(1)}（1項目${(mean(first) / 6).toFixed(1)}） / 最初の3年の平均 ${mean(first3).toFixed(1)} / ケガ 年${(mean(recs.map((r) => r.injuries / r.yearsPlayed))).toFixed(2)}回`);
   for (const gt of CONFIG.growthTypes) {
     const g = recs.filter((r) => r.gtype === gt);

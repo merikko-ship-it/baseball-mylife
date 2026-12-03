@@ -25,8 +25,12 @@ export function createHero(L, rng, o, cfg = CONFIG) {
   const profile = cfg.league.positionProfile[o.pos] || {};
   // 素質：伸びしろの中心を選手ごとに1つ決める（当たり外れを大きくする）
   const [lo, hi] = dc.potential;
-  const talent = Math.min(hi, lo + Math.floor(Math.pow(rng.next(), dc.talentSkew || 1) * (hi - lo + 1)));
+  let talent = Math.min(hi, lo + Math.floor(Math.pow(rng.next(), dc.talentSkew || 1) * (hi - lo + 1)));
+  // 大器：ドラフト順位や学歴に関係なく、同じ確率で飛び抜けた素質を持つ
+  p.star = rng.chance(H.star.chance);
+  if (p.star) talent = rng.int(H.star.talent[0], H.star.talent[1]);
   p.talent = talent;
+  p.startAge = age;
   p.longevity = dc.longevity || 0;
   for (const k of cfg.ability.keys) {
     let v = dc.avg + rng.gauss() * H.abilitySd + (profile[k] || 0) + (type.bonus[k] || 0);
