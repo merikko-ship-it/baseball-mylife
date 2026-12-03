@@ -11,7 +11,7 @@ export function titleScreen(app) {
     body: [
       h("div", { class: "title-hero" },
         h("div", { class: "logo" }, h("span", {}, "BASEBALL MY LIFE"), "野球マイライフ"),
-        h("p", {}, "ドラフトで入団して、引退までのプロ野球人生を送ろう")),
+        h("p", {}, h("span", { class: "phrase" }, "ドラフトで入団して、"), h("span", { class: "phrase" }, "引退までのプロ野球人生を送ろう"))),
       button("はじめから", () => app.go("slots", { mode: "new" })),
       button("つづきから", () => app.go("slots", { mode: "load" }), "btn secondary", { disabled: !hasSave }),
       button("セーブ管理", () => app.go("manage"), "btn secondary"),

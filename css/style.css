@@ -517,12 +517,14 @@ textarea.input { min-height: 120px; font-size: 13px; font-family: ui-monospace, 
 .tab[aria-current="page"] { color: var(--navy); font-weight: 700; }
 
 /* ---- 新聞（スロットスポーツ） ---- */
-.paper { background: #fffdf7; border: 1px solid #e6dfc8; border-radius: 6px; padding: 10px 14px 12px; margin-bottom: 8px; box-shadow: 0 1px 0 #e6dfc8; font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; }
+.paper { background: #fffdf7; border: 1px solid #e6dfc8; border-radius: 6px; padding: 10px 14px 12px; margin-bottom: 8px; box-shadow: 0 1px 0 #e6dfc8; font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; container-type: inline-size; }
 .paper-mast { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 3px double #b91c1c; padding-bottom: 4px; margin-bottom: 8px; }
 .paper-name { font-family: -apple-system, "Hiragino Sans", sans-serif; font-weight: 900; font-size: 18px; color: #b91c1c; letter-spacing: 0.08em; font-style: italic; }
 .paper-date { font-size: 11px; color: var(--muted); font-family: -apple-system, sans-serif; }
 .paper-head { margin: 4px 0 2px; font-size: 24px; line-height: 1.25; font-weight: 900; color: #111; font-family: -apple-system, "Hiragino Sans", sans-serif; }
-.paper-head.big { font-size: 30px; color: #b91c1c; }
+.paper-head { font-size: min(24px, calc(100cqw / (var(--head-len, 1) + 0.3))); }
+.paper-head.big { font-size: min(30px, calc(100cqw / (var(--head-len, 1) + 0.3))); color: #b91c1c; }
+.paper-head .phrase { display: inline-block; max-width: 100%; margin-right: 0.3em; }
 .paper-sub { margin: 0 0 6px; font-weight: 700; font-size: 15px; border-left: 4px solid #111; padding-left: 8px; }
 .paper-body p { margin: 0 0 4px; font-size: 14px; line-height: 1.6; text-indent: 1em; }
 .paper-box { margin-top: 8px; padding: 6px 10px; background: #f3efe2; border-radius: 4px; font-size: 13px; font-family: -apple-system, sans-serif; }
@@ -560,3 +562,6 @@ body.dark .sticky-cta { background: none; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+/* 語句の途中で改行しない（収まらないときだけ語句の間で折り返す） */
+.phrase { display: inline-block; max-width: 100%; }

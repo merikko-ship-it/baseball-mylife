@@ -116,7 +116,13 @@ function issueFront(G, x) {
   return [
     h("section", { class: "paper" },
       h("div", { class: "paper-mast" }, h("span", { class: "paper-name" }, PAPER_NAME), h("span", { class: "paper-date" }, `${weekLabel(x.year, Math.min(x.week, 40))}${x.kind === "weekly" ? "・週末号" : ""}`)),
-      h("h2", { class: "paper-head" + (x.pr <= 3 ? " big" : "") }, x.head),
+      // 見出しは空白で区切った語句ごとに改行する（「首位シ／トラス」のように名前の途中で切れないように）
+      // いちばん長い語句が1行に収まるように、文字を小さくする（全角1文字＝1em として、紙面の幅から決める）
+      (() => {
+        const phrases = x.head.split(/[ 　]+/);
+        const len = Math.max(...phrases.map((t) => [...t].reduce((n, c) => n + (/[\x20-\x7e]/.test(c) ? 0.6 : 1), 0)));
+        return h("h2", { class: "paper-head" + (x.pr <= 3 ? " big" : ""), style: `--head-len:${len.toFixed(1)}` }, phrases.map((t) => h("span", { class: "phrase" }, t)));
+      })(),
       h("p", { class: "paper-sub" }, x.sub),
       h("div", { class: "paper-body" }, x.body.map((t) => h("p", {}, t))),
       h("div", { class: "paper-box" },

@@ -17,6 +17,13 @@ export function contractScreen(app) {
   const pct = Math.round(((c.offer - c.before) / c.before) * 100);
   const done = async (msg) => { await app.save(); if (msg) await alertDialog(msg); app.go("home"); };
 
+  // 2度押し（iPhone のダブルタップなど）で、終わった交渉をもう一度しないように
+  let busy = false;
+  const once = (fn) => async () => {
+    if (busy || c.done) return;
+    busy = true;
+    try { await fn(); } finally { busy = false; }
+  };
   const body = [
     h("section", { class: "card hero-card" },
       avatar(p, { size: 56, condition: p.life.condition }),
@@ -28,15 +35,16 @@ export function contractScreen(app) {
       h("div", { class: "offer-amount" }, money(c.offer)),
       h("div", { class: pct >= 0 ? "up" : "down" }, `今の年俸 ${money(c.before)} から ${pct >= 0 ? "+" : ""}${pct}%${c.raised ? "（増額に応じてくれた）" : ""}`)),
     h("div", { class: "sticky-cta" },
-      button("サインする", async () => { signContract(G); await done(`${money(c.offer)}でサインした。来季から新しい年俸です。`); }),
+      button("サインする", once(async () => { signContract(G); await done(`${money(c.offer)}でサインした。来季から新しい年俸です。`); })),
       h("div", { class: "btn-row" },
-        button(c.asked ? "増額は求めた" : "増額を求める", async () => {
+        button(c.asked ? "増額は求めた" : "増額を求める", once(async () => {
+          if (c.asked) return;
           const r = askRaise(G, G.rng);
           await app.save();
           await alertDialog(r.ok ? `球団が応じてくれた。提示額は${money(r.offer)}に上がった。` : `「今の評価ではこれが精一杯だ」…断られた。監督の信頼度が少し下がった（${W.ask.failTrust}）。`);
           app.refresh();
-        }, "btn small secondary", { disabled: c.asked }),
-        button(c.holds >= W.holdMax || lastWeek ? "もう保留できない" : `保留（あと${W.holdMax - c.holds}回）`, async () => { holdContract(G); await done("保留した。来週また交渉する。"); }, "btn small secondary", { disabled: c.holds >= W.holdMax || lastWeek }))),
+        }), "btn small secondary", { disabled: c.asked }),
+        button(c.holds >= W.holdMax || lastWeek ? "もう保留できない" : `保留（あと${W.holdMax - c.holds}回）`, once(async () => { if (c.holds >= W.holdMax || lastWeek) return; holdContract(G); await done("保留した。来週また交渉する。"); }), "btn small secondary", { disabled: c.holds >= W.holdMax || lastWeek }))),
   ];
   return { title: "契約更改", sub: weekLabel(G.L.year, G.week), body };
 }
