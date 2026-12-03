@@ -23,11 +23,14 @@ export function createHero(L, rng, o, cfg = CONFIG) {
   // 架空選手と同じ形で作ってから、主人公用に上書きする
   const p = createPlayer(L, rng, { role: "f", pos: o.pos, age, level: dc.avg, typeWeights: dc.typeWeights }, cfg);
   const profile = cfg.league.positionProfile[o.pos] || {};
+  // 素質：伸びしろの中心を選手ごとに1つ決める（当たり外れを大きくする）
+  const talent = rng.int(dc.potential[0], dc.potential[1]);
+  p.talent = talent;
   for (const k of cfg.ability.keys) {
     let v = dc.avg + rng.gauss() * H.abilitySd + (profile[k] || 0) + (type.bonus[k] || 0);
     p.ab[k] = Math.round(clamp(v, cfg.ability.min, 95));
     const genius = p.gtype === "genius";
-    let pot = rng.int(dc.potential[0], dc.potential[1]) + (type.bonus[k] ? H.typePotentialBonus : 0);
+    let pot = talent + rng.int(-H.potentialSpread, H.potentialSpread) + (type.bonus[k] ? H.typePotentialBonus : 0);
     if (genius) pot += cfg.genius.potentialBonus;
     p.pot[k] = Math.round(clamp(Math.max(pot, p.ab[k] + H.potentialMinRoom), cfg.ability.min, genius ? cfg.genius.potentialCap : 99));
   }
