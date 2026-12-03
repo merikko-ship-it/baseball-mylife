@@ -24,7 +24,8 @@ export function createHero(L, rng, o, cfg = CONFIG) {
   const p = createPlayer(L, rng, { role: "f", pos: o.pos, age, level: dc.avg, typeWeights: dc.typeWeights }, cfg);
   const profile = cfg.league.positionProfile[o.pos] || {};
   // 素質：伸びしろの中心を選手ごとに1つ決める（当たり外れを大きくする）
-  const talent = rng.int(dc.potential[0], dc.potential[1]);
+  const [lo, hi] = dc.potential;
+  const talent = Math.min(hi, lo + Math.floor(Math.pow(rng.next(), dc.talentSkew || 1) * (hi - lo + 1)));
   p.talent = talent;
   for (const k of cfg.ability.keys) {
     let v = dc.avg + rng.gauss() * H.abilitySd + (profile[k] || 0) + (type.bonus[k] || 0);
