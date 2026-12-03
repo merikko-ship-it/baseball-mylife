@@ -1,7 +1,7 @@
 import { Rng } from "../src/core/rng.js";
 import { CONFIG } from "../src/core/config.js";
 import { newCareer, heroOf, advanceWeek } from "../src/core/career.js";
-import { evaluate, offerFor, signContract, askRaise, holdContract, closeContract, contractPending, refreshOldOffer } from "../src/core/hero/contract.js";
+import { evaluate, offerFor, salaryValue, signContract, askRaise, holdContract, closeContract, contractPending, refreshOldOffer } from "../src/core/hero/contract.js";
 import { gameIssue, issueList, milestonesCrossed } from "../src/core/newspaper.js";
 import { serialize, deserialize } from "../src/core/save.js";
 import { blankBatting } from "../src/core/league/stats.js";
@@ -22,7 +22,7 @@ export const tests = {
     ok(p.life.money > m0 - CONFIG.money.equipmentPerYear, "給料が入っていない");
   },
 
-  "評価点：出場・打撃・タイトルで上がり、0〜100に収まる": () => {
+  "評価点：出場・打撃・タイトルで上がり、0より下にはならない（上は頭打ちなし）": () => {
     const G = newCareer("eval", HERO);
     const p = heroOf(G);
     const s = { ...blankBatting(), g: 143, pa: 600, ab: 520, h: 170, d: 30, hr: 30, bb: 70 };
@@ -30,7 +30,7 @@ export const tests = {
     p.titles.push({ year: G.L.year, name: "首位打者" });
     const e2 = evaluate(p, G.L, s);
     ok(e2.score >= e1.score, "タイトルで上がらない");
-    ok(e1.score >= 0 && e1.score <= 100 && e2.score <= 100);
+    ok(e1.score >= 0 && e2.score > e1.score);
     const none = evaluate(p, G.L, null);
     ok(none.score < e1.score);
   },
@@ -56,14 +56,16 @@ export const tests = {
     // 評価が高いと目安へ大きく近づく（低い年俸からでも一気に上がる）。下がるのは最大25%
     ok(offerFor(1200, 60, false).offer >= 4000, `活躍した若手 ${offerFor(1200, 60, false).offer}`);
     ok(offerFor(1200, 31, false).offer > 1500, "守備の名手をとった若手が数%しか上がらない");
-    equal(offerFor(10000, 100, false).offer, Math.round((10000 + (CONFIG.contract.maxSalary - 10000) * CONFIG.contract.upShare) / 10) * 10);
+    equal(offerFor(10000, 100, false).offer, Math.round((10000 + (salaryValue(100) - 10000) * CONFIG.contract.upShare) / 10) * 10);
     equal(offerFor(1000, 100, false).offer, 1000 * (1 + CONFIG.contract.maxRate), "1年で上がるのは最大7倍");
     // 全試合出場・守備の名手の捕手（評価点およそ70）は、1,280万から8,000万前後へ
     const big = offerFor(1280, 70, false).offer;
     ok(big >= 6500 && big <= 9500, `全試合出場の若手 ${big}`);
     equal(offerFor(30000, 0, false).rate, -0.25);
     ok(offerFor(30000, 40, false).offer > 30000 * 0.75 - 1, "下がりすぎ");
-    ok(offerFor(50000, 100, false).offer <= CONFIG.contract.maxSalary);
+    // 年俸の上限はない：評価点が100を超える大活躍なら、5億からさらに上がる
+    ok(offerFor(50000, 130, false).offer > 50000, "5億で頭打ち");
+    equal(salaryValue(120), 50000 + 20 * CONFIG.contract.beyondPer);
     equal(offerFor(500, 0, false).offer, CONFIG.minSalary);
     equal(offerFor(300, 0, true).offer, CONFIG.ikusei.minSalary);
   },

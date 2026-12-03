@@ -281,12 +281,13 @@ export function summaryScreen(app) {
     body.push(h("div", { class: (up ? "banner" : "banner red") + " banner-avatar" }, avatar(p, { size: 48, condition: p.life.condition }),
       h("div", {}, h("strong", {}, `${up ? "🎉 " : ""}${s.status.reason}`), h("br"), `${STATUS_ICON[s.status.from]} ${statusName(s.status.from)} → ${STATUS_ICON[s.status.to]} ${statusName(s.status.to)}`)));
   }
-  // お知らせは大事な順に3つまで（残りは「できごと」で見られる）
+  // お知らせは大事な順に3つまで。残りは「ほか○件」を押すとその場で開く（新聞 › できごと にも残る）
   const ORDER = { awaken: 0, injury: 1, title: 2, lesson: 3, skill: 4, winter: 5, allStar: 6, coach: 7 };
   const news = s.news.filter((n) => n.type !== "status").sort((a, b) => (ORDER[a.type] ?? 9) - (ORDER[b.type] ?? 9));
   const room = s.status ? 2 : 3;
-  for (const n of news.slice(0, room)) body.push(h("div", { class: n.type === "injury" ? "banner red small" : "banner small" }, `${NEWS_ICON[n.type] || "📣"} ${n.text}`));
-  if (news.length > room) body.push(h("p", { class: "muted small", style: "margin:-4px 4px 8px" }, `ほか${news.length - room}件のできごと（下の「できごと」で見られます）`));
+  const banner = (n) => h("div", { class: n.type === "injury" ? "banner red small" : "banner small" }, `${NEWS_ICON[n.type] || "📣"} ${n.text}`);
+  for (const n of news.slice(0, room)) body.push(banner(n));
+  if (news.length > room) body.push(h("details", { class: "more-news" }, h("summary", {}, `ほか${news.length - room}件のできごと`), ...news.slice(room).map(banner)));
 
   // 練習と今週の成績（1枚）
   const gains = Object.entries(rep.gains);

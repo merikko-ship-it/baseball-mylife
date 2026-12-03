@@ -565,3 +565,11 @@ body.dark .sticky-cta { background: none; }
 
 /* 語句の途中で改行しない（収まらないときだけ語句の間で折り返す） */
 .phrase { display: inline-block; max-width: 100%; }
+
+/* 週のまとめの「ほか○件のできごと」（押すとその場で開く） */
+.more-news { margin: -4px 0 8px; }
+.more-news summary { color: var(--muted); font-size: 13px; padding: 4px; cursor: pointer; list-style: none; }
+.more-news summary::-webkit-details-marker { display: none; }
+.more-news summary::after { content: " ▼"; font-size: 10px; }
+.more-news[open] summary::after { content: " ▲"; }
+.more-news .banner { margin-top: 6px; }

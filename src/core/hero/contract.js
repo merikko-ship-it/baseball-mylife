@@ -33,7 +33,7 @@ export function evaluate(p, L, season, cfg = CONFIG, farm = null) {
   }
   if (L.allStar && L.allStar.year === L.year && L.allStar.rosters.some((r) => r.includes(p.id))) add("オールスター出場", S.allStar);
   add(`監督の信頼度 ${Math.round(p.life.trust)}`, p.life.trust * S.trustMul);
-  const score = clamp(parts.reduce((a, b) => a + b.value, 0), 0, 100);
+  const score = Math.max(0, parts.reduce((a, b) => a + b.value, 0)); // 上は頭打ちなし（100を超える大活躍もある）
   return { score: Math.round(score * 10) / 10, parts };
 }
 
@@ -43,9 +43,11 @@ export function salaryValue(score, cfg = CONFIG) {
   if (score <= t[0][0]) return t[0][1];
   for (let i = 1; i < t.length; i++) {
     const [s1, v1] = t[i], [s0, v0] = t[i - 1];
-    if (score <= s1) return Math.min(cfg.contract.maxSalary, v0 * Math.pow(v1 / v0, (score - s0) / (s1 - s0)));
+    if (score <= s1) return v0 * Math.pow(v1 / v0, (score - s0) / (s1 - s0));
   }
-  return Math.min(cfg.contract.maxSalary, t[t.length - 1][1]);
+  // 表の最後（評価点100・5億）より上は、1点ごとに beyondPer ずつ
+  const [sl, vl] = t[t.length - 1];
+  return vl + (score - sl) * cfg.contract.beyondPer;
 }
 
 /** 評価点から提示額（万円）：今の年俸から目安へ近づける */
@@ -55,7 +57,7 @@ export function offerFor(salary, score, ikusei, cfg = CONFIG) {
   let target = value > salary ? salary + (value - salary) * C.upShare : salary - (salary - value) * C.downShare;
   target = clamp(target, salary * (1 + C.minRate), salary * (1 + C.maxRate));
   const min = ikusei ? cfg.ikusei.minSalary : cfg.minSalary;
-  const max = ikusei ? cfg.ikusei.maxSalary : C.maxSalary;
+  const max = ikusei ? cfg.ikusei.maxSalary : Infinity; // 支配下は上限なし
   const offer = Math.min(max, Math.max(min, Math.round(target / 10) * 10));
   return { rate: salary ? offer / salary - 1 : 0, offer, value: Math.round(value / 10) * 10 };
 }
@@ -78,7 +80,7 @@ export function refreshOldOffer(G, cfg = CONFIG) {
   if (!c || c.done || c.value != null) return false;
   const o = offerFor(c.before, c.score, p.ikusei, cfg);
   let offer = o.offer;
-  if (c.raised) offer = Math.min(cfg.contract.maxSalary, Math.round((offer * (1 + cfg.contract.ask.extra)) / 10) * 10);
+  if (c.raised) offer = Math.round((offer * (1 + cfg.contract.ask.extra)) / 10) * 10;
   Object.assign(c, { offer, rate: c.before ? offer / c.before - 1 : 0, value: o.value });
   return true;
 }
@@ -102,7 +104,7 @@ export function askRaise(G, rng, cfg = CONFIG) {
   c.asked = true;
   const chance = clamp((c.score - cfg.contract.raiseCenter) / 70, A.chanceMin, A.chanceMax);
   if (rng.chance(chance)) {
-    c.offer = Math.min(cfg.contract.maxSalary, Math.round((c.offer * (1 + A.extra)) / 10) * 10);
+    c.offer = p.ikusei ? Math.min(cfg.ikusei.maxSalary, Math.round((c.offer * (1 + A.extra)) / 10) * 10) : Math.round((c.offer * (1 + A.extra)) / 10) * 10;
     c.raised = true;
     return { ok: true, offer: c.offer };
   }
