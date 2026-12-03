@@ -9,6 +9,29 @@ function byAge(table, age) {
 }
 
 /**
+ * 今の上限：本当の伸びしろ（p.pot）のうち、年齢と成長の型で開いている分まで。
+ * potBase（入団時の能力）がない古いセーブは、本当の伸びしろをそのまま使う
+ */
+export function potOpenRate(p, cfg = CONFIG) {
+  const t = cfg.hero.potOpen[p.gtype] || cfg.hero.potOpen.normal;
+  if (p.age <= t[0][0]) return t[0][1];
+  for (let i = 1; i < t.length; i++) {
+    const [a1, v1] = t[i], [a0, v0] = t[i - 1];
+    if (p.age <= a1) return v0 + ((v1 - v0) * (p.age - a0)) / (a1 - a0);
+  }
+  return 1;
+}
+
+export function capOf(p, k, cfg = CONFIG) {
+  if (!p.potBase || p.potBase[k] === undefined) return p.pot[k];
+  const base = Math.min(p.potBase[k], p.pot[k]);
+  return base + (p.pot[k] - base) * potOpenRate(p, cfg);
+}
+
+/** 今の上限に届いているか */
+export const atCap = (p, k, cfg = CONFIG) => p.ab[k] >= capOf(p, k, cfg) - 1e-9;
+
+/**
  * 当たりやすさ（0 が普通。プラスほど金・虹が出やすい）
  * @param {object} p 主人公
  * @param {string[]} keys 伸ばす能力
@@ -17,7 +40,7 @@ function byAge(table, age) {
 export function slotLuck(p, keys, bonus = 0, cfg = CONFIG) {
   const K = cfg.slot.luck, life = p.life;
   let room = 0;
-  for (const k of keys) room += Math.max(0, p.pot[k] - p.ab[k]);
+  for (const k of keys) room += Math.max(0, p.pot[k] - p.ab[k]); // 当たりやすさは本当の伸びしろまでの距離で
   room /= Math.max(1, keys.length);
   return (
     K.condition[life.condition] +
@@ -59,10 +82,11 @@ export function growthMultiplier(p, cfg = CONFIG) {
  */
 export function abilityGain(p, key, spin, mul, cfg = CONFIG) {
   const S = cfg.slot;
-  const room = p.pot[key] - p.ab[key];
+  // 伸びが鈍るのは本当の伸びしろの近くだけ。年齢でまだ開いていない上限は、そこで止めるだけ
+  const room = capOf(p, key, cfg) - p.ab[key];
   if (room <= 0) return spin.tier === "rainbow" ? S.atCapRainbow : 0;
   let g = spin.value * mul * growthMultiplier(p, cfg);
-  if (room < S.nearCapRange) g *= S.nearCapMul;
+  if (p.pot[key] - p.ab[key] < S.nearCapRange) g *= S.nearCapMul;
   // 上限は超えない（上限に届いたら、そこで止める）
   return clamp(g, 0, room);
 }

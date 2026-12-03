@@ -3,7 +3,7 @@
 import { CONFIG } from "../config.js";
 import { clamp } from "../league/player.js";
 import { weekInfo } from "../calendar.js";
-import { slotLuck, spinSlot, abilityGain } from "./slot.js";
+import { slotLuck, spinSlot, abilityGain, atCap } from "./slot.js";
 import { practiceCue, injuryMul, recoveryBonus } from "../league/skills.js";
 
 export function actionById(id, cfg = CONFIG) {
@@ -101,7 +101,10 @@ export function practiceWeek(p, rng, o, cfg = CONFIG) {
       }
     }
     rep.spin = { index: spin.index, value: spin.value, tier: spin.tier };
-    rep.skillEvents = practiceCue(p, rng, keys, spin, cfg); // 金・虹で特殊能力のきっかけ
+    // 金・虹で特殊能力のきっかけ。今の上限に届いた能力の練習は、ふつうの目でもきっかけになることがある
+    rep.atCap = a.grows !== "winter" && keys.length > 0 && keys.every((k) => atCap(p, k, cfg));
+    rep.skillEvents = practiceCue(p, rng, keys, spin, cfg, rep.atCap);
+    if (rep.atCap) rep.capOpening = keys.some((k) => p.pot[k] - p.ab[k] > 0.5); // まだ本当の上限ではない
     const L = life.slotLog;
     L.spins++;
     if (spin.tier === "gold") L.gold++;

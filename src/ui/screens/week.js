@@ -6,6 +6,7 @@ import { heroOf, startWeek, nextGame, finishWeek, weekIsWatchable, chooseRetire 
 import { abilityName, statusName, conditionName, team, teamShort, gameLine, batLine, shortLine, leagueName, f3, money, ACTION_ICON, CONDITION_ICON, STATUS_ICON, NEWS_ICON } from "../format.js";
 import { avatar } from "../avatar.js";
 import { lineOps } from "../../core/hero/trust.js";
+import { atCap as isAtCap } from "../../core/hero/slot.js";
 
 // ---------------------------------------------------------------- 週の流れ
 
@@ -50,6 +51,7 @@ function noGainText(rep) {
   const a = CONFIG.actions.find((x) => x.id === rep.action);
   const keys = a && a.grows && a.grows !== "choose" ? Object.keys(a.grows) : rep.target ? [rep.target] : [];
   const names = keys.map(abilityName).join("・");
+  if (rep.atCap) return `${names || "この能力"}は今の上限に届いている。練習の成果は特殊能力のきっかけに回る${rep.capOpening ? "（上限は年齢とともに広がる）" : ""}`;
   return names ? `${names}は、これ以上は伸びにくいようだ…` : "今週は伸びなかった";
 }
 
@@ -61,13 +63,15 @@ function noGainText(rep) {
 function gainLine(k, v, p) {
   const now = p.ab[k];
   const before = Math.floor(now - v + 1e-9), after = Math.floor(now + 1e-9);
-  const atCap = now >= p.pot[k] - 1e-9;
+  const full = now >= p.pot[k] - 1e-9; // 本当の伸びしろの上限
+  const atCap = full || isAtCap(p, k); // 今の上限（年齢とともに広がる）
+  const capText = full ? "伸びしろの上限" : "今の上限（年齢とともに広がる）";
   const note = (t) => h("span", { class: "muted small", style: "font-weight:400;margin-left:6px" }, t);
-  if (after > before) return h("div", { class: "gain" }, `${abilityName(k)} +${after - before}`, note(`（${before} → ${after}${atCap ? "・伸びしろの上限" : ""}）`));
+  if (after > before) return h("div", { class: "gain" }, `${abilityName(k)} +${after - before}`, note(`（${before} → ${after}${atCap ? `・${capText}` : ""}）`));
   const frac = Math.min(0.99, now - after);
   return h("div", { class: "gain" }, `${abilityName(k)} ${after}`,
     h("span", { class: "gauge", "aria-label": `次の1まで ${Math.round(frac * 100)}%` }, h("span", { style: `width:${Math.round(frac * 100)}%` })),
-    note(atCap ? "伸びしろの上限" : "次の+1まで"));
+    note(atCap ? capText : "次の+1まで"));
 }
 
 /** 先輩との親密度が変わった週だけ、変化を1行で（指導を受けて0に戻った週は、お知らせの方に出る） */

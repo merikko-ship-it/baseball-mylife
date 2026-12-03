@@ -3,7 +3,7 @@ import { CONFIG, weeksPerYear } from "../src/core/config.js";
 import { weekInfo, leagueDaysForWeek, weekLabel } from "../src/core/calendar.js";
 import { createLeague } from "../src/core/league/season.js";
 import { createHero } from "../src/core/hero/create.js";
-import { slotProbabilities, abilityGain } from "../src/core/hero/slot.js";
+import { slotProbabilities, abilityGain, capOf } from "../src/core/hero/slot.js";
 import { playWeek, availableActions, needsConfirm, heroYearEnd } from "../src/core/hero/week.js";
 import { ok, equal } from "./assert.js";
 
@@ -18,6 +18,36 @@ function newHero(seed = "hero", draftClass = "hs1") {
 }
 
 export const tests = {
+
+  "伸びしろ：若いうちは一部だけ開いていて、年齢とともに開く。晩成は遅くまで開き続ける": () => {
+    const { p } = newHero("open");
+    p.potBase.contact = 40; p.pot.contact = 80;
+    const capAt = (age, gtype) => { p.age = age; p.gtype = gtype; return capOf(p, "contact"); };
+    ok(capAt(18, "normal") < capAt(22, "normal") && capAt(22, "normal") < capAt(27, "normal"), "年齢とともに開かない");
+    equal(capAt(30, "normal"), 80);
+    ok(capAt(24, "late") < capAt(24, "early"), "晩成の方が開くのが遅くない");
+    // 今の上限では止まり、虹のときだけ +1
+    p.age = 18; p.gtype = "normal";
+    p.ab.contact = capOf(p, "contact");
+    equal(abilityGain(p, "contact", { value: 8, tier: "gold" }, 1), 0);
+    // 古いセーブ（potBase なし）は本当の伸びしろをそのまま使う
+    delete p.potBase;
+    equal(capOf(p, "contact"), 80);
+  },
+
+  "上限に届いた能力の練習は、ふつうの目でも特殊能力のきっかけになる": () => {
+    const { rng, p } = newHero("capcue");
+    p.age = 30;
+    p.ab.mental = p.pot.mental;
+    let cues = 0;
+    for (let i = 0; i < 40; i++) {
+      p.life.fatigue = 0;
+      const r = playWeek(p, rng, { week: OFF_WEEK, action: "mental" });
+      ok(r.atCap, "上限に届いていない");
+      cues += (r.skillEvents || []).length;
+    }
+    ok(cues >= 3, `きっかけ ${cues}回`);
+  },
 
   "治療院：お金を払えばケガ中でも通えて、1週早く治る": () => {
     const { rng, p } = newHero("care");
@@ -88,6 +118,7 @@ export const tests = {
   "スロット：上限の近くで伸びが落ち、上限では虹のときだけ+1": () => {
     const { p } = newHero();
     p.age = 25; p.gtype = "normal";
+    delete p.potBase; // 年齢で開く仕組みは別のテストで。ここでは本当の伸びしろだけを見る
     const spin = { value: 8, tier: "gold" };
     p.pot.contact = 80;
     p.ab.contact = 50;

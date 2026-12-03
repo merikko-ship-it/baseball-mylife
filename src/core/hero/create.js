@@ -47,6 +47,8 @@ export function createHero(L, rng, o, cfg = CONFIG) {
     p.pot[k] = Math.round(clamp(Math.max(pot, p.ab[k] + H.potentialMinRoom), cfg.ability.min, genius ? cfg.genius.potentialCap : 99));
   }
 
+  p.potBase = { ...p.ab }; // 伸びしろが年齢とともに開くときの起点（hero/slot.js の capOf）
+
   // 特殊能力：タイプに合った段階型を1つ C で。まれにマイナス型を1つ
   const TYPE_SKILL = { contact: "vsLefty", power: "durable", speed: "stealing", fielding: "throwing" };
   p.skills = { [TYPE_SKILL[type.id]]: "C" };

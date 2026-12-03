@@ -126,9 +126,10 @@ export function rollNpcSkills(rng, p, cfg = CONFIG) {
  * @param keys その練習で伸ばした能力
  * @returns できごとの一覧 [{ type: "cue"|"learn"|"remove"|"super", id, name, text, have, need }]
  */
-export function practiceCue(p, rng, keys, spin, cfg = CONFIG) {
-  if (spin.tier === "normal") return [];
+export function practiceCue(p, rng, keys, spin, cfg = CONFIG, atCap = false) {
   const C = cfg.skills.cue;
+  const capCue = atCap && spin.tier === "normal" && rng.chance(C.atCap);
+  if (spin.tier === "normal" && !capCue) return [];
   const events = [];
   p.skills = p.skills || {};
   p.life.cues = p.life.cues || {};
@@ -160,7 +161,7 @@ export function practiceCue(p, rng, keys, spin, cfg = CONFIG) {
   // すでにきっかけのある能力に寄せる（散らばって、いつまでも覚えられないのを防ぐ）
   const started = cand.filter((x) => (p.life.cues[x.id] || 0) > 0).sort((a, b) => p.life.cues[b.id] - p.life.cues[a.id]);
   const d = started.length && rng.chance(C.focus) ? started[0] : rng.pick(cand);
-  const add = spin.tier === "rainbow" ? C.rainbow : C.gold;
+  const add = spin.tier === "rainbow" ? C.rainbow : spin.tier === "gold" ? C.gold : 1;
   p.life.cues[d.id] = (p.life.cues[d.id] || 0) + add;
   if (p.life.cues[d.id] >= C.threshold) {
     p.life.cues[d.id] = 0;

@@ -5,15 +5,16 @@ import { overall, clamp } from "../league/player.js";
 import { teamPlayers } from "../league/season.js";
 import { skillDef, grade, has } from "../league/skills.js";
 import { lineOps } from "./trust.js";
+import { capOf } from "./slot.js";
 
 const abilityName = (k, cfg) => cfg.ability.names[k];
-const room = (p, k) => p.pot[k] - p.ab[k];
+const room = (p, k) => capOf(p, k) - p.ab[k];
 
 /** 能力を伸ばす（伸びしろの上限まで。練習と同じく、上限の近くでは伸びが落ちる）。実際に伸びた量を返す */
 function raise(p, k, amount, cfg) {
-  const cap = Math.max(p.pot[k], p.ab[k]);
+  const cap = Math.max(capOf(p, k, cfg), p.ab[k]);
   const before = p.ab[k];
-  if (cap - before < cfg.slot.nearCapRange) amount *= cfg.slot.nearCapMul;
+  if (p.pot[k] - before < cfg.slot.nearCapRange) amount *= cfg.slot.nearCapMul;
   p.ab[k] = Math.min(cfg.ability.max, Math.min(cap, p.ab[k] + amount));
   return p.ab[k] - before;
 }

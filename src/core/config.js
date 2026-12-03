@@ -172,6 +172,14 @@ export const CONFIG = {
     star: { chance: 0.03, talent: [93, 99], lateBoost: 0.12 },
     potentialSpread: 4, // 伸びしろは「素質」（区分の幅から1つ選ぶ）を中心に、能力ごとに ±この幅でばらつく
     potentialMinRoom: 5, // 伸びしろは初期能力より最低これだけ上
+    // 伸びしろは年齢とともに開く：[年齢, 開いている割合]（入団時の能力から本当の伸びしろまでのうち、どこまで伸ばせるか。間は直線でつなぐ）
+    // 20代前半で頭打ちになりすぎたため（2026-12-03）。早熟は早く開ききり、晩成は20代後半まで開き続ける
+    potOpen: {
+      early: [[18, 0.5], [21, 0.75], [25, 1]],
+      normal: [[18, 0.4], [22, 0.65], [27, 1]],
+      late: [[18, 0.3], [23, 0.55], [29, 1]],
+      genius: [[18, 0.6], [21, 0.85], [24, 1]],
+    },
   },
 
   // ---- 監督の信頼度と起用 ----
@@ -280,7 +288,8 @@ export const CONFIG = {
     },
     // 主人公の覚え方：スロットの金で1、虹で2、きっかけがたまる。threshold で覚える（段階は1段上がる）
     // focus：すでにきっかけのある能力に寄せる確率
-    cue: { gold: 1, rainbow: 2, threshold: 3, focus: 0.6, removeMinusChance: 0.5, superOnRainbowChance: 0.35 },
+    // atCap：今の上限に届いた能力の練習は、ふつうの目でもこの確率できっかけ +1（伸びない分を特殊能力に回す。2026-12-03）
+    cue: { gold: 1, rainbow: 2, threshold: 3, atCap: 0.25, focus: 0.6, removeMinusChance: 0.5, superOnRainbowChance: 0.35 },
   },
 
   // ---- 一気に伸びるイベント ----
