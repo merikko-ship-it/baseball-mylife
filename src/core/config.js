@@ -282,6 +282,46 @@ export const CONFIG = {
   // お金（万円）：年俸は月割りで毎月入る。寮費は毎月、用具代は年のはじめに
   money: { dormPerMonth: 5, equipmentPerYear: 30 },
 
+  // ---- 生活とお金（第2弾 2d。2026-12-04 「お金の使い道がない」ため第3弾から前倒し）。金額は万円 ----
+  // 野球に効く使い道は「選んだら少し得をする」くらい。全部そろえても通算成績が1割増えない程度にする
+  life: {
+    // ファン数：一軍の試合に出るたび perGame、二軍は perFarmGame。年の終わりに評価点 × perScore。
+    // 増え方はイメージで変わる（× (0.5 + イメージ ÷ 120)。イメージ60で1倍）
+    fans: { start: 3000, startIkusei: 300, perGame: 30, perFarmGame: 3, perScore: 300, milestones: [10000, 50000, 100000, 300000, 1000000] },
+    image: { start: 60, min: 0, max: 100 },
+    // 契約更改の評価点に「人気」を足す：ファン10万人あたり perLakh 点、最大 max 点
+    contractFans: { perLakh: 4, max: 8 },
+    // 住まい：rent は月の家賃、price は買う家の値段（月の出費なし）。move は引っ越しの費用（家賃の3か月分）
+    //   rest：休養で取れる疲れの上乗せ（割合）、play：遊びのやる気の上乗せ、keepMotivation：やる気が下がりにくい
+    homes: [
+      { id: "dorm", name: "球団の寮", rent: 5, rest: 0, play: 0 },
+      { id: "mansion", name: "マンション", rent: 30, move: 90, rest: 0.15, play: 3 },
+      { id: "luxury", name: "高級マンション", rent: 120, move: 360, rest: 0.25, play: 5, keepMotivation: true },
+      { id: "house1", name: "一戸建て", price: 10000, rest: 0.3, play: 5, keepMotivation: true, fans: 5000 },
+      { id: "house2", name: "豪邸", price: 30000, rest: 0.3, play: 6, keepMotivation: true, fans: 15000 },
+      { id: "house3", name: "大豪邸", price: 80000, rest: 0.3, play: 8, keepMotivation: true, fans: 40000 },
+    ],
+    sellRate: 0.6, // 買った家を手放すと、値段のこれだけ戻る
+    // 専属スタッフ：年の初めに1年分（途中で雇うと残りの週の分）。お金が足りないと契約が切れる
+    staff: [
+      { id: "nutrition", name: "栄養士", perYear: 600, injuryMul: 0.8 },
+      { id: "trainer", name: "専属トレーナー", perYear: 1500, growthMul: 1.05, declineMul: 0.8 },
+      { id: "therapist", name: "専属の治療師", perYear: 1000, healMul: 0.75, recovery: 3 },
+    ],
+    // 特注の道具：1つ price、その年の終わりまで。1つごとに slotEach、3つそろうと setBonus をスロットの当たりやすさに足す
+    gear: {
+      price: 300, slotEach: 0.03, setBonus: 0.04,
+      items: { f: [["bat", "特注バット"], ["glove", "特注グラブ"], ["spikes", "特注スパイク"]], p: [["glove", "特注グラブ"], ["spikes", "特注スパイク"], ["shirt", "特注アンダーシャツ"]] },
+    },
+    // 車：買ったときにファンとやる気。遊びのやる気は持っている中でいちばん良い車の play。attention は週刊誌の目（L4 で使う）
+    cars: [
+      { id: "compact", name: "国産車", price: 300, fans: 500, motivation: 8, play: 2, attention: 0 },
+      { id: "sedan", name: "高級車", price: 1500, fans: 3000, motivation: 12, play: 4, attention: 1 },
+      { id: "super", name: "スーパーカー", price: 5000, fans: 10000, motivation: 18, play: 6, attention: 3 },
+    ],
+    keepMotivationMul: 0.5, // やる気が高いときに下がる速さ（keepMotivation の住まい）
+  },
+
   // ---- 契約更改（12月のオフ） ----
   contract: {
     week: 38, // この週から交渉できる（最後の週までに決まらなければ、その場でサイン）

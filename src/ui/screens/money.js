@@ -1,0 +1,110 @@
+// お金と暮らし（第2弾 2d）：住まい・専属スタッフ・特注の道具・車。計算は core/hero/life.js
+import { h, button, card, confirmDialog, alertDialog } from "../dom.js";
+import { CONFIG } from "../../core/config.js";
+import { weekLabel } from "../../core/calendar.js";
+import { heroOf } from "../../core/career.js";
+import {
+  homeDef, canMove, moveCost, moveHome, canHire, hireStaff, dismissStaff, staffCostNow,
+  gearItems, canBuyGear, buyGear, canBuyCar, buyCar, spendingList, fansText,
+} from "../../core/hero/life.js";
+import { money } from "../format.js";
+
+const pct = (x) => `${Math.round(x * 100)}%`;
+
+function homeEffect(x) {
+  const out = [];
+  if (x.rest) out.push(`休養 +${pct(x.rest)}`);
+  if (x.play) out.push(`遊びのやる気 +${x.play}`);
+  if (x.keepMotivation) out.push("やる気が下がりにくい");
+  if (x.fans) out.push(`ファン +${fansText(x.fans)}`);
+  return out.length ? out.join("・") : "ふつう";
+}
+
+function staffEffect(s) {
+  if (s.injuryMul) return `ケガのしやすさ ×${s.injuryMul}`;
+  if (s.growthMul) return `練習の伸び ×${s.growthMul}・衰え ×${s.declineMul}`;
+  if (s.healMul) return `ケガの週数 ×${s.healMul}・疲れが毎週 ${s.recovery} 多く取れる`;
+  return "";
+}
+
+/** 1行：名前と効き目、右に値段とボタン */
+function row(name, desc, price, action) {
+  return h("div", { class: "shop-row" },
+    h("div", { class: "shop-main" }, h("div", { class: "shop-name" }, name), h("div", { class: "muted small" }, desc)),
+    h("div", { class: "shop-side" }, price ? h("div", { class: "small shop-price" }, price) : null, action));
+}
+
+const chip = (text) => h("span", { class: "chip green" }, text);
+
+export function moneyScreen(app) {
+  const G = app.S.G;
+  const p = heroOf(G);
+  const life = p.life;
+  const L = CONFIG.life;
+
+  // 買う前に確かめ、買ったら保存して知らせる
+  const act = (question, fn) => async () => {
+    if (!(await confirmDialog(question, "はい"))) return;
+    let msg;
+    try { msg = fn(); } catch (e) { await alertDialog(String(e.message)); return; }
+    await app.save();
+    await alertDialog(msg);
+    app.refresh();
+  };
+  const buy = (label, ok, onclick) => button(ok.ok ? label : ok.reason, onclick, "btn small", { disabled: !ok.ok });
+
+  const spend = spendingList(p);
+  const perMonth = spend.reduce((a, b) => a + b.perMonth, 0);
+  const body = [
+    h("section", { class: "card info-grid" },
+      h("div", {}, h("span", { class: "muted small" }, "🏦 貯金"), h("div", { class: life.money < 0 ? "down" : "" }, money(life.money))),
+      h("div", {}, h("span", { class: "muted small" }, "💴 年俸"), h("div", {}, money(life.salary))),
+      h("div", {}, h("span", { class: "muted small" }, "📣 ファン"), h("div", {}, fansText(life.fans))),
+      h("div", {}, h("span", { class: "muted small" }, "✨ イメージ"), h("div", {}, String(Math.round(life.image))))),
+    card(`🧾 毎月の出費 ${money(Math.round(perMonth))}`,
+      h("dl", { class: "kv" }, spend.map((x) => [h("dt", {}, x.text), h("dd", {}, money(x.perMonth))])),
+      h("p", { class: "muted small", style: "margin:6px 0 0" }, "給料は月ごとに年俸の12分の1。専属スタッフは年の終わりに来年の1年分をまとめて払う（ここでは月割りで表示）")),
+  ];
+
+  // 住まい
+  const cur = homeDef(life.home);
+  body.push(card(`🏠 住まい：${cur.name}`, L.homes.map((x) => {
+    const here = x.id === life.home;
+    const c = moveCost(p, x.id);
+    const price = x.price ? money(x.price) : `月${money(x.rent)}`;
+    const ok = canMove(p, x.id);
+    const verb = x.price ? "買う" : x.id === "dorm" ? "戻る" : "引っ越す";
+    const q = x.price
+      ? `${x.name}を${money(x.price)}で買いますか？${c.back ? `\n今の${cur.name}は手放し、${money(c.back)}が戻ります。` : ""}`
+      : `${x.name}に移りますか？${x.move ? `\n引っ越しに${money(x.move)}かかり、毎月${money(x.rent)}の家賃が出ます。` : ""}${c.back ? `\n今の${cur.name}は手放し、${money(c.back)}が戻ります。` : ""}`;
+    return row(x.name, homeEffect(x), price, here ? chip("今の住まい") : buy(verb, ok, act(q, () => moveHome(p, x.id))));
+  }), h("p", { class: "muted small", style: "margin:6px 0 0" }, "家賃が払えなくなると寮に戻ります")));
+
+  // 専属スタッフ
+  body.push(card("👥 専属スタッフ", L.staff.map((s) => {
+    const on = !!life.staff[s.id];
+    const now = staffCostNow(s, G.week);
+    const action = on
+      ? button("やめる", act(`${s.name}との契約をやめますか？\n払った分は戻りません。`, () => dismissStaff(p, s.id)), "btn small secondary")
+      : buy("雇う", canHire(p, s.id, G.week), act(`${s.name}を雇いますか？\n今年の残りの分 ${money(now)} を払います。来年の分からは、年の終わりに${money(s.perYear)}ずつ。`, () => hireStaff(p, s.id, G.week)));
+    return row(s.name + (on ? "（契約中）" : ""), staffEffect(s), `年${money(s.perYear)}`, action);
+  })));
+
+  // 特注の道具
+  const items = gearItems(p);
+  body.push(card(`🧤 特注の道具（${life.gear.length}/${items.length}）`, items.map(([id, name]) => {
+    const have = life.gear.includes(id);
+    return row(name, "スロットの当たりが少し出やすい（今年の終わりまで）", money(L.gear.price),
+      have ? chip("今年の分あり") : buy("作る", canBuyGear(p, id), act(`${name}を${money(L.gear.price)}で作りますか？\n今年の終わりまで使えます。`, () => buyGear(p, id))));
+  }), h("p", { class: "muted small", style: "margin:6px 0 0" }, "3つそろうと、さらに当たりが出やすくなる")));
+
+  // 車
+  body.push(card("🚗 車", L.cars.map((c) => {
+    const have = life.cars.includes(c.id);
+    return row(c.name, `買うとやる気 +${c.motivation}・ファン +${fansText(c.fans)}。遊びのやる気 +${c.play}`, money(c.price),
+      have ? chip("持っている") : buy("買う", canBuyCar(p, c.id), act(`${c.name}を${money(c.price)}で買いますか？`, () => buyCar(p, c.id))));
+  })));
+
+  body.push(h("div", { class: "sticky-cta" }, button("もどる", () => app.go("home"), "btn secondary")));
+  return { title: "お金と暮らし", sub: weekLabel(G.L.year, G.week), body };
+}

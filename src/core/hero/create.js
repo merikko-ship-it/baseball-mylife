@@ -3,6 +3,7 @@ import { CONFIG } from "../config.js";
 import { createPlayer, clamp } from "../league/player.js";
 import { fitPitches } from "../league/pitches.js";
 import { breakingRaw } from "./abilities.js";
+import { ensureLife } from "./life.js";
 
 /** 区分の一覧（画面で選ぶ用） */
 /** 年齢で中身が変わる区分（育成の高卒・大卒・社会人）の、その年齢の値 */
@@ -92,6 +93,7 @@ export function createHero(L, rng, o, cfg = CONFIG) {
     cues: {}, // 特殊能力のきっかけ
     injuries: 0,
   };
+  ensureLife(p, cfg);
   return p;
 }
 

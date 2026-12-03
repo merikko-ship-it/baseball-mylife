@@ -573,3 +573,14 @@ body.dark .sticky-cta { background: none; }
 .more-news summary::after { content: " ▼"; font-size: 10px; }
 .more-news[open] summary::after { content: " ▲"; }
 .more-news .banner { margin-top: 6px; }
+
+/* お金と暮らし（第2弾 2d） */
+.grid-link { display: block; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.grid-link .link { color: var(--navy); font-weight: 700; }
+.shop-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line, #e5e5e5); }
+.shop-row:first-of-type { border-top: 0; }
+.shop-main { flex: 1; min-width: 0; }
+.shop-name { font-weight: 700; }
+.shop-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
+.shop-price { font-variant-numeric: tabular-nums; }
+.shop-side .btn.small { min-width: 88px; min-height: 36px; padding: 4px 10px; font-size: 14px; box-shadow: none; }

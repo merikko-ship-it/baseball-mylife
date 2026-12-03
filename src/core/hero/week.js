@@ -6,6 +6,7 @@ import { weekInfo } from "../calendar.js";
 import { slotLuck, spinSlot, abilityGain, atCap } from "./slot.js";
 import { practiceCue, injuryMul, recoveryBonus } from "../league/skills.js";
 import { heroKeys, addAbility, learnPitch, learnablePitches } from "./abilities.js";
+import { restMul, playBonus, keepMotivationMul, lifeInjuryMul, lifeGrowthMul, lifeDeclineMul, lifeHealMul, lifeRecovery, gearBonus } from "./life.js";
 
 export function actionById(id, cfg = CONFIG) {
   const a = cfg.actions.find((x) => x.id === id);
@@ -95,8 +96,8 @@ export function practiceWeek(p, rng, o, cfg = CONFIG) {
     if (a.grows === "choose" && !heroKeys(p, cfg).includes(o.target)) throw new Error("特打・特守で伸ばす能力を選んでいない");
     const grows = growsOf(a, o.target, p, cfg);
     const keys = Object.keys(grows);
-    const spin = spinSlot(rng, slotLuck(p, keys.length ? keys : ["breaking"], a.slotBonus || 0, cfg), cfg);
-    const mul = info.growth * (extra ? cfg.extraPractice.growthMul : 1) * (a.growthMul || 1);
+    const spin = spinSlot(rng, slotLuck(p, keys.length ? keys : ["breaking"], (a.slotBonus || 0) + gearBonus(p, cfg), cfg), cfg);
+    const mul = info.growth * (extra ? cfg.extraPractice.growthMul : 1) * (a.growthMul || 1) * lifeGrowthMul(p, cfg); // 専属トレーナー
     // ウインターリーグはその場では伸びず、手ごたえをためて最後にまとめて効かせる
     if (a.grows === "winter") { rep.winterValue = spin.value; life.winter.score += spin.value; }
     for (const k of a.grows === "winter" ? [] : keys) {
@@ -130,8 +131,8 @@ export function practiceWeek(p, rng, o, cfg = CONFIG) {
     life.fatigue += a.fatigue * (extra ? cfg.extraPractice.fatigueMul : 1);
     life.motivation += cfg.motivation.practice;
   } else {
-    life.fatigue += a.fatigue;
-    if (a.motivation) life.motivation += a.motivation;
+    life.fatigue += a.fatigue * (a.id === "rest" ? restMul(p, cfg) : 1); // 住まいで休養の効き目が変わる
+    if (a.motivation) life.motivation += a.motivation + (a.id === "play" ? playBonus(p, cfg) : 0); // 住まい・車で遊びのやる気
   }
   // お金のかかる行動（遊び・食事・個人トレーナー・治療院）
   if (a.cost && (!wasInjured || a.injuryOk)) {
@@ -150,14 +151,14 @@ export function finishHeroWeek(p, rng, rep, games, cfg = CONFIG) {
   rep.games = games;
   // ---- 試合の疲れと、ふだんの回復 ----
   life.fatigue += p.role === "p" ? rep.pitchFatigue || 0 : rep.games * cfg.fatigue.perGame; // 投手は登板の疲れ（career.js で計算）
-  life.fatigue -= cfg.fatigue.weeklyRecovery + recoveryBonus(p, cfg);
+  life.fatigue -= cfg.fatigue.weeklyRecovery + recoveryBonus(p, cfg) + lifeRecovery(p, cfg);
   life.fatigue = clamp(life.fatigue, cfg.fatigue.min, cfg.fatigue.max);
 
   // ---- ケガの判定（休んでいる週はしない） ----
   if (!wasInjured && (isPractice(a) || rep.games > 0)) {
     const I = cfg.injury;
     if (life.fatigue > I.threshold) {
-      const chance = (I.base + (life.fatigue - I.threshold) * I.perFatigue) * (a.injuryMul || 1) * injuryMul(p, cfg);
+      const chance = (I.base + (life.fatigue - I.threshold) * I.perFatigue) * (a.injuryMul || 1) * injuryMul(p, cfg) * lifeInjuryMul(p, cfg);
       if (rng.chance(chance)) rep.injury = injure(p, rng, cfg);
     }
   }
@@ -169,7 +170,8 @@ export function finishHeroWeek(p, rng, rep, games, cfg = CONFIG) {
   // ---- 体調とやる気 ----
   updateCondition(p, rng, a, cfg);
   const M = cfg.motivation;
-  life.motivation += (M.center - life.motivation) * M.drift;
+  // 住まいによっては、やる気が高いときに下がりにくい
+  life.motivation += (M.center - life.motivation) * M.drift * (life.motivation > M.center ? keepMotivationMul(p, cfg) : 1);
   life.motivation = clamp(life.motivation, M.min, M.max);
 
   if (life.winter && life.winter.weeksLeft > 0) life.winter.weeksLeft--; // ケガで休んだ週も1週と数える
@@ -184,7 +186,7 @@ function injure(p, rng, cfg) {
   const I = cfg.injury;
   const list = p.role === "p" ? I.pitcher : I.severities; // 投手は肩・ひじ
   const sev = list[rng.weighted(list.map((s) => s.weight))];
-  const weeks = rng.int(sev.weeks[0], sev.weeks[1]);
+  const weeks = Math.max(1, Math.round(rng.int(sev.weeks[0], sev.weeks[1]) * lifeHealMul(p, cfg))); // 専属の治療師
   const loss = {};
   if (sev.abilityLoss) {
     const n = rng.int(sev.abilitiesHit[0], sev.abilitiesHit[1]);
@@ -219,6 +221,7 @@ export function heroYearEnd(p, rng, cfg = CONFIG) {
     for (const k of heroKeys(p, cfg)) {
       let d = D.base[0] + rng.next() * (D.base[1] - D.base[0]) + (p.age - start) * D.perYear;
       if (p.gtype === "genius") d *= D.geniusMul;
+      d *= lifeDeclineMul(p, cfg); // 専属トレーナー
       loss[k] = addAbility(p, k, -d, cfg);
     }
   }

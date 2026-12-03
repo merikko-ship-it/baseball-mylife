@@ -19,6 +19,7 @@ import { openContract, closeContract } from "./hero/contract.js";
 import { gameIssue, weeklyIssue, archiveSeason, milestonesCrossed } from "./newspaper.js";
 import { retirementCheck, retireNow, canAskPosting } from "./hero/retire.js";
 import { overall } from "./league/player.js";
+import { monthlyCosts, checkRent, renewStaff, weeklyFans, yearEndFans, yearEndLife } from "./hero/life.js";
 
 const EXHIBITION_GAMES = 4; // オープン戦の週の試合数
 
@@ -409,7 +410,11 @@ export function finishWeek(G, cfg = CONFIG) {
     news.push({ type: "contract", text: `契約更改の時期が来た（評価点 ${c.score}）` });
   }
 
-  const money = payMonth(G, info, cfg);
+  // ファン：出た試合の数で増える
+  let activeG = 0, farmG = 0;
+  for (const g of ws.games) { if (g.level === "active" || g.level === "post") activeG += g.heroLine ? g.heroLine.games || 0 : 0; else if (g.level === "farm") farmG += g.heroLine ? g.heroLine.games || 0 : 0; }
+  news.push(...weeklyFans(p, activeG, farmG, cfg));
+  const money = payMonth(G, info, cfg, news);
   const summary = { year: L.year, week: G.week, rep, perf: ws.perf, games: ws.games, trust, status, news, money, awakening: ev.awakening, yearEnd: null };
   summary.issue = weeklyIssue(G, summary).id;
   if (rep.injury) news.push({ type: "injury", text: `ケガ（${rep.injury.name}・${rep.injury.weeks}週）` });
@@ -431,7 +436,7 @@ export function finishWeek(G, cfg = CONFIG) {
  * 月の変わり目のお金：この週で月が終わるなら、年俸の月割りが入り、寮費が出る。年のはじめの週には用具代
  * @returns その週のお金の動き [{ text, amount }]（なければ空）
  */
-function payMonth(G, info, cfg) {
+function payMonth(G, info, cfg, news = []) {
   const p = heroOf(G), life = p.life, M = cfg.money;
   const out = [];
   if (G.week === 0) out.push({ text: "用具代", amount: -M.equipmentPerYear });
@@ -439,9 +444,10 @@ function payMonth(G, info, cfg) {
   const nextMonth = last ? null : weekInfo(G.week + 1, cfg).month;
   if (last || nextMonth !== info.month) {
     out.push({ text: `${info.month}月の給料（年俸の12分の1）`, amount: Math.round((life.salary / 12) * 10) / 10 });
-    out.push({ text: "寮費", amount: -M.dormPerMonth });
+    out.push(...monthlyCosts(p, cfg)); // 寮費か家賃
   }
   for (const x of out) life.money += x.amount;
+  news.push(...checkRent(p, cfg)); // 家賃が払えなければ寮へ
   return out;
 }
 
@@ -487,6 +493,12 @@ function yearEnd(G, cfg) {
   archiveSeason(G); // 新聞は節目の号だけ残す
   out.leagueNews = offseason(L, G.rng, cfg); // 主人公の立場（一軍か二軍か）は次の年に持ち越す
   out.news.push(...lastLesson(G, savedMentor, G.rng, cfg));
+  // ファンは1年の評価で増える。特注の道具はその年かぎり
+  out.news.push(...yearEndFans(p, p.life.contract && p.life.contract.year === L.year ? p.life.contract.score : 0, cfg));
+  yearEndLife(p);
+  // 専属スタッフの来年の1年分（足りなければ契約が切れる）
+  const st = renewStaff(p, cfg);
+  out.news.push(...st.money.map((x) => ({ type: "money", text: `${x.text}を払った（${-x.amount}万円）` })), ...st.news);
   ensureMentor(G, cfg);
   // ウインターリーグ帰りは、春に疲れが残る
   if (p.life.winterTired) { p.life.fatigue = Math.max(p.life.fatigue, cfg.events.winter.carryFatigue); p.life.winterTired = false; }

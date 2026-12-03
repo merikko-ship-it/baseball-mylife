@@ -155,7 +155,8 @@ export function homeScreen(app) {
     h("div", {}, h("span", { class: "muted small" }, "⚾ 一軍"), h("div", {}, shortLine(p.s))),
     h("div", {}, h("span", { class: "muted small" }, "🏟️ 二軍"), h("div", {}, shortLine(p.fs))),
     h("div", {}, h("span", { class: "muted small" }, "💴 年俸"), h("div", {}, money(life.salary))),
-    h("div", {}, h("span", { class: "muted small" }, "🏦 貯金"), h("div", {}, money(life.money)))));
+    // 貯金のところを押すと「お金と暮らし」（住まい・スタッフ・道具・車）
+    h("button", { class: "grid-link", type: "button", onclick: () => app.go("money") }, h("span", { class: "small link" }, "🏠 貯金・暮らし ›"), h("div", {}, money(life.money)))));
 
   body.push(h("div", { class: "sticky-cta" }, button("行動を選ぶ", () => app.go("actions"))));
 
