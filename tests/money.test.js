@@ -1,7 +1,7 @@
 import { Rng } from "../src/core/rng.js";
 import { CONFIG } from "../src/core/config.js";
 import { newCareer, heroOf, advanceWeek } from "../src/core/career.js";
-import { evaluate, offerFor, signContract, askRaise, holdContract, closeContract, contractPending } from "../src/core/hero/contract.js";
+import { evaluate, offerFor, signContract, askRaise, holdContract, closeContract, contractPending, refreshOldOffer } from "../src/core/hero/contract.js";
 import { gameIssue, issueList, milestonesCrossed } from "../src/core/newspaper.js";
 import { serialize, deserialize } from "../src/core/save.js";
 import { blankBatting } from "../src/core/league/stats.js";
@@ -66,6 +66,17 @@ export const tests = {
     ok(offerFor(50000, 100, false).offer <= CONFIG.contract.maxSalary);
     equal(offerFor(500, 0, false).offer, CONFIG.minSalary);
     equal(offerFor(300, 0, true).offer, CONFIG.ikusei.minSalary);
+  },
+
+  "前の計算式のまま開いている交渉は、今の計算で出し直す（増額が通っていれば上乗せ）": () => {
+    const G = newCareer("refresh", HERO);
+    const p = heroOf(G);
+    p.life.contract = { year: G.L.year, score: 70, parts: [], before: 1280, offer: 1790, rate: 0.4, holds: 0, asked: true, raised: true, done: false };
+    ok(refreshOldOffer(G), "出し直さない");
+    const base = offerFor(1280, 70, false).offer;
+    equal(p.life.contract.offer, Math.round(base * (1 + CONFIG.contract.ask.extra) / 10) * 10);
+    ok(p.life.contract.asked && p.life.contract.holds === 0, "交渉の回数が変わった");
+    ok(!refreshOldOffer(G), "2回目も出し直した");
   },
 
   "契約更改：増額は1回だけ、保留は2回まで、サインした年俸は翌年から": () => {

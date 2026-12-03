@@ -3,7 +3,7 @@ import { h, button, card, alertDialog } from "../dom.js";
 import { CONFIG } from "../../core/config.js";
 import { weekLabel } from "../../core/calendar.js";
 import { heroOf } from "../../core/career.js";
-import { signContract, askRaise, holdContract } from "../../core/hero/contract.js";
+import { signContract, askRaise, holdContract, refreshOldOffer } from "../../core/hero/contract.js";
 import { money } from "../format.js";
 import { avatar } from "../avatar.js";
 
@@ -12,6 +12,7 @@ export function contractScreen(app) {
   const p = heroOf(G);
   const c = p.life.contract;
   if (!c) return { title: "契約更改", body: [card(null, h("p", {}, "今は契約更改の時期ではありません")), button("もどる", () => app.go("home"), "btn secondary")] };
+  refreshOldOffer(G); // 前の計算式のまま開いていた交渉は出し直す
   const W = CONFIG.contract;
   const lastWeek = G.week >= 40;
   const pct = Math.round(((c.offer - c.before) / c.before) * 100);

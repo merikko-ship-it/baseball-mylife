@@ -71,6 +71,18 @@ export function openContract(G, cfg = CONFIG) {
   return p.life.contract;
 }
 
+/** 前の計算式のまま開いている交渉（目安の値がない）を、今の計算で出し直す。保留・増額の回数はそのまま */
+export function refreshOldOffer(G, cfg = CONFIG) {
+  const p = G.L.players[G.heroId];
+  const c = p.life.contract;
+  if (!c || c.done || c.value != null) return false;
+  const o = offerFor(c.before, c.score, p.ikusei, cfg);
+  let offer = o.offer;
+  if (c.raised) offer = Math.min(cfg.contract.maxSalary, Math.round((offer * (1 + cfg.contract.ask.extra)) / 10) * 10);
+  Object.assign(c, { offer, rate: c.before ? offer / c.before - 1 : 0, value: o.value });
+  return true;
+}
+
 /** その場でサイン。新しい年俸は翌年から */
 export function signContract(G) {
   const p = G.L.players[G.heroId];
