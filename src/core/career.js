@@ -22,7 +22,7 @@ import { overall } from "./league/player.js";
 import { weeklyFamily, familyCost } from "./hero/family.js";
 import { weeklyScandal } from "./hero/scandal.js";
 import { weeklyGoals } from "./hero/goals.js";
-import { ensureRivals, noteDuel, weeklyRivals, rivalsYearEnd, rivalsAfterOff } from "./hero/rivals.js";
+import { ensureRivals, noteDuel, rivalSide, trackRivalStarts, weeklyRivals, rivalsYearEnd, rivalsAfterOff } from "./hero/rivals.js";
 import { monthlyCosts, checkRent, renewStaff, weeklyFans, yearEndFans, yearEndLife, openCampChoice, settleCamp, finishCamp, socialAward } from "./hero/life.js";
 
 const EXHIBITION_GAMES = 4; // オープン戦の週の試合数
@@ -81,9 +81,10 @@ function heroPitchSpec(p, level, cfg) {
 
 /** 主人公の球団の試合で、主人公をどう使うか */
 function sideFor(G, cfg) {
-  return (teamId, level) => {
+  return (teamId, level, opp) => {
     const p = heroOf(G);
-    if (teamId !== p.teamId || p.injured) return null;
+    if (teamId !== p.teamId) return rivalSide(G, teamId, level, opp, cfg); // ライバルの投手は、主人公の球団との試合で先発しやすい
+    if (p.injured) return null;
     // 投手：主人公の立場の試合なら、投げないときも spec を返す（ふつうの投手として使われないように）
     if (p.role === "p") return level === p.level ? heroPitchSpec(p, level, cfg) : null;
     const st = p.life.status;
@@ -308,6 +309,7 @@ function* gameGen(G, interactive, live, cfg) {
       sideFor: sideFor(G, cfg),
       hooksFor: (h, a, level) => ((h === p.teamId || a === p.teamId) && level === p.level ? (level === "active" ? hooks : quiet) : null),
     }, cfg);
+    trackRivalStarts(G);
     const list = p.level === "farm" ? farmResults : results;
     const g = list.find((x) => x.home === p.teamId || x.away === p.teamId);
     if (pitcher && g) tallyDecision(p, line, g.res);

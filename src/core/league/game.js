@@ -47,6 +47,14 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
     const L = buildLineup(hp ? spec.players.filter((x) => x !== hp.p) : spec.players, spec.rot || 0, cfg, spec.force || null);
     if (hp && hp.mode === "start") L.starter = hp.p;
     if (hp && hp.mode === "closer") { if (L.closer) L.relievers.unshift(L.closer); L.closer = hp.p; }
+    // 先発の指定（ライバルの投手を主人公の球団との試合に）と、休ませたい投手（中○日に足りない）
+    if (spec.starter && L.starter !== spec.starter && spec.players.includes(spec.starter)) {
+      L.relievers = L.relievers.filter((x) => x !== spec.starter);
+      if (L.closer === spec.starter) L.closer = L.relievers.shift() || null;
+      L.starter = spec.starter;
+    } else if (spec.avoid && L.starter === spec.avoid && L.rotation.length > 1) {
+      L.starter = L.rotation[(L.rotation.indexOf(spec.avoid) + 1) % L.rotation.length];
+    }
     // 一軍ベンチの代打：この試合で出番があるかを先に決め、打力のいちばん低い打順で終盤に出る
     let pinch = null;
     if (spec.pinch && L.lineup.length && rng.chance(spec.pinch.chance)) {

@@ -122,11 +122,11 @@ export function playDay(L, rng, opts = {}, cfg = CONFIG) {
 export function* playDayIter(L, rng, opts = {}, cfg = CONFIG) {
   if (isRegularSeasonOver(L, cfg)) return [];
   const results = [];
-  const side = (teamId, level, rot) => ({ players: available(L, teamId, level), rot, teamId, ...(opts.sideFor ? opts.sideFor(teamId, level) : null) });
+  const side = (teamId, level, rot, opp) => ({ players: available(L, teamId, level), rot, teamId, ...(opts.sideFor ? opts.sideFor(teamId, level, opp) : null) });
   for (const [h, a] of L.sched[L.day]) {
     const H = L.teams[h], A = L.teams[a];
     const hooks = opts.hooksFor ? opts.hooksFor(h, a, "active") : null;
-    const res = yield* gameIter(rng, side(h, "active", H.rot), side(a, "active", A.rot), { stat: "s", hooks }, cfg);
+    const res = yield* gameIter(rng, side(h, "active", H.rot, a), side(a, "active", A.rot, h), { stat: "s", hooks }, cfg);
     H.rot++; A.rot++;
     record(H.rec, A.rec, res);
     results.push({ home: h, away: a, res });
@@ -134,7 +134,7 @@ export function* playDayIter(L, rng, opts = {}, cfg = CONFIG) {
     const farm = opts.farm === undefined ? true : opts.farm;
     if (farm === true || (Array.isArray(farm) && (farm.includes(h) || farm.includes(a)))) {
       const fh = opts.hooksFor ? opts.hooksFor(h, a, "farm") : null;
-      const fr = yield* gameIter(rng, side(h, "farm", H.farmRot), side(a, "farm", A.farmRot), { stat: "fs", hooks: fh }, cfg);
+      const fr = yield* gameIter(rng, side(h, "farm", H.farmRot, a), side(a, "farm", A.farmRot, h), { stat: "fs", hooks: fh }, cfg);
       H.farmRot++; A.farmRot++;
       record(H.farmRec, A.farmRec, fr);
       if (opts.farmResults) opts.farmResults.push({ home: h, away: a, res: fr });
@@ -415,7 +415,7 @@ export function playPostseasonGame(L, rng, opts = {}, cfg = CONFIG) {
   const h = highHome ? S.high : S.low, a = highHome ? S.low : S.high;
   const H = L.teams[h], A = L.teams[a];
   const hooks = opts.hooksFor ? opts.hooksFor(h, a, "post") : null;
-  const sf = (t) => (opts.sideFor ? opts.sideFor(t, "active") : null);
+  const sf = (t) => (opts.sideFor ? opts.sideFor(t, "active", t === h ? a : h) : null);
   const res = playGame(rng, { players: available(L, h, "active"), rot: H.rot, teamId: h, ...sf(h) }, { players: available(L, a, "active"), rot: A.rot, teamId: a, ...sf(a) }, { stat: "ps", hooks }, cfg);
   H.rot++; A.rot++;
   if (!res.tie) {

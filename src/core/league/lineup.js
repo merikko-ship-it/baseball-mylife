@@ -100,6 +100,7 @@ export function buildLineup(players, rot = 0, cfg = CONFIG, force = null) {
     lineup, // [{ p, pos }] 打順どおり
     bench,
     starter: starters.length ? starters[rot % starters.length] : pitchers[0],
+    rotation: starters,
     closer: pen[0] || null,
     relievers: pen.slice(1),
     def,

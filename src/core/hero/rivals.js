@@ -127,6 +127,38 @@ export function noteDuel(G, ctx, r, cfg = CONFIG) {
   ws.duels.push({ heroBat, ev: r.ev, win, big, kStreak: heroBat ? R.kStreak : 0, lines, stage: kind === "postseason" ? "post" : "league" });
 }
 
+// ---------------------------------------------------------------- 対決を増やす：ライバルの投手の先発
+
+/**
+ * リーグの試合の spec に足すもの（career.js の sideFor から。主人公の球団でない側）
+ * 主人公が一軍の打者で、ライバルの投手が一軍にいれば、主人公の球団との試合で先発させる。間があいていない日は先発させない
+ */
+export function rivalSide(G, teamId, level, opp, cfg = CONFIG) {
+  if (level !== "active" || G.L.phase !== "regular") return null; // ポストシーズンは球団のローテのまま
+  const hero = G.L.players[G.heroId];
+  const R = hero.life.rivals;
+  const r = R && R.list.find((x) => x.kind === "duel" && x.role === "p");
+  const p = r && G.L.players[r.id];
+  if (!p || p.teamId !== teamId || p.level !== "active" || p.injured) return null;
+  const rested = r.lastStartYear !== G.L.year || G.L.day - r.lastStartDay >= RV(cfg).duelRest;
+  if (!rested) return { avoid: p };
+  if (opp !== hero.teamId || hero.role !== "f" || hero.level !== "active" || hero.injured) return null;
+  // 先発するかは日ごとに決める（本筋の乱数は使わない）
+  return Rng.fromSeed(`${G.seed}-duelsp-${G.L.year}-${G.L.day}`).chance(RV(cfg).duelStart) ? { starter: p } : null;
+}
+
+/** 1日の試合のあと：ライバルの投手が先発したかを見て、最後に投げた日を覚える */
+export function trackRivalStarts(G) {
+  const R = G.L.players[G.heroId].life.rivals;
+  const r = R && R.list.find((x) => x.kind === "duel" && x.role === "p");
+  const p = r && G.L.players[r.id];
+  if (!p) return;
+  const gs = p.s.gs || 0;
+  if (r.lastGsYear !== G.L.year) { r.lastGsYear = G.L.year; r.lastGs = 0; }
+  if (gs > (r.lastGs || 0)) { r.lastStartDay = G.L.day - 1; r.lastStartYear = G.L.year; }
+  r.lastGs = gs;
+}
+
 // ---------------------------------------------------------------- 週の終わり
 
 const HIT_EV = new Set(["1B", "2B", "3B", "HR", "BUNT_HIT"]);
