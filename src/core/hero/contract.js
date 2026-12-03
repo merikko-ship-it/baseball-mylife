@@ -4,6 +4,7 @@ import { CONFIG } from "../config.js";
 import { clamp } from "../league/player.js";
 import { ops } from "../league/stats.js";
 import { fansScore, fansText } from "./life.js";
+import { goalsCleared } from "./goals.js";
 
 /**
  * その年の評価点（0〜100）と内訳
@@ -35,6 +36,8 @@ export function evaluate(p, L, season, cfg = CONFIG, farm = null) {
   }
   if (L.allStar && L.allStar.year === L.year && L.allStar.rosters.some((r) => r.includes(p.id))) add("オールスター出場", S.allStar);
   add(`監督の信頼度 ${Math.round(p.life.trust)}`, p.life.trust * S.trustMul);
+  const gc = goalsCleared(p, L.year);
+  if (gc) add(`監督の課題を${gc}つ達成`, gc * (cfg.goals ? cfg.goals.contract : 0));
   if (p.life.fans) add(`人気（ファン${fansText(p.life.fans)}）`, fansScore(p, cfg));
   const score = Math.max(0, parts.reduce((a, b) => a + b.value, 0)); // 上は頭打ちなし（100を超える大活躍もある）
   return { score: Math.round(score * 10) / 10, parts };

@@ -21,6 +21,7 @@ import { retirementCheck, retireNow, canAskPosting } from "./hero/retire.js";
 import { overall } from "./league/player.js";
 import { weeklyFamily, familyCost } from "./hero/family.js";
 import { weeklyScandal } from "./hero/scandal.js";
+import { weeklyGoals } from "./hero/goals.js";
 import { monthlyCosts, checkRent, renewStaff, weeklyFans, yearEndFans, yearEndLife, openCampChoice, settleCamp, finishCamp, socialAward } from "./hero/life.js";
 
 const EXHIBITION_GAMES = 4; // オープン戦の週の試合数
@@ -404,6 +405,7 @@ export function finishWeek(G, cfg = CONFIG) {
   const status = reviewStatus(L, p, { week: G.week, info, perf: ws.perf, inSeason }, cfg);
   const news = ws.news.slice();
   if (status) news.push({ type: "status", text: status.reason, from: status.from, to: status.to });
+  news.push(...weeklyGoals(G, info, cfg)); // 監督からの課題（出す・判定する）
   const ev = weeklyEvents(G, rep, ws.perf, info, rng, cfg);
   news.push(...ev.news);
   // 契約更改の時期（次の週から交渉できる）

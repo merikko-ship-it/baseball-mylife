@@ -17,6 +17,7 @@ import { campOptions, chooseCamp } from "../../core/hero/life.js";
 import { heroKeys } from "../../core/hero/abilities.js";
 import { familyTodo, scandalDialog } from "./family.js";
 import { runBatch } from "./batch.js";
+import { goalProgress, goalWeeksLeft } from "../../core/hero/goals.js";
 import { weeksLeftInPhase } from "../../core/batch.js";
 import { partnerOf, traitDef } from "../../core/hero/family.js";
 
@@ -217,7 +218,13 @@ export function homeScreen(app) {
 
   body.push(h("section", { class: "card" }, abilityGrid(p), skillRow(p)));
 
+  // 監督からの課題（公式戦の前半・後半）
+  const goal = life.goal;
+  const pr = goal ? goalProgress(p, goal) : null;
   body.push(h("section", { class: "card info-grid" },
+    goal ? h("div", { class: "goal-line" + (pr.done ? " done" : "") },
+      h("span", {}, `🎯 ${goal.half === "first" ? "前半" : "後半"}：${goal.text.replace(/（.+?）/, "").replace("以上", "").replace("以下", "")}`),
+      h("span", { class: "small" }, `${pr.done ? "✅ " : "今 "}${pr.text.replace(/（.+?）/, "")}・あと${goalWeeksLeft(G)}週`)) : null,
     h("div", {}, h("span", { class: "muted small" }, "⚾ 一軍"), h("div", {}, shortLine(p.s))),
     h("div", {}, h("span", { class: "muted small" }, "🏟️ 二軍"), h("div", {}, shortLine(p.fs))),
     h("div", {}, h("span", { class: "muted small" }, "💴 年俸"), h("div", {}, money(life.salary))),

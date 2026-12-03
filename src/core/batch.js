@@ -9,7 +9,7 @@ import { contractPending } from "./hero/contract.js";
 import { canPropose, partnerOf } from "./hero/family.js";
 
 // これが出たら止まる（週のまとめの知らせの種類）
-const STOP_NEWS = new Set(["awaken", "title", "lesson", "winter", "camp", "contract", "danger", "scandal", "love", "retire", "allStar"]);
+const STOP_NEWS = new Set(["awaken", "title", "lesson", "winter", "camp", "contract", "danger", "scandal", "love", "retire", "allStar", "goal", "goalMiss"]);
 
 /** 「やること」（答えが要るもの）が出ているか。出ていればその名前 */
 export function pendingTodo(G) {

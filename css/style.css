@@ -602,3 +602,8 @@ body.dark .sticky-cta { background: none; }
 .batch-weeks td:first-child { white-space: nowrap; color: var(--muted); }
 .batch-weeks .gold { color: #b8860b; font-weight: 700; }
 .batch-weeks .rainbow { color: #c2185b; font-weight: 700; }
+
+/* 監督からの課題（第2弾 2e E2） */
+.goal-line { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; gap: 6px; padding-bottom: 4px; margin-bottom: 2px; border-bottom: 1px dashed var(--line); font-size: 13px; font-weight: 700; }
+.goal-line .small { font-weight: 400; color: var(--muted); white-space: nowrap; }
+.goal-line.done .small { color: var(--green, #2e7d32); font-weight: 700; }

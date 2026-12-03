@@ -429,6 +429,25 @@ export const CONFIG = {
     },
   },
 
+  // ---- 監督からの課題（第2弾 2e E2）：公式戦の前半・後半のはじめに出て、終わりに判定 ----
+  //   課題の数値は能力から決める（その能力なら「がんばれば届く」くらい）。打率は minPA 打席以上で判定
+  goals: {
+    // 一軍（スタメン・主力）：タイプの能力に合わせて1つ。half は半シーズン（約70試合）の目安
+    avg: { base: 0.225, perPoint: 0.0022, step: 0.005, min: 0.230, max: 0.320, minPA: 120 }, // 打率 = base + (ミート − 50) × perPoint
+    hr: { base: 5, perPoint: 0.32, min: 4, max: 25 }, // 本塁打 = base + (パワー − 50) × perPoint
+    sb: { base: 2, perPoint: 0.35, min: 3, max: 25 }, // 盗塁 = base + (走力 − 50) × perPoint
+    rbi: { base: 19, perPoint: 0.7, min: 15, max: 50 }, // 打点 = base + (能力の平均 − 50) × perPoint（守備型）
+    benchHits: { base: 3, perPoint: 0.2, min: 3, max: 15 }, // 一軍ベンチ：一軍で安打
+    farmAvg: { base: 0.240, perPoint: 0.002, step: 0.005, min: 0.235, max: 0.320, minPA: 80 }, // 二軍・育成：二軍で打率
+    // 投手（一軍）
+    era: { base: 4.6, perPoint: -0.04, step: 0.1, min: 2.2, max: 4.5, minOut: 120 }, // 防御率 = base + (能力の平均 − 50) × perPoint（以下）
+    relief: { games: 18 }, // 中継ぎ：登板
+    farmEra: { base: 4.6, perPoint: -0.04, step: 0.1, min: 2.5, max: 4.5, minOut: 60 },
+    reward: { trust: 8, salaryRate: 0.03, minMoney: 100, motivation: 10 }, // 達成：信頼度・賞金（年俸 × 率）・やる気
+    fail: { trust: -3, motivation: -5 },
+    contract: 3, // 契約更改の評価点（達成1つごと）
+  },
+
   // ---- 契約更改（12月のオフ） ----
   contract: {
     week: 38, // この週から交渉できる（最後の週までに決まらなければ、その場でサイン）
