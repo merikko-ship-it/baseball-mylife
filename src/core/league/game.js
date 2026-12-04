@@ -8,7 +8,11 @@
 import { CONFIG } from "../config.js";
 import { clamp, pitchingRating, battingRating } from "./player.js";
 import { buildLineup, effectiveFielding } from "./lineup.js";
-import { applyBatterSkills, applyPitcherSkills, stealAdjust, runningAdjust, extraBaseOutRate, sacFlyMul, doublePlayMul, advanceOnOutMul, buntAdjust, errorMul, has } from "./skills.js";
+import {
+  applyBatterSkills, applyPitcherSkills, stealAdjust, runningAdjust, extraBaseOutRate, sacFlyMul, doublePlayMul,
+  advanceOnOutMul, buntAdjust, errorMul, has, starterBattersLimit, relieverBattersLimit, shouldHoldFifth,
+  shouldUseCloser, isOneBatterDone, pickRelieverIndex, findOneBatterReliever,
+} from "./skills.js";
 import { choosePitch } from "./atbat.js";
 import { pitchEffect } from "./pitches.js";
 
@@ -75,6 +79,7 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
       winCand: null, loseCand: null, firstRelief: null, entry: {},
       startOuts: 0, line: [], h: 0, e: 0,
       inningRa: 0, justAllowedRun: false,
+      prevPitchName: null, entryInning: 1, enteredMidInning: false, enteredWithRunners: false,
     };
   };
   const A = mkSide(away), H = mkSide(home);
@@ -96,9 +101,13 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
   }
 
   const leadOf = (F) => score[F === H ? 1 : 0] - score[F === H ? 0 : 1];
-  const change = (F, np) => {
+  const change = (F, np, entryOpts = null) => {
     F.exit[F.cur.id] = leadOf(F); // 降りたときのリード（ホールド・セーブ失敗の判定）
     F.cur = np; F.bf = 0; F.ra = 0; F.inningRa = 0; F.justAllowedRun = false; F.used.push(np);
+    F.prevPitchName = null;
+    F.entryInning = inning;
+    F.enteredMidInning = !!(entryOpts && entryOpts.midInning);
+    F.enteredWithRunners = !!(entryOpts && entryOpts.runnersOnEntry);
     if (key) st(np).g++;
     if (!F.firstRelief) F.firstRelief = np;
     F.entry[np.id] = score[F === H ? 1 : 0] - score[F === H ? 0 : 1];
@@ -117,9 +126,9 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
     F.justAllowedRun = false;
     const lead = () => score[1 - b] - score[b];
 
-    if (inning >= 9 && !F.closerUsed && F.L.closer && lead() >= PI.closerLeadMin && lead() <= PI.closerLeadMax && F.cur !== F.L.closer) {
+    if (shouldUseCloser(F, inning, lead(), true, cfg)) {
       F.closerUsed = true;
-      change(F, F.L.closer);
+      change(F, F.L.closer, { midInning: false, runnersOnEntry: false });
     }
     // 投手の主人公の中継ぎ：場面が合えば、回の頭から出る
     const HR = F.heroRelief;
@@ -128,19 +137,41 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
       const go = HR.mode === "setup" ? inning === 8 && ld >= 0 && ld <= PI.closerLeadMax
         : HR.mode === "middle" ? inning >= 6 && inning <= 7 && ld >= -2 && ld <= 2
           : inning >= 6 && (ld <= -3 || ld >= 5);
-      if (go) change(F, HR.p);
+      if (go) change(F, HR.p, { midInning: false, runnersOnEntry: false });
     }
 
     while (outs < 3) {
       // 継投
       let c = F.cur;
-      const atStart = outs === 0 && !bases[0] && !bases[1] && !bases[2];
+      const runnersNow = !!(bases[0] || bases[1] || bases[2]);
+      const atStart = outs === 0 && !runnersNow;
+      const ld = lead();
+      const P2 = B.pinch;
+      const nextSlotIdx = B.bi % B.L.lineup.length;
+      const nextBt = (P2 && !P2.done && inning >= P2.fromInning && nextSlotIdx === P2.slot) ? P2.p : B.L.lineup[nextSlotIdx].p;
+      const batterLefty = nextBt.bats === "L";
       let wantPull = false;
       if (c === F.starter) {
-        const lim = PI.starterBatters + c.ab.stamina * PI.starterPerStamina;
-        wantPull = F.bf >= lim || F.ra >= PI.starterRuns || (F.ra >= PI.starterRunsAfter4th && inning >= 4);
-      } else if (c !== F.L.closer && F.bf >= PI.relieverBatters && atStart) wantPull = true;
-      if (wantPull && F.pen.length && F.stayInning !== inning) {
+        const lim = starterBattersLimit(c, cfg);
+        const holdFifth = shouldHoldFifth(c, inning, ld, cfg);
+        wantPull = (!holdFifth && F.bf >= lim) || F.ra >= PI.starterRuns || (F.ra >= PI.starterRunsAfter4th && inning >= 4);
+      } else if (c !== F.L.closer) {
+        if (isOneBatterDone(c, F.bf, cfg)) wantPull = true;
+        else if (F.bf >= relieverBattersLimit(c, cfg) && atStart) wantPull = true;
+      }
+      let preferCloser = false;
+      let preferOneBatter = false;
+      if (!wantPull && c !== F.L.closer && shouldUseCloser(F, inning, ld, false, cfg)) {
+        wantPull = true;
+        preferCloser = true;
+      }
+      if (!wantPull && c !== F.L.closer && !(F.heroRelief && c === F.heroRelief.p) && !(hooks && hooks.askPull && hooks.askPull(c)) && F.pen.length) {
+        if (findOneBatterReliever(F.pen, c, { inning, batterLefty, runners: runnersNow, isStarter: c === F.starter }, cfg) >= 0) {
+          wantPull = true;
+          preferOneBatter = true;
+        }
+      }
+      if (wantPull && (preferCloser || F.pen.length) && F.stayInning !== inning) {
         // 投手の主人公（実況・指示）：降板の前に「もう1イニング（回の途中なら、この回は最後まで）」と頼める。
         // 通ればこの回の終わりまで続投。通るかは hooks.grantStay が決める
         let keep = false;
@@ -148,13 +179,21 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
           const ans = yield { type: "pull", ctx: { pitcher: c, inning, top: b === 0, outs, atStart, bases: bases.slice(), score: score.slice(), batting: B.spec, fielding: F.spec } };
           if (ans && ans.stay && hooks.grantStay(c)) { F.stayInning = inning; keep = true; }
         }
-        if (!keep) change(F, F.pen.shift());
+        if (!keep) {
+          if (preferCloser || (!preferOneBatter && shouldUseCloser(F, inning, ld, false, cfg))) {
+            F.closerUsed = true;
+            change(F, F.L.closer, { midInning: !atStart, runnersOnEntry: runnersNow });
+          } else {
+            const idx = pickRelieverIndex(F.pen, { inning, lead: ld, batterLefty }, cfg, pitchingRating);
+            const np = F.pen.splice(idx, 1)[0];
+            change(F, np, { midInning: !atStart, runnersOnEntry: runnersNow });
+          }
+        }
       }
       c = F.cur;
       const ps = st(c);
 
       // 次の打者（一軍ベンチの代打はここで入れ替える）
-      const P2 = B.pinch;
       if (P2 && !P2.done && inning >= P2.fromInning && B.bi % B.L.lineup.length === P2.slot) {
         P2.done = true;
         B.L.lineup[P2.slot] = { p: P2.p, pos: "代打", pinchHit: true };
@@ -166,7 +205,7 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
       // 打席の前：止める打席なら入力を待ち、補正を決める
       let mod = NO_MOD, ctx = null, paused = false;
       // 勝負球（球種で三振・安打の出やすさが少し変わる）。どのモードでも試合の乱数で決めるので、結果の出方はモードで変わらない
-      const pitch = choosePitch(rng, c, cfg);
+      const pitch = choosePitch(rng, c, cfg, { batter: bt });
       let pe = pitchEffect(pitch, cfg) || NO_PITCH;
       if (hooks) {
         ctx = {
@@ -217,6 +256,11 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
           lead: pitLead, outs, firstMatchup, month, postseason,
           oppTeamId: B.spec.teamId ?? null, inningRuns: F.inningRa, justAllowedRun: F.justAllowedRun, gameRuns: F.ra,
           catcher, runnerOn1st, runnerOn3rd,
+          pitchChanged: !!(F.prevPitchName && finalPitch.name !== F.prevPitchName),
+          prevPitchName: F.prevPitchName, pitchName: finalPitch.name,
+          reliefMultiInning: c !== F.starter && inning > F.entryInning,
+          midInningEntry: c !== F.starter && F.enteredMidInning && inning === F.entryInning,
+          firstBatterWithRunners: c !== F.starter && F.enteredWithRunners && F.bf === 0 && inning === F.entryInning,
         }, cfg);
       }
       const tactic = mod.tactic;
@@ -290,6 +334,7 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
 
       // 打席
       B.bi++; F.bf++;
+      F.prevPitchName = finalPitch.name;
       if (slot.pinchHit) slot.pinchHit = false;
       let seen = seenMatchups.get(c);
       if (!seen) { seen = new Set(); seenMatchups.set(c, seen); }

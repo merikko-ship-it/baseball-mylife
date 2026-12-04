@@ -4,6 +4,7 @@
 import { CONFIG } from "../config.js";
 import { clamp } from "./player.js";
 import { ensurePitches, sortedPitches, pickBreaking } from "./pitches.js";
+import { fastballAdjust, insideShareAdjust } from "./skills.js";
 
 /** 投手の持ち球（変化球の名前。変化量の大きい順） */
 export function repertoire(p) {
@@ -19,17 +20,24 @@ export function pitcherType(p, cfg = CONFIG) {
 }
 
 /** 投手が直球を投げる割合 */
-export function fastballShare(p, cfg = CONFIG) {
+export function fastballShare(p, cfg = CONFIG, opt = null) {
   const F = cfg.league.direct.fastball;
-  return clamp(F.base + (p.ab.velocity - p.ab.breaking) * F.perDiff, F.min, F.max);
+  const base = clamp(F.base + (p.ab.velocity - p.ab.breaking) * F.perDiff, F.min, F.max);
+  const adj = fastballAdjust(p, cfg, opt);
+  return adj ? clamp(base + adj, 0.1, 0.9) : base;
+}
+
+/** 投手が勝負球を内角に投げる割合 */
+export function insideShare(p, batter = null, cfg = CONFIG) {
+  return clamp(0.5 + insideShareAdjust(p, batter, cfg), 0.1, 0.9);
 }
 
 /** 勝負球を決める { kind: "fast"|"break", name, lv, loc: "in"|"out" }。変化球は変化量が大きいほど選ばれやすい */
-export function choosePitch(rng, p, cfg = CONFIG) {
+export function choosePitch(rng, p, cfg = CONFIG, opt = null) {
   ensurePitches(p, cfg);
-  const fast = rng.chance(fastballShare(p, cfg));
+  const fast = rng.chance(fastballShare(p, cfg, opt));
   const b = fast ? null : pickBreaking(rng, p, cfg);
-  const loc = rng.chance(0.5) ? "in" : "out";
+  const loc = rng.chance(insideShare(p, opt ? (opt.batter || opt.bats || null) : null, cfg)) ? "in" : "out";
   if (!b) return { kind: "fast", name: "ストレート", lv: 0, loc };
   return { kind: "break", name: b.name, lv: b.lv, loc };
 }

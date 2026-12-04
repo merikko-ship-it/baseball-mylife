@@ -8,8 +8,10 @@ import { teamPlayers } from "../src/core/league/season.js";
 import {
   gradeValue, grade, applyBatterSkills, applyPitcherSkills, practiceCue, injuryMul, recoveryBonus, stealAdjust,
   runningAdjust, extraBaseOutRate, sacFlyMul, doublePlayMul, advanceOnOutMul, buntAdjust, teamDefBonus, errorMul,
-  skillList, skillDef, forRole,
+  pitchFatigueMul, starterBattersLimit, relieverBattersLimit, shouldHoldFifth, shouldUseCloser, isOneBatterDone,
+  pickRelieverIndex, findOneBatterReliever, skillList, skillDef, forRole,
 } from "../src/core/league/skills.js";
+import { fastballShare, insideShare, choosePitch } from "../src/core/league/atbat.js";
 import { buildLineup } from "../src/core/league/lineup.js";
 import { newCareer, heroOf } from "../src/core/career.js";
 import { ok, equal } from "./assert.js";
@@ -667,5 +669,205 @@ export const tests = {
     let runs = 0;
     for (const p of [...home, ...away]) if (p.role === "f") runs += p.s.r;
     equal(runs, res.awayScore + res.homeScore);
+  },
+
+  "T-009：記号 S（changeLook・tFinesse・tPower・tRubberFirst・tRubberThird 入れ口）が効く": () => {
+    const close = (a, b, msg) => ok(Math.abs(a - b) < 1e-9, msg || `${a} ≠ ${b}`);
+    // changeLook：前の打者と球種が違うときだけ kMul ×1.04
+    const pCh = pit({ changeLook: true });
+    const mChanged = newMod();
+    applyPitcherSkills(mChanged, pCh, { prevPitchName: "ストレート", pitchName: "スライダー" });
+    close(mChanged.kMul, 1.04);
+    const mSame = newMod();
+    applyPitcherSkills(mSame, pCh, { prevPitchName: "ストレート", pitchName: "ストレート" });
+    equal(mSame.kMul, 1);
+    const mFirst = newMod();
+    applyPitcherSkills(mFirst, pCh, { prevPitchName: null, pitchName: "スライダー" });
+    equal(mFirst.kMul, 1);
+
+    // S の作戦の傾向入れ口（モック cfg.tendencies）
+    const mockCfg = {
+      ...CONFIG,
+      tendencies: {
+        defs: [
+          { id: "tFinesse", effect: { fastball: -0.1 } },
+          { id: "tPower", effect: { fastball: 0.1 } },
+          { id: "tRubberFirst", effect: { insideVsRight: -0.1, insideVsLeft: 0.1 } },
+          { id: "tRubberThird", effect: { insideVsRight: 0.1, insideVsLeft: -0.1 } },
+        ],
+      },
+    };
+    const baseP = { ...pit({}), pitches: [{ name: "スライダー", lv: 4 }] };
+    const baseFast = fastballShare(baseP, mockCfg);
+    close(fastballShare({ ...baseP, tendencies: { tFinesse: true } }, mockCfg), baseFast - 0.1);
+    close(fastballShare({ ...baseP, tendencies: { tPower: true } }, mockCfg), baseFast + 0.1);
+
+    // tRubberFirst / tRubberThird：右打者・左打者・両打者で内角率が変わる
+    const p1st = { ...baseP, throws: "R", tendencies: { tRubberFirst: true } };
+    const p3rd = { ...baseP, throws: "R", tendencies: { tRubberThird: true } };
+    close(insideShare(p1st, { bats: "R" }, mockCfg), 0.4);
+    close(insideShare(p1st, { bats: "L" }, mockCfg), 0.6);
+    close(insideShare(p1st, { bats: "S" }, mockCfg), 0.6, "右投手には左打席で内角 +0.1");
+    close(insideShare(p3rd, { bats: "R" }, mockCfg), 0.6);
+    close(insideShare(p3rd, { bats: "L" }, mockCfg), 0.4);
+
+    // choosePitch の確率にも反映される
+    const rng1 = Rng.fromSeed("t009-s-1"), rng2 = Rng.fromSeed("t009-s-2");
+    let inCount1 = 0, inCount3 = 0;
+    for (let i = 0; i < 400; i++) {
+      if (choosePitch(rng1, p1st, mockCfg, { bats: "R" }).loc === "in") inCount1++;
+      if (choosePitch(rng2, p3rd, mockCfg, { bats: "R" }).loc === "in") inCount3++;
+    }
+    ok(inCount1 < inCount3, `内角割合が反転していない: 1st=${inCount1}, 3rd=${inCount3}`);
+  },
+
+  "T-009：記号 T の特殊能力（longRelief・quickReady・pacing・stopper）が効く": () => {
+    const close = (a, b, msg) => ok(Math.abs(a - b) < 1e-9, msg || `${a} ≠ ${b}`);
+    // longRelief：2イニング目以降 +2・継投目安 +4
+    const pLR = pit({ longRelief: true });
+    const mLR = newMod(); applyPitcherSkills(mLR, pLR, { reliefMultiInning: true });
+    equal(mLR.pitcher, 2);
+    const mLRNo = newMod(); applyPitcherSkills(mLRNo, pLR, { reliefMultiInning: false });
+    equal(mLRNo.pitcher, 0);
+    equal(relieverBattersLimit(pLR), CONFIG.league.pitching.relieverBatters + 4);
+
+    // quickReady：回途中登板の回だけ +3
+    const pQR = pit({ quickReady: true });
+    const mQR = newMod(); applyPitcherSkills(mQR, pQR, { midInningEntry: true });
+    equal(mQR.pitcher, 3);
+    const mQRNo = newMod(); applyPitcherSkills(mQRNo, pQR, { midInningEntry: false });
+    equal(mQRNo.pitcher, 0);
+
+    // pacing：走者なし -1.5・得点圏 +2・一塁のみ 0・打者目安 +2
+    const pPac = pit({ pacing: true });
+    const mPacEmp = newMod(); applyPitcherSkills(mPacEmp, pPac, { runners: false, risp: false });
+    close(mPacEmp.pitcher, -1.5);
+    const mPacRisp = newMod(); applyPitcherSkills(mPacRisp, pPac, { runners: true, risp: true });
+    close(mPacRisp.pitcher, 2);
+    const mPac1st = newMod(); applyPitcherSkills(mPac1st, pPac, { runners: true, risp: false });
+    equal(mPac1st.pitcher, 0);
+    equal(starterBattersLimit(pPac), starterBattersLimit(pit({})) + 2);
+    equal(relieverBattersLimit(pPac), CONFIG.league.pitching.relieverBatters + 2);
+
+    // stopper：走者あり登板の最初の打者 +4
+    const pSt = pit({ stopper: true });
+    const mSt = newMod(); applyPitcherSkills(mSt, pSt, { firstBatterWithRunners: true });
+    equal(mSt.pitcher, 4);
+    const mStNo = newMod(); applyPitcherSkills(mStNo, pSt, { firstBatterWithRunners: false });
+    equal(mStNo.pitcher, 0);
+  },
+
+  "T-009：記号 T の作戦の傾向入れ口11種（継投・抑え・疲労）が効く": () => {
+    const close = (a, b, msg) => ok(Math.abs(a - b) < 1e-9, msg || `${a} ≠ ${b}`);
+    const mockCfg = {
+      ...CONFIG,
+      tendencies: {
+        defs: [
+          { id: "tMopUp", effect: { score: 25 } },
+          { id: "tCloseGame", effect: { score: 20, maxDiff: 2 } },
+          { id: "tLongLeash", effect: { starterBatters: 3 } },
+          { id: "tSetupAce", effect: { score: 25, inning: 8 } },
+          { id: "tWinHunger", effect: { inning: 5 } },
+          { id: "tCloserRole", effect: { closerBonus: 15 } },
+          { id: "tLeadRole", effect: { score: 20 } },
+          { id: "tGoDistance", effect: { fromInning: 9 } },
+          { id: "tOneBatter", effect: { fromInning: 7, maxBatters: 1, score: 30, offPenalty: -20 } },
+          { id: "tSaveHunt", effect: { minLead: 0, maxLead: 3, noLeadFrom: 4, midInning: true } },
+          { id: "tSaveEnergy", effect: { starterBatters: -2, pitchFatigue: 0.9 } },
+        ],
+      },
+    };
+    const baseLim = starterBattersLimit(pit({}), mockCfg);
+    equal(starterBattersLimit({ ...pit({}), tendencies: { tLongLeash: true } }, mockCfg), baseLim + 3);
+    equal(starterBattersLimit({ ...pit({}), tendencies: { tSaveEnergy: true } }, mockCfg), baseLim - 2);
+    close(pitchFatigueMul({ ...pit({}), tendencies: { tSaveEnergy: true } }, mockCfg), 0.9);
+
+    // tWinHunger
+    const pWin = { ...pit({}), tendencies: { tWinHunger: true } };
+    equal(shouldHoldFifth(pWin, 5, 1, mockCfg), true);
+    equal(shouldHoldFifth(pWin, 5, 0, mockCfg), false);
+    equal(shouldHoldFifth(pWin, 6, 1, mockCfg), false);
+
+    // tCloserRole：能力がやや低い投手でも抑えに選ばれる
+    const L = createLeague(Rng.fromSeed("t009-closer-role"));
+    const roster = teamPlayers(L, 0, "active").map((p) => ({ ...p, skills: {}, tendencies: {} }));
+    const baseL = buildLineup(roster, 0, mockCfg);
+    const secondReliever = baseL.relievers[0];
+    secondReliever.tendencies = { tCloserRole: true };
+    // 抑えとの能力差が15未満になるよう調整して確認
+    secondReliever.ab = { ...baseL.closer.ab, velocity: Math.max(20, baseL.closer.ab.velocity - 3) };
+    const roleL = buildLineup(roster, 0, mockCfg);
+    equal(roleL.closer, secondReliever);
+
+    // tGoDistance & tSaveHunt
+    const spGo = { ...pit({}), tendencies: { tGoDistance: true } };
+    const clHunt = { ...pit({}), tendencies: { tSaveHunt: true } };
+    const fakeF = (cur, cl) => ({ starter: cur, cur, closerUsed: false, bf: 20, ra: 1, L: { closer: cl } });
+    equal(shouldUseCloser(fakeF(spGo, pit({})), 9, 2, true, mockCfg), false, "tGoDistance は目安未満で続投");
+    equal(shouldUseCloser({ ...fakeF(spGo, pit({})), bf: 40 }, 9, 2, true, mockCfg), true);
+    equal(shouldUseCloser(fakeF(pit({}), clHunt), 9, 0, true, mockCfg), true, "tSaveHunt は同点9回でも登板");
+    equal(shouldUseCloser(fakeF(pit({}), clHunt), 9, 2, false, mockCfg), true, "tSaveHunt は9回途中セーブ機会でも登板");
+    equal(shouldUseCloser(fakeF(pit({}), clHunt), 9, 4, true, mockCfg), false, "tSaveHunt は4点差以上では登板しない");
+
+    // pickRelieverIndex：場面別の優先
+    const pPlain = { ...pit({}), id: "plain" };
+    const pMop = { ...pit({}), id: "mop", tendencies: { tMopUp: true } };
+    const pClose = { ...pit({}), id: "close", tendencies: { tCloseGame: true } };
+    const pSetup = { ...pit({}), id: "setup", tendencies: { tSetupAce: true } };
+    const pLead = { ...pit({}), id: "lead", tendencies: { tLeadRole: true } };
+    const pOne = { ...pit({}), id: "one", tendencies: { tOneBatter: true } };
+    const pen = [pPlain, pMop, pClose, pSetup, pLead, pOne];
+    equal(pen[pickRelieverIndex(pen, { inning: 6, lead: -4, batterLefty: false }, mockCfg)], pMop);
+    equal(pen[pickRelieverIndex(pen, { inning: 7, lead: 0, batterLefty: false }, mockCfg)], pClose);
+    equal(pen[pickRelieverIndex(pen, { inning: 8, lead: 5, batterLefty: false }, mockCfg)], pSetup);
+    equal(pen[pickRelieverIndex(pen, { inning: 6, lead: 4, batterLefty: false }, mockCfg)], pLead);
+    equal(pen[pickRelieverIndex(pen, { inning: 7, lead: 4, batterLefty: true }, mockCfg)], pOne);
+
+    // tOneBatter：ワンポイント投入と1人投げ終わり交代
+    equal(isOneBatterDone(pOne, 1, mockCfg), true);
+    equal(isOneBatterDone(pOne, 0, mockCfg), false);
+    equal(findOneBatterReliever(pen, pPlain, { inning: 7, batterLefty: true, runners: true, isStarter: true }, mockCfg), 5);
+    equal(findOneBatterReliever(pen, pPlain, { inning: 7, batterLefty: true, runners: false, isStarter: true }, mockCfg), -1, "走者なしの先発は交代させない");
+    equal(findOneBatterReliever(pen, pOne, { inning: 7, batterLefty: true, runners: true, isStarter: false }, mockCfg), -1);
+  },
+
+  "T-009：試合（playGame）で記号 S・T の特殊能力と傾向入れ口を含めて完走する": () => {
+    const L = createLeague(Rng.fromSeed("t009-game"));
+    const home = teamPlayers(L, 0, "active").map((p) => ({ ...p }));
+    const away = teamPlayers(L, 1, "active").map((p) => ({ ...p }));
+    home.filter((p) => p.role === "p").forEach((p, i) => {
+      p.skills = { ...(p.skills || {}), changeLook: true, longRelief: true, quickReady: true, pacing: true, stopper: true };
+      if (i === 1) p.tendencies = { tCloserRole: true, tSaveHunt: true };
+      if (i === 2) p.tendencies = { tOneBatter: true, tRubberFirst: true };
+      if (i === 3) p.tendencies = { tMopUp: true, tFinesse: true };
+    });
+    away.filter((p) => p.role === "p").forEach((p, i) => {
+      p.skills = { ...(p.skills || {}), changeLook: true, longRelief: true, quickReady: true, stopper: true };
+      if (i === 0) p.tendencies = { tLongLeash: true, tWinHunger: true, tGoDistance: true, tPower: true };
+    });
+    const mockCfg = {
+      ...CONFIG,
+      tendencies: {
+        defs: [
+          { id: "tFinesse", effect: { fastball: -0.1 } },
+          { id: "tPower", effect: { fastball: 0.1 } },
+          { id: "tRubberFirst", effect: { insideVsRight: -0.1, insideVsLeft: 0.1 } },
+          { id: "tMopUp", effect: { score: 25 } },
+          { id: "tLongLeash", effect: { starterBatters: 3 } },
+          { id: "tWinHunger", effect: { inning: 5 } },
+          { id: "tCloserRole", effect: { closerBonus: 15 } },
+          { id: "tGoDistance", effect: { fromInning: 9 } },
+          { id: "tOneBatter", effect: { fromInning: 7, maxBatters: 1, score: 30, offPenalty: -20 } },
+          { id: "tSaveHunt", effect: { minLead: 0, maxLead: 3, noLeadFrom: 4, midInning: true } },
+        ],
+      },
+    };
+    const res1 = playGame(Rng.fromSeed("t009-game-1"), { players: home, teamId: 0 }, { players: away, teamId: 1 }, { stat: "s" });
+    const res2 = playGame(Rng.fromSeed("t009-game-2"), { players: home, teamId: 0 }, { players: away, teamId: 1 }, { stat: "s" }, mockCfg);
+    for (const res of [res1, res2]) {
+      ok(res.innings >= 9);
+      equal(res.line[0].reduce((a, b) => a + b, 0), res.awayScore);
+      equal(res.line[1].reduce((a, b) => a + b, 0), res.homeScore);
+    }
   },
 };

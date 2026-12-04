@@ -637,7 +637,7 @@ export const CONFIG = {
       { id: "brushBack", name: "胸元の強気", kind: "plus", role: "p", desc: "内角の勝負球で抑えやすい", practice: ["control", "mental"], npc: 0.17, effect: { pitcher: 2 } },
       { id: "changeLook", name: "目先を変える", kind: "plus", role: "p", desc: "前の打者と違う球種で三振を取りやすい", practice: ["breaking"], npc: 0.14, effect: { kMul: 1.04 } },
       { id: "sameSideRun", name: "同じ側への食い込み", kind: "plus", role: "p", desc: "同じ左右の打者への直球で安打されにくい", practice: ["velocity"], npc: 0.13, effect: { hitMul: 0.97 } },
-      { id: "longRelief", name: "イニングの長い救援", kind: "plus", role: "p", desc: "救援で回をまたいでも粘り強く投げられる", practice: ["stamina"], npc: 0.12, effect: { pitcher: 2 } },
+      { id: "longRelief", name: "イニングの長い救援", kind: "plus", role: "p", desc: "救援で回をまたいでも粘り強く投げられる", practice: ["stamina"], npc: 0.12, effect: { pitcher: 2, battersBonus: 4 } },
       { id: "popUp", name: "打ち上げさせる", kind: "plus", role: "p", desc: "安打が減るが、本塁打が増え併殺は減る", practice: ["velocity"], npc: 0.11, effect: { hitMul: 0.98, hrMul: 1.08, dpMul: 0.7 } },
       { id: "scatter", name: "的を絞らせない", kind: "plus", role: "p", desc: "四球は増えるが三振が増え安打が少し減る", practice: ["control"], npc: 0.11, effect: { bbMul: 1.12, kMul: 1.05, hitMul: 0.99 } },
       { id: "grounder", name: "内野で仕留める", kind: "plus", role: "p", desc: "本塁打が減り併殺が増えるが、安打が少し増える", practice: ["breaking"], npc: 0.11, effect: { hrMul: 0.92, hitMul: 1.01, dpMul: 1.3 } },

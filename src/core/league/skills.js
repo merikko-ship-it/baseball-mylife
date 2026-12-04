@@ -33,6 +33,22 @@ export const has = (p, id) => !!(p.skills && p.skills[id] === true);
  *   tForward: { def: 1, errorMul: 1.15 }
  *   tRhythm: { errorMul: 0.9 }
  *   tNoShake: { catcherMul: 1.5 }
+ * T-009 で使う effect キーの約束（S・T）：
+ *   tFinesse: { fastball: -0.1 }
+ *   tPower: { fastball: 0.1 }
+ *   tRubberFirst: { insideVsRight: -0.1, insideVsLeft: 0.1 }
+ *   tRubberThird: { insideVsRight: 0.1, insideVsLeft: -0.1 }
+ *   tMopUp: { score: 25 }
+ *   tCloseGame: { score: 20, maxDiff: 2 }
+ *   tLongLeash: { starterBatters: 3 }
+ *   tSetupAce: { score: 25, inning: 8 }
+ *   tWinHunger: { inning: 5 }
+ *   tCloserRole: { closerBonus: 15 }
+ *   tLeadRole: { score: 20 }
+ *   tGoDistance: { fromInning: 9 }
+ *   tOneBatter: { fromInning: 7, maxBatters: 1, score: 30, offPenalty: -20 }
+ *   tSaveHunt: { minLead: 0, maxLead: 3, noLeadFrom: 4, midInning: true }
+ *   tSaveEnergy: { starterBatters: -2, pitchFatigue: 0.9 }
  */
 export const hasTendency = (p, id) => !!(p && p.tendencies && p.tendencies[id] === true);
 
@@ -162,7 +178,7 @@ export function applyBatterSkills(mod, b, sit = {}, cfg = CONFIG) {
 
 /**
  * 打席の補正に、投手の特殊能力を足す（第2弾 N5〜）
- * @param sit { risp, runners, lefty, sameSide, inning, firstOfStart, isStarter, bf, pitchKind, pitchLoc, lead, outs, firstMatchup, month, postseason, oppTeamId, inningRuns, justAllowedRun, gameRuns, catcher, runnerOn1st, runnerOn3rd }
+ * @param sit { risp, runners, lefty, sameSide, inning, firstOfStart, isStarter, bf, pitchKind, pitchLoc, lead, outs, firstMatchup, month, postseason, oppTeamId, inningRuns, justAllowedRun, gameRuns, catcher, runnerOn1st, runnerOn3rd, pitchChanged, prevPitchName, pitchName, reliefMultiInning, midInningEntry, firstBatterWithRunners }
  */
 export function applyPitcherSkills(mod, c, sit = {}, cfg = CONFIG) {
   const E = (id) => skillDef(id, cfg).effect;
@@ -240,6 +256,17 @@ export function applyPitcherSkills(mod, c, sit = {}, cfg = CONFIG) {
     const oppositeSide = sit.sameSide !== undefined ? !sit.sameSide : (c.throws && sit.lefty !== undefined ? (c.throws === "L") !== !!sit.lefty : false);
     if (oppositeSide && sit.pitchKind === "fast" && has(c, "crossAngle")) mod.pitcher += E("crossAngle").pitcher;
   }
+  // T-009：球種の目先・継投場面の投手補正（記号 S・T）
+  const pitchChanged = sit.pitchChanged ?? !!(sit.prevPitchName && sit.pitchName && sit.prevPitchName !== sit.pitchName);
+  if (pitchChanged && has(c, "changeLook")) mod.kMul *= E("changeLook").kMul;
+  if (sit.reliefMultiInning && has(c, "longRelief")) mod.pitcher += E("longRelief").pitcher;
+  if (sit.midInningEntry && has(c, "quickReady")) mod.pitcher += E("quickReady").pitcher;
+  if (has(c, "pacing")) {
+    const e = E("pacing");
+    if (sit.risp) mod.pitcher += e.pitcherRisp;
+    else if (sit.runners === false) mod.pitcher += e.pitcherEmpty;
+  }
+  if (sit.firstBatterWithRunners && has(c, "stopper")) mod.pitcher += E("stopper").pitcher;
 }
 
 /** 盗塁：試みやすさの倍率と、成功率に足す分（pitcher があれば、投手のクイック・牽制も入れる） */
@@ -259,9 +286,176 @@ export function stealAdjust(runner, cfg = CONFIG, pitcher = null) {
   return { attemptMul: Math.max(0.2, attemptMul), success };
 }
 
-/** 投手の主人公：登板の疲れの倍率（鉄腕） */
+/** 投手の主人公：登板の疲れの倍率（鉄腕・tSaveEnergy） */
 export function pitchFatigueMul(p, cfg = CONFIG) {
-  return has(p, "ironArm") ? skillDef("ironArm", cfg).effect.pitchFatigue : 1;
+  let m = has(p, "ironArm") ? skillDef("ironArm", cfg).effect.pitchFatigue : 1;
+  if (hasTendency(p, "tSaveEnergy")) {
+    const e = tendencyEffect("tSaveEnergy", cfg);
+    if (e && e.pitchFatigue) m *= e.pitchFatigue;
+  }
+  return m;
+}
+
+/** 直球割合への補正（記号 S：tFinesse / tPower + T-010 用 fastballDelta 入れ口） */
+export function fastballAdjust(p, cfg = CONFIG, opt = null) {
+  let d = 0;
+  if (p) {
+    if (hasTendency(p, "tFinesse")) {
+      const e = tendencyEffect("tFinesse", cfg);
+      if (e && typeof e.fastball === "number") d += e.fastball;
+    }
+    if (hasTendency(p, "tPower")) {
+      const e = tendencyEffect("tPower", cfg);
+      if (e && typeof e.fastball === "number") d += e.fastball;
+    }
+  }
+  if (opt && typeof opt.fastballDelta === "number") d += opt.fastballDelta;
+  return d;
+}
+
+/** 勝負球の内角割合への補正（記号 S：tRubberFirst / tRubberThird） */
+export function insideShareAdjust(p, batter = null, cfg = CONFIG) {
+  if (!p || !batter) return 0;
+  const rawBats = typeof batter === "string" ? batter : batter.bats;
+  if (!rawBats) return 0;
+  const bats = rawBats === "S" ? (p.throws === "L" ? "R" : "L") : rawBats;
+  const key = bats === "R" ? "insideVsRight" : bats === "L" ? "insideVsLeft" : null;
+  if (!key) return 0;
+  let d = 0;
+  for (const id of ["tRubberFirst", "tRubberThird"]) {
+    if (hasTendency(p, id)) {
+      const e = tendencyEffect(id, cfg);
+      if (e && typeof e[key] === "number") d += e[key];
+    }
+  }
+  return d;
+}
+
+/** 先発投手の交代の目安となる対戦打者数（pacing・tLongLeash・tSaveEnergy） */
+export function starterBattersLimit(c, cfg = CONFIG) {
+  const PI = cfg.league.pitching;
+  let lim = PI.starterBatters + c.ab.stamina * PI.starterPerStamina;
+  if (has(c, "pacing")) lim += skillDef("pacing", cfg).effect.battersBonus || 0;
+  for (const id of ["tLongLeash", "tSaveEnergy"]) {
+    if (hasTendency(c, id)) {
+      const e = tendencyEffect(id, cfg);
+      if (e && typeof e.starterBatters === "number") lim += e.starterBatters;
+    }
+  }
+  return Math.max(1, lim);
+}
+
+/** 救援投手の交代の目安となる対戦打者数（longRelief・pacing） */
+export function relieverBattersLimit(c, cfg = CONFIG) {
+  let lim = cfg.league.pitching.relieverBatters;
+  if (has(c, "longRelief")) lim += skillDef("longRelief", cfg).effect.battersBonus || 0;
+  if (has(c, "pacing")) lim += skillDef("pacing", cfg).effect.battersBonus || 0;
+  return Math.max(1, lim);
+}
+
+/** 5回リード時に交代の目安を超えても5回終了まで続投するか（tWinHunger） */
+export function shouldHoldFifth(c, inning, lead, cfg = CONFIG) {
+  if (!c || !hasTendency(c, "tWinHunger")) return false;
+  const e = tendencyEffect("tWinHunger", cfg);
+  return !!(e && inning === (e.inning ?? 5) && lead > 0);
+}
+
+/** 9回以降もリードしていれば抑えに代えず続投するか（tGoDistance） */
+export function shouldGoDistance(starter, inning, lead, bf, ra, cfg = CONFIG) {
+  if (!starter || !hasTendency(starter, "tGoDistance")) return false;
+  const e = tendencyEffect("tGoDistance", cfg);
+  if (!e) return false;
+  const PI = cfg.league.pitching;
+  return inning >= (e.fromInning ?? 9) && lead > 0 && bf < starterBattersLimit(starter, cfg) && ra < PI.starterRuns && ra < PI.starterRunsAfter4th;
+}
+
+/** 抑えを投入する場面か（atStart: イニング先頭か、tGoDistance・tSaveHunt を考慮） */
+export function shouldUseCloser(F, inning, lead, atStart, cfg = CONFIG) {
+  const PI = cfg.league.pitching;
+  if (inning < 9 || F.closerUsed || !F.L.closer || F.cur === F.L.closer) return false;
+  if (F.cur === F.starter && shouldGoDistance(F.starter, inning, lead, F.bf, F.ra, cfg)) return false;
+  if (hasTendency(F.L.closer, "tSaveHunt")) {
+    const e = tendencyEffect("tSaveHunt", cfg);
+    if (e) {
+      if (lead >= (e.noLeadFrom ?? 4)) return false;
+      const maxLead = e.maxLead ?? PI.closerLeadMax;
+      if (atStart) return lead >= (e.minLead ?? 0) && lead <= maxLead;
+      return !!(e.midInning ?? true) && lead >= PI.closerLeadMin && lead <= maxLead;
+    }
+  }
+  return atStart && lead >= PI.closerLeadMin && lead <= PI.closerLeadMax;
+}
+
+/** 抑え（L.closer）選考時のボーナス（tCloserRole） */
+export function closerRoleBonus(p, cfg = CONFIG) {
+  if (!p || !hasTendency(p, "tCloserRole")) return 0;
+  const e = tendencyEffect("tCloserRole", cfg);
+  return e ? (e.closerBonus ?? 15) : 0;
+}
+
+/** ワンポイント救援の交代条件を満たしたか（tOneBatter） */
+export function isOneBatterDone(c, bf, cfg = CONFIG) {
+  if (!c || !hasTendency(c, "tOneBatter")) return false;
+  const e = tendencyEffect("tOneBatter", cfg);
+  return !!(e && bf >= (e.maxBatters ?? 1));
+}
+
+/** 継投候補の中継ぎ投手に与える場面スコア（tMopUp・tCloseGame・tSetupAce・tLeadRole・tOneBatter） */
+export function relieverBonus(p, sit = {}, cfg = CONFIG) {
+  if (!p) return 0;
+  let score = 0;
+  const lead = sit.lead;
+  if (hasTendency(p, "tMopUp") && typeof lead === "number" && lead < 0) {
+    const e = tendencyEffect("tMopUp", cfg);
+    if (e) score += e.score ?? 25;
+  }
+  if (hasTendency(p, "tCloseGame") && typeof lead === "number" && Math.abs(lead) <= (tendencyEffect("tCloseGame", cfg)?.maxDiff ?? 2)) {
+    const e = tendencyEffect("tCloseGame", cfg);
+    if (e) score += e.score ?? 20;
+  }
+  if (hasTendency(p, "tSetupAce")) {
+    const e = tendencyEffect("tSetupAce", cfg);
+    if (e && sit.inning === (e.inning ?? 8) && typeof lead === "number" && lead > 0) score += e.score ?? 25;
+  }
+  if (hasTendency(p, "tLeadRole") && typeof lead === "number" && lead > 0) {
+    const e = tendencyEffect("tLeadRole", cfg);
+    if (e) score += e.score ?? 20;
+  }
+  if (hasTendency(p, "tOneBatter")) {
+    const e = tendencyEffect("tOneBatter", cfg);
+    if (e) {
+      if (sit.inning >= (e.fromInning ?? 7) && sit.batterLefty) score += e.score ?? 30;
+      else score += e.offPenalty ?? -20;
+    }
+  }
+  return score;
+}
+
+/** ブルペンから場面に最も合う投手の添字を選ぶ（同点時は先の添字を優先） */
+export function pickRelieverIndex(pen, sit = {}, cfg = CONFIG, scoreFn = null) {
+  if (!pen || !pen.length) return -1;
+  let bestIdx = 0;
+  let bestScore = -Infinity;
+  for (let i = 0; i < pen.length; i++) {
+    const p = pen[i];
+    const s = (scoreFn ? scoreFn(p) : 0) + relieverBonus(p, sit, cfg);
+    if (s > bestScore) { bestScore = s; bestIdx = i; }
+  }
+  return bestIdx;
+}
+
+/** 終盤の左打者に対してワンポイント救援を投入すべきか判定し、該当投手の添字を返す */
+export function findOneBatterReliever(pen, cur, sit = {}, cfg = CONFIG) {
+  if (!pen || !pen.length) return -1;
+  if (cur && hasTendency(cur, "tOneBatter") && tendencyEffect("tOneBatter", cfg)) return -1;
+  if (sit.isStarter && !sit.runners) return -1;
+  for (let i = 0; i < pen.length; i++) {
+    const p = pen[i];
+    if (!hasTendency(p, "tOneBatter")) continue;
+    const e = tendencyEffect("tOneBatter", cfg);
+    if (e && sit.inning >= (e.fromInning ?? 7) && sit.batterLefty) return i;
+  }
+  return -1;
 }
 
 /** 併殺：併殺になる確率の倍率 */

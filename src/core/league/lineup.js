@@ -1,7 +1,7 @@
 // 監督（自動）の起用：守備位置つきのスタメン・打順・先発ローテ・継投の順番
 import { CONFIG } from "../config.js";
 import { battingRating, fieldingRating, pitchingRating, positionFit, positionWeightOf, OUTFIELD, OUTFIELD_ANY } from "./player.js";
-import { teamDefBonus } from "./skills.js";
+import { teamDefBonus, closerRoleBonus } from "./skills.js";
 
 export const DH = "指名打者";
 
@@ -136,7 +136,14 @@ export function buildLineup(players, rot = 0, cfg = CONFIG, force = null) {
   }
   const pen = pitchers.filter((p) => !starters.includes(p)).sort((a, b) => pitchingRating(b) - pitchingRating(a));
   const clIdx = hasInitRole ? pen.findIndex((p) => p.pitchRole === "cl") : -1;
-  const closer = clIdx >= 0 ? pen[clIdx] : pen[0] || null;
+  let closer = clIdx >= 0 ? pen[clIdx] : pen[0] || null;
+  if (clIdx < 0 && pen.length) {
+    let bestScore = -Infinity;
+    for (const p of pen) {
+      const s = pitchingRating(p) + closerRoleBonus(p, cfg);
+      if (s > bestScore) { bestScore = s; closer = p; }
+    }
+  }
   const relievers = pen.filter((p) => p !== closer);
 
   // チームの守備力：守備位置の大事さで重みをつけた平均
