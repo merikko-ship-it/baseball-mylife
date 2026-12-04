@@ -116,9 +116,27 @@ export function buildLineup(players, rot = 0, cfg = CONFIG, force = null) {
   }
   const bench = players.filter((p) => p.role === "f" && !lineup.some((x) => x.p === p));
 
-  let starters = pitchers.filter((p) => p.ab.stamina >= R.starterMinStamina).slice(0, R.rotation);
-  if (starters.length < R.rotation) starters = pitchers.slice(0, R.rotation);
+  const hasInitRole = pitchers.some((p) => p.pitchRole);
+  let starters;
+  if (hasInitRole) {
+    // 実在データ初年度：起用適性「先発」を優先し、足りなければスタミナ・能力順で補う
+    const spPool = pitchers.filter((p) => p.pitchRole === "sp");
+    const otherPool = pitchers.filter((p) => p.pitchRole !== "sp");
+    starters = spPool.slice(0, R.rotation);
+    if (starters.length < R.rotation) {
+      for (const p of otherPool) if (p.ab.stamina >= R.starterMinStamina && starters.length < R.rotation) starters.push(p);
+    }
+    if (starters.length < R.rotation) {
+      for (const p of otherPool) if (!starters.includes(p) && starters.length < R.rotation) starters.push(p);
+    }
+  } else {
+    starters = pitchers.filter((p) => p.ab.stamina >= R.starterMinStamina).slice(0, R.rotation);
+    if (starters.length < R.rotation) starters = pitchers.slice(0, R.rotation);
+  }
   const pen = pitchers.filter((p) => !starters.includes(p)).sort((a, b) => pitchingRating(b) - pitchingRating(a));
+  const clIdx = hasInitRole ? pen.findIndex((p) => p.pitchRole === "cl") : -1;
+  const closer = clIdx >= 0 ? pen[clIdx] : pen[0] || null;
+  const relievers = pen.filter((p) => p !== closer);
 
   // チームの守備力：守備位置の大事さで重みをつけた平均
   const W = cfg.league.positionWeight;
@@ -136,8 +154,8 @@ export function buildLineup(players, rot = 0, cfg = CONFIG, force = null) {
     bench,
     starter: starters.length ? starters[rot % starters.length] : pitchers[0],
     rotation: starters,
-    closer: pen[0] || null,
-    relievers: pen.slice(1),
+    closer,
+    relievers,
     def,
     catcherArm: catcher ? catcher.ab.arm : 50,
     byPos,

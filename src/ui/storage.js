@@ -84,3 +84,23 @@ export function addToHall(entry) {
   try { set(`${KEY}hall`, JSON.stringify(list.slice(0, 100))); } catch { /* 保存できなくても続ける */ }
   return list;
 }
+
+// ---- カスタム球団データ（第2弾 2c） ----
+const ROSTER_KEY = `${KEY}customRoster`;
+
+export function loadCustomRoster() {
+  const s = get(ROSTER_KEY);
+  return s ? JSON.parse(s) : null;
+}
+
+export function saveCustomRoster(data) {
+  try {
+    set(ROSTER_KEY, JSON.stringify(data));
+  } catch {
+    throw new Error("端末に保存できませんでした（空き容量が足りないかもしれません）");
+  }
+}
+
+export function deleteCustomRoster() {
+  localStorage.removeItem(ROSTER_KEY);
+}

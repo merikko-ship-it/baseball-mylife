@@ -1,10 +1,12 @@
 // 下タブの画面：成績・できごと・設定
-import { h, button, card, meter } from "../dom.js";
+import { h, button, card, meter, confirmDialog, alertDialog } from "../dom.js";
 import { CONFIG } from "../../core/config.js";
 import { weekLabel } from "../../core/calendar.js";
 import { heroOf } from "../../core/career.js";
 import { standings, leaders, CATEGORIES } from "../../core/league/season.js";
 import { addStats, blankBatting, blankPitching } from "../../core/league/stats.js";
+import { validateRosterPack, applyRosterPack, clearRosterPack, getActiveRoster, rosterSummary } from "../../core/roster.js";
+import { saveCustomRoster, deleteCustomRoster } from "../storage.js";
 import { team, teamShort, leagueName, avg, obp, ops, f3, eraText, statusName, abilityName, NEWS_ICON } from "../format.js";
 import { showExport, importDialog } from "./title.js";
 import { skillTable } from "../skillview.js";
@@ -238,7 +240,32 @@ export function newsScreen(app, params) {
 export function settingsScreen(app) {
   const G = app.S.G;
   const st = app.S.settings;
-  const p = heroOf(G);
+  const p = G ? heroOf(G) : null;
+  const isPitcher = p && p.role === "p";
+  const roster = getActiveRoster();
+  const sum = rosterSummary(roster);
+  const fileInput = h("input", {
+    type: "file",
+    accept: ".json,application/json",
+    hidden: true,
+    onchange: async (e) => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = "";
+      if (!file) return;
+      try {
+        const data = JSON.parse(await file.text());
+        validateRosterPack(data);
+        saveCustomRoster(data);
+        applyRosterPack(data);
+        const s = rosterSummary(data);
+        await alertDialog(`${s.label}（${s.teams}球団・${s.players}人）を読み込みました。新しく始める選手生活から反映されます。`);
+        app.refresh();
+      } catch (err) {
+        await alertDialog(err && err.message ? err.message : "ファイルを読み込めませんでした");
+      }
+    },
+  });
+
   return {
     title: "設定",
     body: [
@@ -247,7 +274,7 @@ export function settingsScreen(app) {
           seg([["auto", "おまかせ"], ["live", "実況"], ["direct", "指示"]], st.gameMode, (v) => {
             app.updateSettings({ gameMode: v }); app.refresh();
           })),
-        h("p", { class: "muted small", style: "margin:2px 0 6px" }, (p.role === "p" ? {
+        h("p", { class: "muted small", style: "margin:2px 0 6px" }, (isPitcher ? {
           auto: "試合は結果だけ。1週間分をまとめて見ます",
           live: "主人公が投げる打者ごとに実況します。降板のときは「もう1イニング」を頼めます",
           direct: "打者ごとに配球・コース・勝負の方針を決めます。ピンチ（得点圏に走者）は1球ずつ",
@@ -256,14 +283,35 @@ export function settingsScreen(app) {
           live: "主人公の打席ごとに、カウントの流れと結果を実況します",
           direct: "主人公の打席の前に、狙い球・コース・打ち方・作戦を指示します",
         })[st.gameMode]),
-        p.role === "p" ? h("div", { class: "setting-row" }, h("span", {}, "⚠️ ピンチ"),
+        isPitcher ? h("div", { class: "setting-row" }, h("span", {}, "⚠️ ピンチ"),
           seg([["each", "1球ずつ"], ["auto", "おまかせ"]], st.pinchAuto ? "auto" : "each", (v) => { app.updateSettings({ pinchAuto: v === "auto" }); app.refresh(); })) : null,
         h("div", { class: "setting-row" }, h("span", {}, "⏩ 演出の速さ"),
           seg([["normal", "ふつう"], ["fast", "速い"]], st.speed, (v) => { app.updateSettings({ speed: v }); app.refresh(); })),
         h("div", { class: "setting-row" }, h("span", {}, "⚔️ ライバル戦"),
           seg([["on", "見せる"], ["off", "見せない"]], st.showDuels === false ? "off" : "on", (v) => { app.updateSettings({ showDuels: v === "on" }); app.refresh(); })),
         h("p", { class: "muted small", style: "margin:2px 0 0" }, "おまかせでも、週のまとめにライバルとの打席の実況を出します")),
-      card("💾 セーブ",
+      card("🏟️ 球団データ",
+        fileInput,
+        sum
+          ? [
+              h("p", { class: "small" }, `読み込み中：${sum.label}（${sum.teams}球団・${sum.players}人）`),
+              h("p", { class: "muted small" }, "新しく始める選手生活の12球団・2リーグが入れ替わります。"),
+              h("div", { class: "btn-row", style: "margin-top:8px" },
+                button("別のデータを読み込む", () => fileInput.click(), "btn small secondary"),
+                button("外して架空に戻す", async () => {
+                  if (!(await confirmDialog("読み込んだ球団データを外して、架空の12球団に戻しますか？", "架空に戻す"))) return;
+                  deleteCustomRoster();
+                  clearRosterPack();
+                  app.refresh();
+                }, "btn small danger")),
+            ]
+          : [
+              h("p", { class: "small" }, "現在は架空の12球団です。"),
+              h("p", { class: "muted small" }, "変換した球団データ（JSON）を読み込むと、12球団・2リーグを入れ替えて遊べます。"),
+              h("div", { class: "btn-row", style: "margin-top:8px" },
+                button("データ読み込み", () => fileInput.click(), "btn small secondary")),
+            ]),
+      G ? card("💾 セーブ",
         h("p", { class: "small" }, `セーブ ${app.S.slot + 1}：${p.name}（${teamShort(p.teamId)}・${statusLabel(p)}）`),
         h("p", { class: "muted small" }, (st.lastExport ? `最後に書き出した日：${new Date(st.lastExport).toLocaleDateString("ja-JP")}` : "まだ書き出していません") + "。毎週の終わりに自動で保存されます"),
         h("div", { class: "btn-row" },
@@ -271,8 +319,8 @@ export function settingsScreen(app) {
           button("読み込む", async () => {
             const r = await importDialog(app, app.S.slot);
             if (r) { app.S.G = r.G; app.S.flow = null; app.go("home"); }
-          }, "btn small secondary"))),
-      button("タイトルにもどる", () => app.toTitle(), "btn secondary"),
+          }, "btn small secondary"))) : null,
+      G ? button("タイトルにもどる", () => app.toTitle(), "btn secondary") : button("もどる", () => app.go("title"), "btn secondary"),
     ],
   };
 }

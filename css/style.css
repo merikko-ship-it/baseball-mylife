@@ -617,6 +617,9 @@ details.duel:first-of-type { border-top: 0; }
 details.duel summary { font-size: 14px; font-weight: 600; cursor: pointer; }
 .feed-line.static { opacity: 1; animation: none; font-size: 13px; margin: 4px 0 0; }
 
+/* ドラフト先球団選択（第2弾 2c） */
+.choices.team-pick .choice { border-left: 4px solid var(--tc, var(--line)); padding: 8px 6px; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
 /* 投手の指示モード（第2弾 N4） */
 .chip-wrap { display: flex; flex-wrap: wrap; gap: 4px; }
 .chip-wrap .chip-btn { padding: 4px 8px; font-size: 13px; }

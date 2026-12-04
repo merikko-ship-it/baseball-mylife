@@ -15,6 +15,7 @@ export function titleScreen(app) {
       button("はじめから", () => app.go("slots", { mode: "new" })),
       button("つづきから", () => app.go("slots", { mode: "load" }), "btn secondary", { disabled: !hasSave }),
       button("セーブ管理", () => app.go("manage"), "btn secondary"),
+      button("⚙️ 設定", () => app.go("settings"), "btn secondary"),
       loadHall().length ? button(`🏛️ 殿堂（${loadHall().length}人）`, () => app.go("hall"), "btn secondary") : null,
       h("p", { class: "muted small center", style: "margin-top:18px" }, "セーブはこの端末の中に保存されます。消えたときのために、ときどき「セーブ管理」から書き出しておいてください。"),
     ],

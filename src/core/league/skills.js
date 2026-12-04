@@ -230,5 +230,10 @@ export function skillList(p, cfg = CONFIG) {
   }
   const order = { super: 0, plus: 1, grade: 2, minus: 3 };
   out.sort((a, b) => order[a.kind] - order[b.kind] || (a.label < b.label ? -1 : 1));
+  if (Array.isArray(p.extraSkills)) {
+    for (const x of p.extraSkills) {
+      out.push({ id: null, name: x.name, kind: x.kind || "plus", label: x.label || "", desc: "表示のみ（効果なし）", displayOnly: true });
+    }
+  }
   return out;
 }

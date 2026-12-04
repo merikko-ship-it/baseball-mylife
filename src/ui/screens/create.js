@@ -107,6 +107,7 @@ export function createScreen(app) {
 export function draftScreen(app) {
   const d = app.S.newHero;
   if (!d.draftClass) d.draftClass = "col1";
+  if (d.teamId === undefined) d.teamId = null;
   const info = h("div");
   const renderInfo = () => {
     const base = CONFIG.draftClasses.find((x) => x.id === d.draftClass);
@@ -134,6 +135,22 @@ export function draftScreen(app) {
     } }, dc.name.replace("（3〜5位）", "").replace("（1〜2位）", ""), h("span", { class: "sub" }, dc.byAge ? `${dc.ages.join("・")}歳` : `${dc.ages.join("か")}歳・能力${dc.avg}`));
     list.append(b);
   }
+  const teamBox = h("div");
+  const renderTeams = () => {
+    const anyBtn = h("button", { class: "choice", type: "button", style: "width:100%", "aria-pressed": String(d.teamId === null), onclick: () => {
+      d.teamId = null;
+      renderTeams();
+    } }, "🎲 おまかせ（12球団からランダム）");
+    const lgBlocks = CONFIG.leagues.map((lg) => h("div", {},
+      h("p", { class: "muted small", style: "margin:8px 0 4px" }, lg.name),
+      h("div", { class: "choices two team-pick" }, CONFIG.teams.filter((t) => t.league === lg.id).map((t) =>
+        h("button", { class: "choice", type: "button", style: `--tc:${t.color}`, "aria-pressed": String(d.teamId === t.id), onclick: () => {
+          d.teamId = t.id;
+          renderTeams();
+        } }, t.nickname)))));
+    setChildren(teamBox, card("希望球団（ドラフト先）", anyBtn, ...lgBlocks));
+  };
+  renderTeams();
   return {
     title: "ドラフト会議",
     sub: "どの区分で入団する？（伸びしろと成長の型は入団後のお楽しみ）",
@@ -141,6 +158,7 @@ export function draftScreen(app) {
       list,
       h("div", { class: "spacer" }),
       info,
+      teamBox,
       h("div", { class: "btn-row wide-right" },
         button("もどる", () => app.go("create"), "btn secondary"),
         button("この区分で入団", () => { d.pending = null; app.go("reveal"); })),
@@ -167,6 +185,7 @@ export function revealScreen(app) {
     const o = d.role === "p"
       ? { role: "p", name: d.name, hand: d.hand, type: d.type, pitches: d.pitches || [], draftClass: d.draftClass, age: d.age }
       : { name: d.name, pos: d.pos, hand: d.hand, type: d.type, draftClass: d.draftClass, age: d.age };
+    if (d.teamId != null) o.teamId = d.teamId;
     d.pending = { G: newCareer(seed, o), round: pickRound(dc, Math.random) };
   }
   const { G, round } = d.pending;

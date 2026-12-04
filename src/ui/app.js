@@ -1,7 +1,8 @@
 // 画面部分の入口：今の画面を描き、画面の切り替えとセーブをまとめる。
 // 計算は src/core/ に任せ、ここでは表示と操作だけを扱う。
 import { h } from "./dom.js";
-import { loadSettings, saveSettings, saveToSlot } from "./storage.js";
+import { loadSettings, saveSettings, saveToSlot, loadCustomRoster, deleteCustomRoster } from "./storage.js";
+import { applyRosterPack } from "../core/roster.js";
 import { titleScreen, slotsScreen, manageScreen } from "./screens/title.js";
 import { createScreen, draftScreen, revealScreen } from "./screens/create.js";
 import { homeScreen, actionsScreen } from "./screens/home.js";
@@ -101,6 +102,13 @@ tabBar.addEventListener("click", (e) => {
   const b = e.target.closest(".tab");
   if (b) app.go(b.dataset.tab);
 });
+
+try {
+  const savedRoster = loadCustomRoster();
+  if (savedRoster) applyRosterPack(savedRoster);
+} catch {
+  deleteCustomRoster();
+}
 
 render();
 

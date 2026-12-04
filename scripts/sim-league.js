@@ -2,8 +2,11 @@
 //   node scripts/sim-league.js                 300シーズン（二軍あり）
 //   node scripts/sim-league.js --seasons 50 --seed abc --no-farm
 //   node scripts/sim-league.js --special 30    能力オール99・走力100の選手を入れて確かめる
+//   node scripts/sim-league.js --roster data/private/real_2026_1_40.json --seasons 5
+import { readFile } from "node:fs/promises";
 import { Rng } from "../src/core/rng.js";
 import { CONFIG } from "../src/core/config.js";
+import { applyRosterPack, clearRosterPack } from "../src/core/roster.js";
 import { createLeague, playFullSeason, offseason, teamPlayers } from "../src/core/league/season.js";
 import { createPlayer, overall } from "../src/core/league/player.js";
 import { avg, obp, ops, slg, era, f3 } from "../src/core/league/stats.js";
@@ -17,6 +20,7 @@ const SEASONS = Number(opt("seasons", 300));
 const SEED = opt("seed", "sim");
 const FARM = !args.includes("--no-farm");
 const SPECIAL = args.includes("--special") ? Number(opt("special", 30)) : 0;
+const ROSTER = opt("roster", null);
 
 const TARGET = {
   avg: [0.235, 0.255],
@@ -107,17 +111,25 @@ function runSpecial(n) {
 if (SPECIAL) {
   runSpecial(SPECIAL);
 } else {
+  if (ROSTER) {
+    const data = JSON.parse(await readFile(ROSTER, "utf8"));
+    applyRosterPack(data);
+    console.log(`ロスター読込: ${data.label || ROSTER}（${data.players.length}名）`);
+  }
   const rng = Rng.fromSeed(SEED);
   const L = createLeague(rng);
   const rows = [];
   const t0 = Date.now();
-  const block = Math.max(1, Math.round(SEASONS / 10));
+  const block = SEASONS <= 10 ? 1 : Math.max(1, Math.round(SEASONS / 10));
   console.log(`${SEASONS}シーズン（シード "${SEED}"、二軍${FARM ? "あり" : "なし"}）`);
   for (let y = 0; y < SEASONS; y++) {
     playFullSeason(L, rng, { farm: FARM });
     rows.push(summarizeSeason(L));
     offseason(L, rng);
-    if ((y + 1) % block === 0) console.log(`${String(y + 2 - block).padStart(4)}〜${String(y + 1).padStart(4)}年: ${fmt(average(rows.slice(-block)))}`);
+    if ((y + 1) % block === 0) {
+      const label = block === 1 ? `${String(y + 1).padStart(4)}年目` : `${String(y + 2 - block).padStart(4)}〜${String(y + 1).padStart(4)}年`;
+      console.log(`${label}: ${fmt(average(rows.slice(-block)))}`);
+    }
   }
   const all = average(rows);
   console.log(`\n全体の平均: ${fmt(all)}`);
@@ -126,4 +138,5 @@ if (SPECIAL) {
   check("1試合の得点", all.rpg, TARGET.rpg);
   check("チーム盗塁", all.sbTeam, TARGET.sbTeam);
   console.log(`かかった時間 ${((Date.now() - t0) / 1000).toFixed(1)}秒`);
+  if (ROSTER) clearRosterPack();
 }

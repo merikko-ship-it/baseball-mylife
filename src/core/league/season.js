@@ -6,11 +6,13 @@ import { blankBatting, blankPitching, addStats, avg, obp, ops, era, mainPosition
 import { makeSchedule, seasonDays } from "./schedule.js";
 import { playGame, gameIter } from "./game.js";
 import { DH } from "./lineup.js";
+import { getActiveRoster, populateLeagueFromRoster } from "../roster.js";
 
 // ---------------------------------------------------------------- 作成
 
 /** 新しいリーグを作る（1年目の開幕前） */
-export function createLeague(rng, cfg = CONFIG) {
+export function createLeague(rng, cfg = CONFIG, roster = undefined) {
+  const pack = roster !== undefined ? roster : getActiveRoster();
   const L = {
     version: 1,
     year: 1,
@@ -27,6 +29,11 @@ export function createLeague(rng, cfg = CONFIG) {
     retiredNotables: [],
     pitcherSkills: true, // 第2弾 N5：架空の投手も特殊能力を持つ
   };
+  if (pack) {
+    populateLeagueFromRoster(L, rng, pack, cfg);
+    startSeason(L, cfg);
+    return L;
+  }
   const G = cfg.league.generate, R = cfg.league.roster;
   for (const T of L.teams) {
     const base = G.activeLevel + rng.gauss() * G.teamSpread;
@@ -496,6 +503,7 @@ export function offseason(L, rng, cfg = CONFIG) {
   for (const T of L.teams) {
     for (const p of teamPlayers(L, T.id)) {
       if (p.hero) continue; // 主人公の成長と引退は別の仕組み
+      if (p.pitchRole) delete p.pitchRole; // 実在データの初年度起用は1年目で終え、2年目以降は監督の判断に戻す
       p.age++;
       growNpc(p, rng, cfg);
       const o = overall(p);
