@@ -36,12 +36,26 @@ export function pitchingRating(p) {
 }
 
 const INFIELD = ["一塁手", "二塁手", "三塁手", "遊撃手"];
-const OUTFIELD = ["左翼手", "中堅手", "右翼手"];
+export const OUTFIELD = ["左翼手", "中堅手", "右翼手"];
+export const OUTFIELD_ANY = CONFIG.outfieldPos;
+
+/** 守備位置の重み。「外野手」は左翼・中堅・右翼の平均 */
+export function positionWeightOf(pos, cfg = CONFIG) {
+  const W = cfg.league.positionWeight;
+  if (W[pos] != null) return W[pos];
+  if (pos === (cfg.outfieldPos || OUTFIELD_ANY)) {
+    return OUTFIELD.reduce((s, k) => s + (W[k] || 0), 0) / OUTFIELD.length;
+  }
+  return 0;
+}
 
 /** 本来の守備位置 from の選手が to を守るときの守備力の割合 */
 export function positionFit(from, to, cfg = CONFIG) {
   const f = cfg.league.positionFit;
+  const ofAny = cfg.outfieldPos || OUTFIELD_ANY;
   if (from === to) return f.same;
+  if (from === ofAny && OUTFIELD.includes(to)) return f.same;
+  if (to === ofAny && OUTFIELD.includes(from)) return f.same;
   if (to === "捕手") return f.toCatcher;
   if (to === "一塁手") return f.toFirst;
   if (INFIELD.includes(from) && INFIELD.includes(to)) return f.infield;

@@ -3,6 +3,8 @@ import { CONFIG } from "../src/core/config.js";
 import { makeSchedule, seasonDays } from "../src/core/league/schedule.js";
 import { playGame } from "../src/core/league/game.js";
 import { createLeague, playFullSeason, offseason, teamPlayers, standings } from "../src/core/league/season.js";
+import { buildLineup, effectiveFielding } from "../src/core/league/lineup.js";
+import { fieldingRating, positionFit, positionWeightOf, OUTFIELD, OUTFIELD_ANY } from "../src/core/league/player.js";
 import { avg } from "../src/core/league/stats.js";
 import { ok, equal } from "./assert.js";
 
@@ -120,5 +122,48 @@ export const tests = {
     for (const p of Object.values(L.players)) if (p.role === "f") { ab += p.s.ab; h += p.s.h; }
     const a = avg({ ab, h });
     ok(a > 0.225 && a < 0.27, `打率 ${a.toFixed(3)}`);
+  },
+
+  "外野手：左中右のどこを守っても守備力が減らず、設定は3位置の平均": () => {
+    ok(!CONFIG.positions.includes(OUTFIELD_ANY), "主人公作成用の positions には外野手を混ぜない");
+    for (const pos of OUTFIELD) equal(positionFit(OUTFIELD_ANY, pos), CONFIG.league.positionFit.same, `外野手→${pos}`);
+    const avgW = OUTFIELD.reduce((s, k) => s + CONFIG.league.positionWeight[k], 0) / 3;
+    ok(Math.abs(positionWeightOf(OUTFIELD_ANY) - avgW) < 1e-9, "positionWeight の平均が一致");
+    const prof = CONFIG.league.positionProfile[OUTFIELD_ANY];
+    ok(Math.abs(prof.power - 2 / 3) < 1e-9 && Math.abs(prof.speed - 4 / 3) < 1e-9 && Math.abs(prof.arm - 4 / 3) < 1e-9, "positionProfile の平均が一致");
+  },
+
+  "外野手：3人の外野手が中堅(守備+走力)・右翼(肩)・左翼(残り)に自動で割り振られ、守備力が減らない": () => {
+    const mk = (id, pos, ab) => ({ id, name: `選手${id}`, role: "f", pos, ab: { contact: 72, power: 72, speed: 65, arm: 72, fielding: 75, mental: 65, ...ab } });
+    const pit = (id) => ({ id, name: `投手${id}`, role: "p", pos: "投手", ab: { velocity: 65, control: 65, stamina: 70, breaking: 65, mental: 60 } });
+    const cfGuy = mk(101, OUTFIELD_ANY, { contact: 66, power: 58, speed: 88, fielding: 86, arm: 60 });
+    const rfGuy = mk(102, OUTFIELD_ANY, { contact: 68, power: 70, speed: 62, fielding: 62, arm: 92 });
+    const lfGuy = mk(103, OUTFIELD_ANY, { contact: 76, power: 84, speed: 50, fielding: 48, arm: 52 });
+    const team = [
+      mk(1, "捕手", {}), mk(2, "一塁手", {}), mk(3, "二塁手", {}), mk(4, "三塁手", {}), mk(5, "遊撃手", {}),
+      mk(6, "一塁手", { contact: 78, power: 82, fielding: 30, arm: 40 }), // DH
+      cfGuy, rfGuy, lfGuy,
+      ...Array.from({ length: 8 }, (_, i) => pit(200 + i)),
+    ];
+    const lu = buildLineup(team, 0);
+    equal(lu.byPos["中堅手"].id, cfGuy.id, "守備と走力が高い外野手が中堅手");
+    equal(lu.byPos["右翼手"].id, rfGuy.id, "肩力が高い外野手が右翼手");
+    equal(lu.byPos["左翼手"].id, lfGuy.id, "残りの外野手が左翼手");
+    for (const pos of OUTFIELD) {
+      const p = lu.byPos[pos];
+      equal(effectiveFielding(p, pos), fieldingRating(p), `${pos}の守備力が減らない`);
+    }
+
+    // 専任の中堅手がいる場合は専任を維持し、残りの外野手2人を右翼・左翼に割り振る
+    const fixedCf = mk(104, "中堅手", { contact: 72, power: 70, speed: 82, fielding: 85, arm: 70 });
+    const lu2 = buildLineup([
+      mk(1, "捕手", {}), mk(2, "一塁手", {}), mk(3, "二塁手", {}), mk(4, "三塁手", {}), mk(5, "遊撃手", {}),
+      mk(6, "一塁手", { contact: 78, power: 82, fielding: 30, arm: 40 }),
+      fixedCf, rfGuy, lfGuy,
+      ...Array.from({ length: 8 }, (_, i) => pit(200 + i)),
+    ], 0);
+    equal(lu2.byPos["中堅手"].id, fixedCf.id, "専任の中堅手はそのまま");
+    equal(lu2.byPos["右翼手"].id, rfGuy.id, "残り2人のうち肩が高いほうが右翼手");
+    equal(lu2.byPos["左翼手"].id, lfGuy.id, "残りが左翼手");
   },
 };

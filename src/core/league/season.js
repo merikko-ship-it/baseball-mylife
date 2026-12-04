@@ -1,7 +1,7 @@
 // リーグ全体：作成、1日ずつの試合、一軍と二軍の入れ替え、順位、タイトルと表彰、
 // オールスター、ポストシーズン、オフ（成長・引退・新人）
 import { CONFIG } from "../config.js";
-import { createPlayer, growNpc, overall, battingRating, fieldingRating, pitchingRating, positionFit } from "./player.js";
+import { createPlayer, growNpc, overall, battingRating, fieldingRating, pitchingRating, positionFit, OUTFIELD, OUTFIELD_ANY } from "./player.js";
 import { blankBatting, blankPitching, addStats, avg, obp, ops, era, mainPosition } from "./stats.js";
 import { makeSchedule, seasonDays } from "./schedule.js";
 import { playGame, gameIter } from "./game.js";
@@ -533,7 +533,14 @@ function draftRookies(L, rng, T, cfg) {
   let nf = ps.filter((p) => p.role === "f").length;
   let np = ps.length - nf;
   const count = {};
-  for (const p of ps) if (p.role === "f") count[p.pos] = (count[p.pos] || 0) + 1;
+  const ofAny = cfg.outfieldPos || OUTFIELD_ANY;
+  for (const p of ps) if (p.role === "f") {
+    if (p.pos === ofAny) {
+      for (const k of OUTFIELD) count[k] = (count[k] || 0) + 1 / OUTFIELD.length;
+    } else {
+      count[p.pos] = (count[p.pos] || 0) + 1;
+    }
+  }
   const roll = () => {
     const r = O.rookies[rng.weighted(O.rookies.map((x) => x[0]))];
     return { age: r[1], level: r[2], potRange: [r[3], r[4]] };

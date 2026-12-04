@@ -1,6 +1,6 @@
 // 監督（自動）の起用：守備位置つきのスタメン・打順・先発ローテ・継投の順番
 import { CONFIG } from "../config.js";
-import { battingRating, fieldingRating, pitchingRating, positionFit } from "./player.js";
+import { battingRating, fieldingRating, pitchingRating, positionFit, positionWeightOf, OUTFIELD, OUTFIELD_ANY } from "./player.js";
 
 export const DH = "指名打者";
 
@@ -13,15 +13,49 @@ export function effectiveFielding(p, pos, cfg = CONFIG) {
 export function positionValue(p, pos, cfg = CONFIG) {
   const W = cfg.league.positionWeight;
   const avgW = 1 / Object.keys(W).length;
-  return battingRating(p) + 0.4 * ((W[pos] || 0) / avgW) * effectiveFielding(p, pos, cfg);
+  return battingRating(p) + 0.4 * (positionWeightOf(pos, cfg) / avgW) * effectiveFielding(p, pos, cfg);
+}
+
+/** 外野3枠に入った「外野手」選手どうしを、中堅(守備+走力)・右翼(肩力)・左翼(残り)へ自動で割り振る */
+function assignOutfieldSlots(out, pre, cfg) {
+  const ofAny = cfg.outfieldPos || OUTFIELD_ANY;
+  const flex = out.filter((x) => OUTFIELD.includes(x.pos) && x.p.pos === ofAny && !pre.some((pr) => pr.p === x.p));
+  if (flex.length < 2) return;
+  const A = cfg.league.outfieldAssign || { cfFielding: 1, cfSpeed: 1, rfArm: 1 };
+  const slots = new Set(flex.map((x) => x.pos));
+  const rest = flex.slice();
+  const pickBest = (score) => {
+    let bi = 0;
+    for (let i = 1; i < rest.length; i++) if (score(rest[i].p) > score(rest[bi].p)) bi = i;
+    return rest.splice(bi, 1)[0];
+  };
+  if (slots.has("中堅手") && rest.length) {
+    pickBest((p) => p.ab.fielding * A.cfFielding + p.ab.speed * A.cfSpeed).pos = "中堅手";
+  }
+  if (slots.has("右翼手") && rest.length) {
+    pickBest((p) => p.ab.arm * A.rfArm).pos = "右翼手";
+  }
+  if (slots.has("左翼手") && rest.length) {
+    rest[0].pos = "左翼手";
+  }
 }
 
 /** スタメン9人を決める。pre は先に決まっている [{ p, pos }]（主人公など）。返り値は [{ p, pos }] */
 function assignPositions(fielders, cfg, pre = []) {
   const W = cfg.league.positionWeight;
-  const order = Object.keys(W).sort((a, b) => W[b] - W[a]).filter((pos) => !pre.some((x) => x.pos === pos));
-  const pool = fielders.filter((p) => !pre.some((x) => x.p === p));
-  const out = pre.slice();
+  const ofAny = cfg.outfieldPos || OUTFIELD_ANY;
+  // pre に「外野手」が来た場合は空き外野枠（中堅→右翼→左翼）へ仮配置し、あとで最適化する
+  const fixedPre = [];
+  const usedPre = new Set(pre.map((y) => y.pos));
+  const normPre = pre.map((x) => {
+    if (x.pos !== ofAny) { fixedPre.push(x); return x; }
+    const slot = ["中堅手", "右翼手", "左翼手"].find((s) => !usedPre.has(s)) || "左翼手";
+    usedPre.add(slot);
+    return { p: x.p, pos: slot };
+  });
+  const order = Object.keys(W).sort((a, b) => W[b] - W[a]).filter((pos) => !normPre.some((x) => x.pos === pos));
+  const pool = fielders.filter((p) => !normPre.some((x) => x.p === p));
+  const out = normPre.slice();
   for (const pos of order) {
     let best = -1, bestV = -Infinity;
     for (let i = 0; i < pool.length; i++) {
@@ -33,9 +67,10 @@ function assignPositions(fielders, cfg, pre = []) {
     out.push({ p: pool[best], pos });
     pool.splice(best, 1);
   }
+  assignOutfieldSlots(out, fixedPre, cfg);
   // 指名打者：残りでいちばん打てる選手（主人公が指名打者で決まっていれば足さない）
   pool.sort((a, b) => battingRating(b) - battingRating(a));
-  if (pool.length && !pre.some((x) => x.pos === DH)) out.push({ p: pool[0], pos: DH });
+  if (pool.length && !normPre.some((x) => x.pos === DH)) out.push({ p: pool[0], pos: DH });
   return out;
 }
 
