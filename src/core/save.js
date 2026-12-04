@@ -44,6 +44,10 @@ function migrate(o) {
   for (const p of Object.values(o.L.players || {})) ensurePitches(p);
   // 第2弾 2d：生活とお金（ファン数・イメージ・住まいなど）
   if (o.L.players && o.L.players[o.heroId]) ensureLife(o.L.players[o.heroId]);
+  // 第2弾 N9 T-011：作戦の傾向が欠けている古いセーブを補う
+  if (o.L.players && o.L.players[o.heroId] && (!o.L.players[o.heroId].tendencies || typeof o.L.players[o.heroId].tendencies !== "object")) {
+    o.L.players[o.heroId].tendencies = {};
+  }
   // 第2弾 N5：投手の特殊能力。前のセーブの架空の投手に、選手の番号から決まる乱数で持たせる
   if (o.L && !o.L.pitcherSkills) {
     for (const p of Object.values(o.L.players || {})) if (p.role === "p" && !p.hero && !p.skills) rollNpcSkills(Rng.fromSeed(`pskill-${p.id}`), p);

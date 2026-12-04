@@ -6,6 +6,9 @@ import { heroOf } from "../../core/career.js";
 import { signContract, askRaise, holdContract, refreshOldOffer } from "../../core/hero/contract.js";
 import { money } from "../format.js";
 import { avatar } from "../avatar.js";
+import { tendencyList } from "../../core/league/skills.js";
+import { canHoldMeeting } from "../../core/hero/meeting.js";
+import { tendencyChip } from "../skillview.js";
 
 export function contractScreen(app) {
   const G = app.S.G;
@@ -36,6 +39,14 @@ export function contractScreen(app) {
       h("div", { class: "offer-amount" }, money(c.offer)),
       h("div", { class: pct >= 0 ? "up" : "down" }, `今の年俸 ${money(c.before)} から ${pct >= 0 ? "+" : ""}${pct}%${c.raised ? "（増額に応じてくれた）" : ""}`),
       c.value ? h("div", { class: "muted small", style: "margin-top:4px" }, `評価に見合う年俸の目安：${money(c.value)}`) : null),
+    canHoldMeeting(G) ? (() => {
+      const tds = tendencyList(p);
+      return card("🗣️ 監督との面談（作戦の傾向）",
+        tds.length
+          ? h("div", { class: "td-chips", style: "margin-bottom:8px" }, tds.map(tendencyChip))
+          : h("p", { class: "muted small", style: "margin-bottom:8px" }, "いまは「おまかせ（指定なし）」"),
+        button(tds.length ? "作戦の傾向を見直す" : "作戦の傾向を選ぶ", () => app.go("meeting", { back: "contract" }), "btn small secondary"));
+    })() : null,
     h("div", { class: "sticky-cta" },
       button("サインする", once(async () => { signContract(G); await done(`${money(c.offer)}でサインした。来季から新しい年俸です。`); })),
       h("div", { class: "btn-row" },

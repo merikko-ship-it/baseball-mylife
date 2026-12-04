@@ -7,10 +7,11 @@ import { availableActions, needsConfirm } from "../../core/hero/week.js";
 import { shouldRemindExport } from "../storage.js";
 import { abilityName, abil, rank, statusName, conditionName, team, money, fatigueWord, batLine, shortLine, ACTION_ICON, ACTION_SHORT, CONDITION_ICON, STATUS_ICON } from "../format.js";
 import { avatar, numberOf } from "../avatar.js";
-import { skillRow } from "../skillview.js";
+import { skillRow, tendencyRow } from "../skillview.js";
 import { beginWeek } from "./week.js";
 import { acceptWinter, declineWinter } from "../../core/hero/events.js";
 import { contractPending } from "../../core/hero/contract.js";
+import { meetingPending } from "../../core/hero/meeting.js";
 import { capOf, potOpenRate } from "../../core/hero/slot.js";
 import { showExport } from "./title.js";
 import { campOptions, chooseCamp } from "../../core/hero/life.js";
@@ -194,6 +195,7 @@ export function homeScreen(app) {
   if (life.scandal && life.scandal.pending) todo.unshift(button(todo.length ? "📰 週刊誌" : "📰 週刊誌の記者に答える", () => scandalDialog(app), "btn small"));
   todo.push(...familyTodo(app, p, todo.length > 0)); // 出会い・プロポーズ・結婚式
   todo.push(...dilemmaTodo(app, p, todo.length > 0)); // 迷うできごと
+  if (meetingPending(G)) todo.push(button(todo.length ? "🗣️ 面談" : "🗣️ 監督と面談", () => app.go("meeting", { back: "home" }), "btn small"));
   if (life.winterOffer) todo.push(button(todo.length ? "🌏 ウインター" : "🌏 ウインターリーグの誘い", () => winterDialog(app), "btn small"));
   // ケガは赤い帯で。やることの帯と重なるときは、1つの帯にまとめて1画面に収める
   if (life.injury && !todo.length && !life.winter) {
@@ -223,7 +225,7 @@ export function homeScreen(app) {
     miniMeter("🔥 やる気", life.motivation),
     miniMeter("🤝 信頼度", life.trust, 100, "trust")));
 
-  body.push(h("section", { class: "card" }, abilityGrid(p), skillRow(p)));
+  body.push(h("section", { class: "card" }, abilityGrid(p), skillRow(p), tendencyRow(p)));
 
   // 監督からの課題（公式戦の前半・後半）
   const goal = life.goal;

@@ -16,6 +16,11 @@ import {
 import { fastballShare, insideShare, choosePitch } from "../src/core/league/atbat.js";
 import { buildLineup, pickAutoPinchHitter, pickAutoPinchRunner, pickAutoDefSub } from "../src/core/league/lineup.js";
 import { newCareer, heroOf, advanceWeek } from "../src/core/career.js";
+import { pendingTodo } from "../src/core/batch.js";
+import {
+  meetingPhaseId, canHoldMeeting, meetingPending, availableTendencies,
+  exclusivePartner, applyMeeting,
+} from "../src/core/hero/meeting.js";
 import { ok, equal } from "./assert.js";
 
 const HERO = { name: "山田 太郎", pos: "遊撃手", hand: "右投右打", type: "speed", draftClass: "col1" };
@@ -1091,5 +1096,94 @@ export const tests = {
       }
     }
     ok(runs >= 0);
+  },
+
+  "T-011：監督との面談で野手・投手が作戦の傾向を選べ、変更・解除と入力検証が動く": () => {
+    const throwsErr = (fn, msg) => {
+      let failed = false;
+      try { fn(); } catch { failed = true; }
+      ok(failed, msg);
+    };
+
+    // 野手の時期判定と候補
+    const G = newCareer("t011-bat", HERO);
+    const p = heroOf(G);
+    equal(meetingPhaseId(G), "selfTraining");
+    ok(!canHoldMeeting(G), "自主トレ中は面談できない");
+    ok(!meetingPending(G), "自主トレ中は未完了にならない");
+    throwsErr(() => applyMeeting(G, ["tFreeSwing"]), "時期外でもエラーにならない");
+
+    // 春季キャンプ（week 2〜5）
+    G.week = 2;
+    equal(meetingPhaseId(G), "springCamp");
+    ok(canHoldMeeting(G), "春季キャンプ中は面談できる");
+    ok(meetingPending(G), "春季キャンプ中は未完了になる");
+    equal(pendingTodo(G), "監督との面談");
+    const batOpts = availableTendencies(p);
+    equal(batOpts.length, 14);
+    ok(batOpts.every((d) => !d.role || d.role === "both"));
+
+    // 選択して反映（skillList には混ざらない）
+    const r1 = applyMeeting(G, ["tFreeSwing", "tGreenLight"]);
+    equal(r1.picked.length, 2);
+    ok(r1.changed);
+    equal(tendencyList(p).map((x) => x.id).join(","), "tFreeSwing,tGreenLight");
+    ok(skillList(p).every((s) => !s.id.startsWith("t")), "特殊能力一覧に作戦の傾向が混ざった");
+    ok(!meetingPending(G), "面談後は未完了が消える");
+    ok(G.log.some((n) => n.type === "meeting" && n.text.includes("早打ち")));
+
+    // 上限超過・別役割・排他対の検証
+    throwsErr(() => applyMeeting(G, ["tFreeSwing", "tFullSwing", "tGreenLight", "tConnector"]), "上限4つが通った");
+    throwsErr(() => applyMeeting(G, ["tPower"]), "野手が投手用を選べた");
+    throwsErr(() => applyMeeting(G, ["tFreeSwing", "tWaitOut"]), "排他対の同時選択が通った");
+    equal(exclusivePartner("tFreeSwing"), "tWaitOut");
+    equal(exclusivePartner("tFinesse"), "tPower");
+
+    // オールスター・オフでも変更と解除ができる
+    G.week = 20;
+    equal(meetingPhaseId(G), "allStar");
+    ok(canHoldMeeting(G) && !meetingPending(G));
+    const r2 = applyMeeting(G, ["tWaitOut"]);
+    ok(r2.changed);
+    equal(tendencyList(p).map((x) => x.id).join(","), "tWaitOut");
+
+    G.week = 38;
+    equal(meetingPhaseId(G), "offseason");
+    ok(canHoldMeeting(G) && !meetingPending(G));
+    const r3 = applyMeeting(G, []);
+    ok(r3.changed);
+    equal(tendencyList(p).length, 0);
+
+    // 投手の候補と選択
+    const Gp = newCareer("t011-pit", { role: "p", name: "試験 投手", hand: "右投右打", type: "fastball", draftClass: "col1" });
+    const pp = heroOf(Gp);
+    const pitOpts = availableTendencies(pp);
+    equal(pitOpts.length, 20);
+    ok(pitOpts.every((d) => d.role === "p" || d.role === "both"));
+    Gp.week = 2;
+    applyMeeting(Gp, ["tPower", "tLongLeash", "tSteady"]);
+    equal(tendencyList(pp).map((x) => x.id).join(","), "tSteady,tPower,tLongLeash");
+    throwsErr(() => applyMeeting(Gp, ["tFreeSwing"]), "投手が野手用を選べた");
+    throwsErr(() => applyMeeting(Gp, ["tFinesse", "tPower"]), "投手の排他対が通った");
+  },
+
+  "T-011：作戦の傾向はセーブ・復元でき、古いセーブ（tendencies 欄なし）も補われる": () => {
+    const G = newCareer("t011-save", HERO);
+    G.week = 2;
+    applyMeeting(G, ["tShortSwing", "tSafeRun"]);
+    const restored = deserialize(serialize(G));
+    const rp = heroOf(restored);
+    equal(tendencyList(rp).map((x) => x.id).join(","), "tSafeRun,tShortSwing");
+    ok(!meetingPending(restored));
+
+    // 古いセーブ（tendencies・meetingDone なし）を復元しても補われる
+    const legacy = JSON.parse(serialize(G));
+    delete legacy.L.players[legacy.heroId].tendencies;
+    delete legacy.L.players[legacy.heroId].life.meetingDone;
+    const migrated = deserialize(JSON.stringify(legacy));
+    const mp = heroOf(migrated);
+    equal(typeof mp.tendencies, "object");
+    equal(tendencyList(mp).length, 0);
+    ok(meetingPending(migrated));
   },
 };

@@ -244,6 +244,7 @@ textarea.input { min-height: 120px; font-size: 13px; font-family: ui-monospace, 
 .sk.minus { background: #f8e1de; color: var(--danger); }
 .sk.super { background: linear-gradient(90deg, #fde68a, #fbcfe8, #bfdbfe); color: #5b21b6; }
 .sk.grade { background: #eef2f7; color: var(--navy); }
+.sk.tendency { background: #e6eef8; color: #1d4b82; border-color: #c5d8f0; }
 .sk.g-A, .sk.g-B { background: #fbf0cf; color: #8a6510; }
 .sk.g-E, .sk.g-F, .sk.g-G { background: #f3e8e6; color: #9a3b2f; }
 .sk-learn { font-weight: 800; color: #7c3aed; margin: 6px 0 0; }
@@ -468,6 +469,7 @@ textarea.input { min-height: 120px; font-size: 13px; font-family: ui-monospace, 
 .sk-list li { align-items: flex-start; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); }
 .sk-list li:last-child { border-bottom: 0; }
 .sk-list .sk { flex-shrink: 0; }
+.sk-list li > span:last-child { min-width: 0; overflow-wrap: anywhere; }
 
 /* タイトル画面 */
 .title-hero { text-align: center; padding: 36px 8px 28px; }
@@ -594,7 +596,7 @@ body.dark .sticky-cta { background: none; }
 .camp-opt { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .camp-opt[aria-pressed="true"] { border-color: var(--navy); box-shadow: inset 0 0 0 1px var(--navy); }
 .camp-opt:disabled { opacity: 0.5; cursor: default; }
-.camp-head { display: flex; justify-content: space-between; gap: 8px; }
+.camp-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: baseline; }
 .dialog .choices.three { margin-top: 8px; }
 
 /* まとめて進める（第2弾 2e E1） */
@@ -618,6 +620,13 @@ body.dark .sticky-cta { background: none; }
 details.duel { border-top: 1px solid var(--line, #e5e1d8); padding: 6px 0; }
 details.duel:first-of-type { border-top: 0; }
 details.duel summary { font-size: 14px; font-weight: 600; cursor: pointer; }
+
+/* 作戦の傾向・監督との面談（第2弾 N9 T-011） */
+.td-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.td-summary { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
+.td-opt[aria-pressed="true"] { background: #eef4fb; border-color: var(--navy); box-shadow: inset 0 0 0 1px var(--navy); }
+.td-tag { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.td-opt[aria-pressed="true"] .td-tag { color: var(--navy); font-weight: 700; }
 .feed-line.static { opacity: 1; animation: none; font-size: 13px; margin: 4px 0 0; }
 
 /* ドラフト先球団選択（第2弾 2c） */

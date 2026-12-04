@@ -7,6 +7,7 @@ import { heroOf, startWeek, finishWeek } from "./career.js";
 import { availableActions, needsConfirm, isPractice, actionById } from "./hero/week.js";
 import { contractPending } from "./hero/contract.js";
 import { canPropose, partnerOf } from "./hero/family.js";
+import { meetingPending } from "./hero/meeting.js";
 
 // これが出たら止まる（週のまとめの知らせの種類）
 const STOP_NEWS = new Set(["awaken", "title", "lesson", "winter", "camp", "contract", "danger", "scandal", "love", "retire", "allStar", "goal", "goalMiss", "trade"]);
@@ -23,6 +24,7 @@ export function pendingTodo(G) {
   const x = partnerOf(p);
   if (x && x.stage === "engaged") return "結婚式";
   if (canPropose(p)) return "プロポーズ";
+  if (meetingPending(G)) return "監督との面談";
   return null;
 }
 

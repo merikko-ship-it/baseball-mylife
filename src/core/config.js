@@ -740,6 +740,12 @@ export const CONFIG = {
     },
     // 架空選手の試合ごとの調子補正と tByFeel の判定しきい値
     gameForm: { sd: 1.6, max: 4.5, goodFrom: 1.2, badBelow: -1.2 },
+    // 主人公が監督との面談で選べる作戦の傾向（第2弾 N9 T-011）
+    hero: {
+      max: 3, // 同時に選べる上限（0〜max。0はおまかせ）
+      meetingPhases: ["springCamp", "allStar", "offseason"], // 監督との面談で変更できる時期
+      todoPhases: ["springCamp"], // ホームの「やること」に面談ボタンを出す時期
+    },
   },
 
   // ---- 一気に伸びるイベント ----

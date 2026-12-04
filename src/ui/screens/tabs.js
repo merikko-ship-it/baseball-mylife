@@ -9,11 +9,12 @@ import { validateRosterPack, applyRosterPack, clearRosterPack, getActiveRoster, 
 import { saveCustomRoster, deleteCustomRoster } from "../storage.js";
 import { team, teamShort, leagueName, avg, obp, ops, f3, eraText, statusName, abilityName, NEWS_ICON } from "../format.js";
 import { showExport, importDialog } from "./title.js";
-import { skillTable } from "../skillview.js";
+import { skillTable, tendencyTable } from "../skillview.js";
 import { PAPER_NAME, issueList } from "../../core/newspaper.js";
 import { potentialCard } from "./home.js";
 import { rivalsView } from "./rivals.js";
 import { statusLabel } from "../../core/hero/trust.js";
+import { canHoldMeeting, meetingPeriodLabel } from "../../core/hero/meeting.js";
 
 // ---------------------------------------------------------------- 成績
 
@@ -119,7 +120,7 @@ export function statsScreen(app, params) {
     const p = heroOf(G);
     const m = p.life.mentor;
     const sub = params.sub === "skills" ? "skills" : "pot";
-    body.push(seg([["pot", "伸びしろ"], ["skills", "特殊能力"]], sub, (v) => go({ sub: v })));
+    body.push(seg([["pot", "伸びしろ"], ["skills", "特能・傾向"]], sub, (v) => go({ sub: v })));
     if (sub === "pot") {
       body.push(potentialCard(p));
       body.push(card("🎓 先輩", m
@@ -128,7 +129,12 @@ export function statsScreen(app, params) {
         : h("p", { class: "muted small" }, `今は、指導してくれる先輩（32歳以上の${p.role === "p" ? "投手" : "野手"}）がいない`)));
     } else {
       body.push(card("✨ 特殊能力", skillTable(p)));
-      body.push(h("p", { class: "muted small", style: "margin:0 4px" }, "練習のスロットで金・虹が出ると、関係する特殊能力のきっかけがたまります。今の上限に届いた能力の練習でも、ときどきたまります。"));
+      body.push(h("p", { class: "muted small", style: "margin:0 4px 8px" }, "練習のスロットで金・虹が出ると、関係する特殊能力のきっかけがたまります。今の上限に届いた能力の練習でも、ときどきたまります。"));
+      body.push(card("📋 作戦の傾向", tendencyTable(p, {
+        canChange: canHoldMeeting(G),
+        onMeet: () => app.go("meeting", { back: "stats", backParams: { view: "skills", sub: "skills" } }),
+        periodText: meetingPeriodLabel(),
+      })));
     }
   }
   else if (view === "rivals") body.push(...rivalsView(app, G));
