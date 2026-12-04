@@ -619,6 +619,8 @@ export const CONFIG = {
       typeMul: { early: 0.7, normal: 1, late: 1.5, genius: 1.2 },
       fallbackChance: 0.02, // 満タンなのにきっかけがない週に、ふと目覚める確率
       abilities: [2, 3], gain: [10, 15], potBonus: 3, max: 2, secondMul: 0.5, // 2回目のゲージのたまる速さ
+      // 投手（第2弾）：二軍で9回あたりの失点がリーグより farmGoodRuns 少ない週（farmMinOuts アウト以上）。覚醒で新しい球種を覚える確率と、そのときの変化量
+      farmMinOuts: 15, farmGoodRuns: 1.0, newPitchChance: 0.6, newPitchLv: 2,
     },
   },
 
@@ -630,6 +632,8 @@ export const CONFIG = {
     noGamesYears: 2, noGamesMinAge: 27, // 一軍の出場がない年がこれだけ続くと戦力外
     declineDrop: 6, declineAge: 33, declineGames: 40, // 能力の平均がこれだけ落ち、出場も少ないと戦力外
     ikuseiYears: 3, ikuseiMinOverall: 55, ikuseiLastYears: 4, // 育成のまま3年目：力が足りなければ戦力外。4年目は必ず
+    // 投手（第2弾）：能力の平均が offerOverall 未満で防御率も offerEra より悪い、または登板が offerGames 未満で引退を勧められる
+    pitcher: { offerOverall: 57, offerEra: 4.0, offerGames: 15, declineGames: 15 },
   },
   posting: { minAge: 25, maxAge: 33, minYears: 6, minOverall: 78 }, // メジャー挑戦を申し出られる（第3弾へつづく）
 

@@ -4,9 +4,9 @@ import { CONFIG } from "../config.js";
 import { overall, clamp } from "../league/player.js";
 import { teamPlayers } from "../league/season.js";
 import { skillDef, grade, has, forRole } from "../league/skills.js";
-import { lineOps } from "./trust.js";
+import { lineOps, ra9 } from "./trust.js";
 import { breakWall } from "./slot.js";
-import { heroKeys, abilityLabel, addAbility } from "./abilities.js";
+import { heroKeys, abilityLabel, addAbility, learnPitch, learnablePitches } from "./abilities.js";
 
 const abilityName = (k, cfg) => abilityLabel(k, cfg);
 const room = (p, k) => p.pot[k] - p.ab[k]; // 本当の伸びしろまでの残り（コーチの一言・覚醒で伸ばす能力選び）
@@ -110,6 +110,17 @@ function awaken(p, rng, cfg) {
     breakWall(p, k, p.ab[k] - before); // 覚醒の後も、練習で伸ばせる残りは減らない
     changes.push({ key: k, name: abilityName(k, cfg), before, after: p.ab[k] });
   }
+  // 投手は新しい球種に目覚めることもある（持てる数に空きがあるとき）
+  if (p.role === "p" && Array.isArray(p.pitches) && p.pitches.length < cfg.heroPitch.learn.max && learnablePitches(p, cfg).length && rng.chance(A.newPitchChance)) {
+    const before = p.ab.breaking;
+    const x = learnPitch(p, null, rng, cfg);
+    if (x) {
+      x.lv = Math.min(7, A.newPitchLv);
+      addAbility(p, "breaking", 0, cfg); // 変化球を球種から計算しなおす
+      p.pot.breaking = Math.max(p.pot.breaking, p.ab.breaking);
+      changes.push({ key: "pitch", name: "新球種", pitch: x.name, lv: x.lv, before, after: p.ab.breaking });
+    }
+  }
   p.life.awake.count++;
   p.life.awake.gauge = 0;
   return changes;
@@ -173,17 +184,24 @@ export function weeklyEvents(G, rep, perf, info, rng, cfg = CONFIG) {
   if (rep.spin) life.missStreak = rep.spin.value <= 1 ? (life.missStreak || 0) + 1 : 0;
   if (rep.spin && life.missStreak >= A.missStreak) g += A.miss;
   const f = perf.farm;
-  if (life.status === "farm" && f && f.pa >= 10 && lineOps(f) >= cfg.trust.leagueOps + cfg.trust.farmGoodOps) g += A.farmStuck;
-  if ((perf.post && perf.post.pa) || (perf.allStar && perf.allStar.pa)) g += A.bigStage;
+  const pit = p.role === "p";
+  const farmGood = pit
+    ? f && f.out >= A.farmMinOuts && ra9(f) <= cfg.trust.pitch.leagueRA9 - A.farmGoodRuns
+    : f && f.pa >= 10 && lineOps(f) >= cfg.trust.leagueOps + cfg.trust.farmGoodOps;
+  if (life.status === "farm" && farmGood) g += A.farmStuck;
+  const played = (l) => !!l && (pit ? l.g > 0 : l.pa > 0);
+  if (played(perf.post) || played(perf.allStar)) g += A.bigStage;
   if (rep.healed) g += A.comeback;
   // 2回目は半分の速さでしかたまらない
   life.awake.gauge = Math.min(100, life.awake.gauge + g * (A.typeMul[p.gtype] || 1) * (life.awake.count >= 1 ? A.secondMul : 1));
   let awakening = null;
   if (life.awake.gauge >= 100 && life.awake.count < A.max) {
-    const clutch = (perf.active ? perf.active.clutch : 0) + (perf.post ? perf.post.clutch : 0);
+    // きっかけ：野手はチャンスでの一打、投手は勝ち・セーブ・ホールド
+    const big = (l) => (!l ? 0 : pit ? (l.w || 0) + (l.sv || 0) + (l.hld || 0) : l.clutch || 0);
+    const clutch = big(perf.active) + big(perf.post);
     if (clutch > 0 || lessonThisWeek || rng.chance(A.fallbackChance)) {
       awakening = awaken(p, rng, cfg);
-      news.push({ type: "awaken", text: `覚醒！ ${awakening.map((c) => `${c.name} ${Math.floor(c.before)}→${Math.floor(c.after)}`).join("、")}` });
+      news.push({ type: "awaken", text: `覚醒！ ${awakening.map((c) => (c.pitch ? `新球種「${c.pitch}」` : `${c.name} ${Math.floor(c.before)}→${Math.floor(c.after)}`)).join("、")}` });
     }
   }
 

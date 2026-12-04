@@ -1,18 +1,29 @@
 // 引退：通算成績・タイトル・年度別成績と、人生スロット風の「称号」。殿堂に入れて次の人生へ
 import { h, button, card } from "../dom.js";
 import { heroOf } from "../../core/career.js";
-import { avg, ops, f3 } from "../../core/league/stats.js";
+import { avg, ops, era, f3, innings } from "../../core/league/stats.js";
 import { teamShort, team } from "../format.js";
 import { avatar } from "../avatar.js";
 import { addToHall, loadHall } from "../storage.js";
 
 const DECOYS = ["ヒットメーカー", "長距離砲", "韋駄天", "名手", "いぶし銀", "大黒柱", "新星", "努力の人", "職人", "スター"];
+const DECOYS_P = ["大エース", "守護神", "剛腕", "精密機械", "鉄腕", "ブルペンの柱", "新星", "努力の人", "職人", "スター"];
+
+const eraOf = (c) => (c.out ? era(c).toFixed(2) : "—");
+
+/** 殿堂に残す通算の1行 */
+function careerLine(r) {
+  const c = r.career;
+  if (r.role === "p") return `${c.g}登板 ${c.w}勝${c.l}敗${c.sv ? ` ${c.sv}S` : ""}${c.hld ? ` ${c.hld}H` : ""} 防御率${eraOf(c)} ${c.so}奪三振`;
+  return `${c.g}試合 ${f3(avg(c))} ${c.h}安打 ${c.hr}本 ${c.rbi}打点 ${c.sb}盗塁`;
+}
 
 /** 称号のリール（スロットのように回って止まる） */
-function honorReel(honor, fast) {
+function honorReel(honor, fast, pitcher = false) {
   const n = 14;
   const cells = [];
-  for (let i = 0; i < n - 1; i++) cells.push(DECOYS[i % DECOYS.length]);
+  const decoys = pitcher ? DECOYS_P : DECOYS;
+  for (let i = 0; i < n - 1; i++) cells.push(decoys[i % decoys.length]);
   cells.push(honor);
   const strip = h("div", { class: "slot-strip" }, cells.map((t, i) => h("div", { class: "honor-cell" + (i === n - 1 ? " final" : "") }, t)));
   const win = h("div", { class: "slot-window honor-window" }, strip);
@@ -32,7 +43,7 @@ export function retireScreen(app, params) {
   // 殿堂に入れる（1回だけ）
   addToHall({
     key: `${G.seed}-${r.name}`, name: r.name, teamId: r.teamId, team: team(r.teamId), pos: r.pos, age: r.age, years: r.years, honor: r.honor,
-    line: `${r.career.g}試合 ${f3(avg(r.career))} ${r.career.h}安打 ${r.career.hr}本 ${r.career.rbi}打点 ${r.career.sb}盗塁`,
+    line: careerLine(r),
     titles: Object.entries(r.titles).map(([k, v]) => (v > 1 ? `${k}${v}回` : k)).slice(0, 6),
     date: Date.now(),
   });
@@ -48,22 +59,32 @@ export function retireScreen(app, params) {
         h("div", { class: "muted small" }, `${team(r.teamId)}・${r.pos}・${r.age}歳で引退（プロ${r.years}年）`),
         h("div", { class: "small", style: "margin-top:4px" }, r.reason))));
     if (r.family) body.push(h("div", { class: "banner small" }, `💐 ${r.family}`));
-    body.push(h("section", { class: "card center" }, h("div", { class: "muted small" }, "称号"), honorReel(r.honor, fast)));
+    body.push(h("section", { class: "card center" }, h("div", { class: "muted small" }, "称号"), honorReel(r.honor, fast, r.role === "p")));
     const c = r.career;
     const titleCount = Object.values(r.titles).reduce((a, b) => a + b, 0);
     const cell = (label, v) => h("div", {}, h("span", { class: "muted small" }, label), h("div", {}, v));
-    body.push(h("section", { class: "card info-grid four" },
-      cell("試合", c.g), cell("安打", c.h), cell("本塁打", c.hr), cell("打点", c.rbi),
-      cell("打率", f3(avg(c))), cell("OPS", f3(ops(c))), cell("盗塁", c.sb), cell("タイトル", titleCount)));
+    body.push(r.role === "p"
+      ? h("section", { class: "card info-grid four" },
+        cell("登板", c.g), cell("勝利", c.w), cell("敗戦", c.l), cell("防御率", eraOf(c)),
+        cell("セーブ", c.sv), cell("ホールド", c.hld || 0), cell("奪三振", c.so), cell("投球回", innings(c.out).replace(/ .*/, "")))
+      : h("section", { class: "card info-grid four" },
+        cell("試合", c.g), cell("安打", c.h), cell("本塁打", c.hr), cell("打点", c.rbi),
+        cell("打率", f3(avg(c))), cell("OPS", f3(ops(c))), cell("盗塁", c.sb), cell("タイトル", titleCount)));
+    if (r.role === "p") body.push(h("p", { class: "muted small center" }, `先発 ${c.gs}・タイトル ${titleCount}`));
     const titles = Object.entries(r.titles);
     body.push(card("🏆 獲得タイトル", titles.length ? h("p", { class: "small" }, titles.map(([k, v]) => (v > 1 ? `${k} ${v}回` : k)).join("・")) : h("p", { class: "muted small" }, "なし")));
   } else {
     const PER = 9;
     const page = params.page || 0;
     const pages = Math.max(1, Math.ceil(r.seasons.length / PER));
+    const pit = r.role === "p";
+    const head = pit ? ["年", "球団", "登", "勝", "敗", "S/H", "防御率"] : ["年", "球団", "試合", "打率", "本", "点", "盗"];
+    const row = (x) => (pit
+      ? [x.g, x.w, x.l, x.sv ? `${x.sv}S` : x.hld ? `${x.hld}H` : "0", x.era]
+      : [x.g, x.avg, x.hr, x.rbi, x.sb]);
     body.push(h("section", { class: "card" }, h("div", { class: "table-scroll" }, h("table", { class: "table" },
-      h("thead", {}, h("tr", {}, ["年", "球団", "試合", "打率", "本", "点", "盗"].map((x) => h("th", {}, x)))),
-      h("tbody", {}, r.seasons.slice(page * PER, page * PER + PER).map((x) => h("tr", {}, h("td", {}, `${x.year}(${x.age})`), h("td", {}, teamShort(x.teamId)), h("td", {}, x.g), h("td", {}, x.avg), h("td", {}, x.hr), h("td", {}, x.rbi), h("td", {}, x.sb))))))));
+      h("thead", {}, h("tr", {}, head.map((x) => h("th", {}, x)))),
+      h("tbody", {}, r.seasons.slice(page * PER, page * PER + PER).map((x) => h("tr", {}, h("td", {}, `${x.year}(${x.age})`), h("td", {}, teamShort(x.teamId)), row(x).map((v) => h("td", {}, v)))))))));
     if (pages > 1) body.push(h("div", { class: "btn-row" },
       button("← 前", () => app.go("retire", { view, page: page - 1 }), "btn small secondary", { disabled: page === 0 }),
       button(`次 →（${page + 1}/${pages}）`, () => app.go("retire", { view, page: page + 1 }), "btn small secondary", { disabled: page >= pages - 1 })));

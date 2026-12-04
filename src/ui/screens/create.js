@@ -10,7 +10,14 @@ const TYPE_TEXT = {
   power: "💪 パワー +8",
   speed: "👟 走力 +8",
   fielding: "🧤 守備力 +8",
+  fastball: "🔥 球速 +8",
+  control: "🎯 コントロール +8",
+  breaker: "🌀 変化球が1つ多い",
+  stamina: "🫁 スタミナ +8",
 };
+
+/** 最初に選べる変化球の数（変化球派は1つ多い） */
+const pitchCount = (type) => CONFIG.heroPitch.startPitches + ((CONFIG.pitcherTypes.find((t) => t.id === type) || {}).extraPitch || 0);
 
 const CLASS_TEXT = {
   hs1: "期待の大型新人。伸びしろは最大級だが、最初は二軍で体づくりから",
@@ -38,21 +45,53 @@ function choiceGroup(options, current, onpick, cls = "choices") {
   return box;
 }
 
+/** 最初の変化球（いくつでも選べる上限まで。選ばなかった分はおまかせ） */
+function pitchPicker(d) {
+  const box = h("div", { class: "choices three pitch-pick" });
+  const note = h("p", { class: "muted small", style: "margin-top:4px" });
+  const sync = () => {
+    const n = pitchCount(d.type);
+    d.pitches = (d.pitches || []).slice(0, n);
+    for (const b of box.children) b.setAttribute("aria-pressed", String(d.pitches.includes(b.dataset.v)));
+    note.textContent = `${n}つまで選べます（${d.pitches.length}/${n}）。選ばなかった分はおまかせ`;
+  };
+  for (const name of Object.keys(CONFIG.league.pitches.kinds)) {
+    box.append(h("button", { class: "choice", type: "button", "data-v": name, onclick: () => {
+      const list = d.pitches || (d.pitches = []);
+      const i = list.indexOf(name);
+      if (i >= 0) list.splice(i, 1);
+      else if (list.length < pitchCount(d.type)) list.push(name);
+      else { list.shift(); list.push(name); }
+      sync();
+    } }, name));
+  }
+  sync();
+  return { box, note, sync };
+}
+
 export function createScreen(app) {
-  const d = app.S.newHero || (app.S.newHero = { name: "", pos: "遊撃手", hand: "右投右打", type: "contact" });
+  const d = app.S.newHero || (app.S.newHero = { role: "f", name: "", pos: "遊撃手", hand: "右投右打", type: "contact", pitches: [] });
+  d.role = d.role || "f";
+  const pit = d.role === "p";
   const name = h("input", { class: "input", type: "text", maxLength: 10, value: d.name, placeholder: "例：山田 太郎", autocomplete: "off", oninput: (e) => { d.name = e.target.value; } });
   const err = h("p", { class: "down small", hidden: true }, "名前を入れてください（10文字まで）");
+  const types = pit ? CONFIG.pitcherTypes : CONFIG.heroTypes;
+  if (!types.some((t) => t.id === d.type)) d.type = types[0].id;
+  const picker = pit ? pitchPicker(d) : null;
   return {
     title: "選手を作る",
     body: [
       card(null,
         h("label", { class: "field" }, h("span", {}, "名前"), name),
-        h("div", { class: "field" }, h("span", {}, "ポジション"),
+        h("div", { class: "field" }, h("span", {}, "野手か投手か"),
+          choiceGroup([{ value: "f", label: "🧤 野手" }, { value: "p", label: "⚾ 投手" }], d.role, (v) => { if (v !== d.role) { d.role = v; app.refresh(); } }, "choices two")),
+        pit ? null : h("div", { class: "field" }, h("span", {}, "ポジション"),
           choiceGroup(CONFIG.positions.map((p) => ({ value: p, label: p.replace("手", "") })), d.pos, (v) => { d.pos = v; }, "choices four")),
         h("div", { class: "field" }, h("span", {}, "投打"),
           choiceGroup(CONFIG.handedness.map((x) => ({ value: x, label: x })), d.hand, (v) => { d.hand = v; }, "choices three")),
         h("div", { class: "field" }, h("span", {}, "タイプ"),
-          choiceGroup(CONFIG.heroTypes.map((t) => ({ value: t.id, label: t.name, sub: TYPE_TEXT[t.id] })), d.type, (v) => { d.type = v; }, "choices two"))),
+          choiceGroup(types.map((t) => ({ value: t.id, label: t.name, sub: TYPE_TEXT[t.id] })), d.type, (v) => { d.type = v; if (picker) picker.sync(); }, "choices two")),
+        pit ? h("div", { class: "field" }, h("span", {}, "最初の変化球"), picker.box, picker.note) : null),
       err,
       h("div", { class: "btn-row wide-right" },
         button("もどる", () => app.go("slots", { mode: "new" }), "btn secondary"),
@@ -125,7 +164,10 @@ export function revealScreen(app) {
   // 乱数のシードは、遊ぶたびに変わるように時刻などから作る。描き直しても同じ指名になるよう、作った結果は残す
   if (!d.pending) {
     const seed = `${Date.now()}-${Math.floor(Math.random() * 1e9)}`;
-    d.pending = { G: newCareer(seed, { name: d.name, pos: d.pos, hand: d.hand, type: d.type, draftClass: d.draftClass, age: d.age }), round: pickRound(dc, Math.random) };
+    const o = d.role === "p"
+      ? { role: "p", name: d.name, hand: d.hand, type: d.type, pitches: d.pitches || [], draftClass: d.draftClass, age: d.age }
+      : { name: d.name, pos: d.pos, hand: d.hand, type: d.type, draftClass: d.draftClass, age: d.age };
+    d.pending = { G: newCareer(seed, o), round: pickRound(dc, Math.random) };
   }
   const { G, round } = d.pending;
   const p = heroOf(G);
@@ -133,7 +175,7 @@ export function revealScreen(app) {
     h("div", { class: "line" }, "ドラフト会議 当日"),
     h("div", { class: "line" }, `「${dc.ikusei ? "育成選手" : "選択希望選手"}　${round}……」`),
     h("div", { class: "line team" }, team(p.teamId)),
-    h("div", { class: "line" }, `${d.name}　${d.pos}`),
+    h("div", { class: "line" }, `${d.name}　${d.role === "p" ? "投手" : d.pos}`),
   ];
   if (p.gtype === "genius") lines.push(h("div", { class: "line", style: "color:#f2c94c" }, "スカウト「あいつは、何かを持っている」"));
   const go = button("入団する", async () => {

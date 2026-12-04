@@ -3,7 +3,8 @@
 import { Rng } from "./rng.js";
 import { CONFIG } from "./config.js";
 import { overall } from "./league/player.js";
-import { avg, f3 } from "./league/stats.js";
+import { avg, era, f3 } from "./league/stats.js";
+import { statusLabel } from "./hero/trust.js";
 import { ensurePitches } from "./league/pitches.js";
 import { ensureLife } from "./hero/life.js";
 import { rollNpcSkills } from "./league/skills.js";
@@ -121,15 +122,19 @@ export function saveSummary(G, cfg = CONFIG) {
   const t = cfg.teams[p.teamId];
   const st = cfg.statuses.find((s) => s.id === p.life.status);
   const c = p.c;
+  const pit = p.role === "p";
+  const eraT = (s) => (s.out ? era(s).toFixed(2) : "—");
   return {
     name: p.name,
     team: t.city + t.nickname,
     year: G.L.year,
     week: G.week,
     age: p.age,
-    status: st ? st.name : "",
+    status: st ? (pit ? statusLabel(p, cfg) : st.name) : "",
     overall: overall(p),
-    career: c.g
+    career: pit
+      ? c.g ? `一軍通算 ${c.g}登板 ${c.w}勝${c.l}敗${c.sv ? ` ${c.sv}S` : ""} 防御率${eraT(c)}` : p.fs && p.fs.g ? `一軍登板なし・二軍 今季${p.fs.g}登板 防御率${eraT(p.fs)}` : "一軍登板なし"
+      : c.g
       ? `一軍通算 ${c.g}試合 打率${f3(avg(c))} ${c.hr || 0}本`
       : p.fs && p.fs.g ? `一軍出場なし・二軍 今季${p.fs.g}試合 打率${f3(avg(p.fs))} ${p.fs.hr || 0}本` : "一軍出場なし", // 二軍暮らしでも何もしていないように見えないように
     retired: !!G.retired,

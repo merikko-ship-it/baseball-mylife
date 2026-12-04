@@ -411,6 +411,7 @@ export function awakenScreen(app) {
   const a = app.S.flow.summary.awakening || [];
   const fast = app.S.settings.speed === "fast";
   const rows = a.map((c, i) => {
+    if (c.pitch) return h("div", { class: "aw-row", style: `animation-delay:${(fast ? 0.3 : 1.4) + i * (fast ? 0.15 : 0.5)}s` }, h("span", {}, "新球種"), h("span", { class: "aw-num done" }, `${c.pitch} ${Math.round(c.lv)}`));
     const num = h("span", { class: "aw-num" }, Math.floor(c.before));
     // 数字をくるくる上げる
     setTimeout(() => {

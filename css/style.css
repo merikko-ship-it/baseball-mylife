@@ -147,6 +147,7 @@ body.no-tabs .sticky-cta { bottom: calc(var(--safe-b) + 8px); }
 .choices.two { grid-template-columns: 1fr 1fr; }
 .choices.three { grid-template-columns: repeat(3, 1fr); }
 .choices.four { grid-template-columns: repeat(4, 1fr); }
+.choices.pitch-pick .choice { font-size: 13px; padding-left: 2px; padding-right: 2px; white-space: nowrap; }
 .choice {
   min-height: 40px;
   padding: 6px 6px;
