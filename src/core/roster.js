@@ -3,11 +3,33 @@ import { CONFIG } from "./config.js";
 import { abilityKeys, clamp, overall, rollPotential } from "./league/player.js";
 import { blankBatting, blankPitching } from "./league/stats.js";
 import { breakingFromPitches, ensurePitches } from "./league/pitches.js";
+import { pickRivalTeam } from "./league/skills.js";
 
 const DEFAULT_LEAGUES = structuredClone(CONFIG.leagues);
 const DEFAULT_TEAMS = structuredClone(CONFIG.teams);
+const DEFAULT_SKILL_NAMES = Object.fromEntries(CONFIG.skills.defs.map((d) => [d.id, d.name]));
+const DEFAULT_TENDENCY_NAMES = Object.fromEntries(((CONFIG.tendencies && CONFIG.tendencies.defs) || []).map((d) => [d.id, d.name]));
 
 let activeRoster = null;
+
+function validateNameMap(obj, label) {
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) {
+    throw new Error(`${label}の形式が正しくありません`);
+  }
+  for (const v of Object.values(obj)) {
+    if (typeof v !== "string" || !v) throw new Error(`${label}に不正な名前が含まれています`);
+  }
+}
+
+function restoreDefaultSkillNames(cfg) {
+  for (const d of (cfg.skills && cfg.skills.defs) || []) {
+    if (DEFAULT_SKILL_NAMES[d.id] !== undefined) d.name = DEFAULT_SKILL_NAMES[d.id];
+  }
+  for (const d of (cfg.tendencies && cfg.tendencies.defs) || []) {
+    if (DEFAULT_TENDENCY_NAMES[d.id] !== undefined) d.name = DEFAULT_TENDENCY_NAMES[d.id];
+  }
+  if (cfg.skills) delete cfg.skills.rivalTeamNames;
+}
 
 /** 読み込んだ球団データの中身を確かめる（不正なら日本語の Error） */
 export function validateRosterPack(data, cfg = CONFIG) {
@@ -46,6 +68,9 @@ export function validateRosterPack(data, cfg = CONFIG) {
   for (let i = 0; i < 12; i++) {
     if (counts[i].f < 9 || counts[i].p < 1) throw new Error("各球団に野手9人以上・投手1人以上が必要です");
   }
+  if (data.skillNames !== undefined) validateNameMap(data.skillNames, "特殊能力名マップ");
+  if (data.tendencyNames !== undefined) validateNameMap(data.tendencyNames, "作戦の傾向名マップ");
+  if (data.rivalTeamNames !== undefined) validateNameMap(data.rivalTeamNames, "球団別特殊能力名マップ");
   return data;
 }
 
@@ -54,6 +79,16 @@ export function applyRosterPack(data, cfg = CONFIG) {
   validateRosterPack(data, cfg);
   cfg.leagues = structuredClone(data.leagues).sort((a, b) => a.id - b.id);
   cfg.teams = structuredClone(data.teams).sort((a, b) => a.id - b.id);
+  restoreDefaultSkillNames(cfg);
+  if (data.skillNames && cfg.skills && cfg.skills.defs) {
+    for (const d of cfg.skills.defs) if (data.skillNames[d.id]) d.name = data.skillNames[d.id];
+  }
+  if (data.tendencyNames && cfg.tendencies && cfg.tendencies.defs) {
+    for (const d of cfg.tendencies.defs) if (data.tendencyNames[d.id]) d.name = data.tendencyNames[d.id];
+  }
+  if (data.rivalTeamNames && cfg.skills) {
+    cfg.skills.rivalTeamNames = structuredClone(data.rivalTeamNames);
+  }
   activeRoster = data;
   return data;
 }
@@ -62,6 +97,7 @@ export function applyRosterPack(data, cfg = CONFIG) {
 export function clearRosterPack(cfg = CONFIG) {
   cfg.leagues = structuredClone(DEFAULT_LEAGUES);
   cfg.teams = structuredClone(DEFAULT_TEAMS);
+  restoreDefaultSkillNames(cfg);
   activeRoster = null;
 }
 
@@ -127,7 +163,7 @@ export function populateLeagueFromRoster(L, rng, pack, cfg = CONFIG) {
     if (raw.skills && Object.keys(raw.skills).length) p.skills = structuredClone(raw.skills);
     if (raw.tendencies && Object.keys(raw.tendencies).length) p.tendencies = structuredClone(raw.tendencies);
     if (raw.rivalTeam != null) p.rivalTeam = raw.rivalTeam;
-    if (Array.isArray(raw.extraSkills) && raw.extraSkills.length) p.extraSkills = structuredClone(raw.extraSkills);
+    if (p.skills && p.skills.rival && p.rivalTeam == null) p.rivalTeam = pickRivalTeam(rng, p, cfg);
     if (role === "p") {
       if (Array.isArray(raw.pitches) && raw.pitches.length) {
         p.pitches = structuredClone(raw.pitches);

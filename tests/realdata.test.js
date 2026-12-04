@@ -3,7 +3,11 @@ import { Rng } from "../src/core/rng.js";
 import { newCareer, heroOf } from "../src/core/career.js";
 import { createLeague, offseason, teamPlayers } from "../src/core/league/season.js";
 import { buildLineup } from "../src/core/league/lineup.js";
-import { skillList, applyBatterSkills, applyPitcherSkills } from "../src/core/league/skills.js";
+import { availableTendencies } from "../src/core/hero/meeting.js";
+import {
+  skillList, skillDef, skillDisplayName, tendencyList, tendencyDef,
+  applyBatterSkills, applyPitcherSkills,
+} from "../src/core/league/skills.js";
 import { breakingFromPitches } from "../src/core/league/pitches.js";
 import {
   validateRosterPack, applyRosterPack, clearRosterPack, getActiveRoster, rosterSummary,
@@ -13,24 +17,24 @@ import {
 } from "../scripts/convert-lib.js";
 import { ok, equal, deepEqual } from "./assert.js";
 
-function pitcherCard({ name, num, hand = "右投右打", kmh = 149, con = 70, sta = 65, q = "q010 q100 q200 q340 q420 q530", p1 = "ストレート", p2 = "", p3 = "フォーク", p4 = "カーブ", p5 = "カットボール", s0 = "", role = "先<i>中</i>", grit = "Ｂ", normal = "<b>架空奪三振</b><b>未知投能</b>", tend = "<b>架空傾向</b>" }) {
+function pitcherCard({ name, num, hand = "右投右打", kmh = 149, con = 70, sta = 65, q = "q010 q100 q200 q340 q420 q530", p1 = "ストレート", p2 = "", p3 = "フォーク", p4 = "カーブ", p5 = "カットボール", s0 = "", role = "先<i>中</i>", grit = "Ｂ", normal = "<b>架空奪三振</b><b>架空キレ級</b>", tend = "<b>架空速球中心</b>" }) {
   const s0Tag = s0 ? `<u class="s0">${s0}</u>` : "";
   return `<b class="p npr ${q}">
     <b><b><b>${name}</b></b><b>${num}</b><b><b>${hand}</b><b>F1</b><b>F2</b></b><b><b>2.00</b><b>5</b><b>1</b><b>0</b><b>0</b><b>.000</b><b>0</b><b>0</b><b>0</b></b></b>
     <b><b>${kmh}</b><b>${con}</b><b>${sta}</b><b><b></b><b></b><b></b><b></b><b></b><b></b><i>${p1}</i><i></i><i>${p2}</i><i>${p3}</i><i>${p4}</i><i>${p5}</i>${s0Tag}</b><b>${role}</b></b>
     <b><b>1</b><b>15</b><b>20</b><b>40</b><b>60</b><b>50</b><b><b>50</b><b></b><b></b><b></b><b></b><b></b><b></b></b><b>50</b><b>投</b></b>
-    <b><b><b>架空精神P</b><b>${grit}</b></b><i><b>未知ランク</b><b>Ｃ</b></i></b>
+    <b><b><b>架空精神P</b><b>${grit}</b></b><i><b>架空回復</b><b>Ｃ</b></i></b>
     <b>${normal}</b>
     <b>${tend}</b>
     <b></b><b></b><b></b>
   </b>`;
 }
 
-function fielderCard({ name, num, hand = "右投左打", traj = 3, con = 70, pw = 75, spd = 65, arm = 60, fld = 68, pos = "捕", clutch = "Ａ", normal = "<b>架空アーチ</b><b>未知打能</b>", tend = "<b>架空選球</b>" }) {
+function fielderCard({ name, num, hand = "右投左打", traj = 3, con = 70, pw = 75, spd = 65, arm = 60, fld = 68, pos = "捕", clutch = "Ａ", normal = "<b>架空アーチ</b><b>架空球団1対策</b>", tend = "<b>架空選球</b><b>架空早打</b>" }) {
   return `<b class="b nc" data-view="bat">
     <b><b>${name}</b><b>${num}</b><b><b>${hand}</b><b>F1</b></b><b><b>.280</b><b>10</b><b>40</b><b>5</b></b></b>
     <b><b>${traj}</b><b>${con}</b><b>${pw}</b><b>${spd}</b><b>${arm}</b><b>${fld}</b><b><b></b><b>${fld}</b><b></b><b></b><b></b><b></b><b></b></b><b>${fld}</b><b>${pos}</b></b>
-    <b><b><b>架空精神F</b><b>${clutch}</b></b><i><b>未知野手ランク</b><b>Ｂ</b></i></b>
+    <b><b><b>架空精神F</b><b>${clutch}</b></b><i><b>架空配球</b><b>Ｂ</b></i></b>
     <b>${normal}</b>
     <b>${tend}</b>
   </b>`;
@@ -67,16 +71,20 @@ function sampleMeta() {
       架空落ち球: "フォーク",
       架空曲球: "カーブ",
     },
+    skillNames: {
+      bite: "架空キレ",
+      rival: "架空球団対策",
+    },
     skillMap: {
       f: {
-        grade: { 架空精神F: "clutch" },
-        normal: { 架空アーチ: "slugger" },
-        tendency: { 架空選球: "eye" },
+        grade: { 架空精神F: "clutch", 架空配球: "catcherLead" },
+        normal: { 架空アーチ: "slugger", 架空球団1対策: { id: "rival", rivalTeam: 1 } },
+        tendency: { 架空選球: "eye", 架空早打: "tFreeSwing" },
       },
       p: {
-        grade: { 架空精神P: "grit" },
-        normal: { 架空奪三振: "punchout" },
-        tendency: {},
+        grade: { 架空精神P: "grit", 架空回復: "recovery" },
+        normal: { 架空奪三振: "punchout", 架空キレ級: { id: "bite", value: "C" } },
+        tendency: { 架空速球中心: "tPower" },
       },
     },
   };
@@ -147,8 +155,12 @@ export const tests = {
 
     const t0p0 = pack.players.find((p) => p.teamId === 0 && p.name === "投手0_0");
     equal(t0p0.ab.velocity, kmhToVelocity(145));
-    equal(t0p0.ab.mental, 85); // 打たれ強さ A -> 85
+    equal(t0p0.ab.mental, 85); // 精神対応 A -> 85
     equal(t0p0.pitchRole, "sp");
+    equal(t0p0.skills.bite, "C");
+    equal(t0p0.skills.recovery, "C");
+    equal(t0p0.tendencies.tPower, true);
+    ok(!("tPower" in t0p0.skills));
     // 第2ストレート「シンカー」は本作球種にあるので lv:1 で追加
     ok(t0p0.pitches.some((x) => x.name === "シンカー" && x.lv === 1));
     equal(t0p0.ab.breaking, breakingFromPitches(t0p0.pitches));
@@ -170,20 +182,29 @@ export const tests = {
     const t0f0 = pack.players.find((p) => p.teamId === 0 && p.name === "野手0_0");
     equal(t0f0.pos, "捕手");
     equal(t0f0.age, 27); // 1999-04-01
-    equal(t0f0.ab.mental, 75); // チャンス B -> 75
+    equal(t0f0.ab.mental, 75); // 精神対応 B -> 75
     equal(t0f0.trajectory, 3);
     equal(t0f0.skills.clutch, "B");
+    equal(t0f0.skills.catcherLead, "B");
     equal(t0f0.skills.slugger, true);
+    equal(t0f0.skills.rival, true);
+    equal(t0f0.rivalTeam, 1);
     equal(t0f0.skills.eye, true);
-    ok(t0f0.extraSkills.some((x) => x.name === "未知打能"));
+    equal(t0f0.tendencies.tFreeSwing, true);
+    ok(!("tFreeSwing" in t0f0.skills));
+    ok(pack.players.every((p) => p.extraSkills === undefined), "extraSkills は生成されない");
+
+    equal(pack.skillNames.clutch, "架空精神F");
+    equal(pack.skillNames.slugger, "架空アーチ");
+    equal(pack.skillNames.bite, "架空キレ");
+    equal(pack.skillNames.rival, "架空球団対策");
+    equal(pack.tendencyNames.tFreeSwing, "架空早打");
+    equal(pack.tendencyNames.tPower, "架空速球中心");
+    equal(pack.rivalTeamNames["1"], "架空球団1対策");
 
     const outF = pack.players.find((p) => p.teamId === 0 && p.name === "野手0_10");
     equal(outF.pos, CONFIG.outfieldPos);
 
-    // extraSkills は表示一覧に出るが試合補正には効かない
-    const list = skillList(t0f0);
-    const extra = list.find((x) => x.name === "未知打能");
-    ok(extra && extra.displayOnly);
     const mod = { contact: 0, power: 0, speed: 0, mental: 0, bbMul: 1, kMul: 1, hitMul: 1, hrMul: 1, pitcher: 0 };
     const clean = { ...t0f0, skills: {} };
     applyBatterSkills(mod, clean, { risp: true, leadoff: true, lefty: true });
@@ -195,17 +216,30 @@ export const tests = {
     equal(pMod.pitcher, 0);
   },
 
-  "球団データの適用・リーグ入れ替え・ドラフト先選択・架空戻し": () => {
+  "球団データの適用・リーグ入れ替え・ドラフト先選択・読み込み中の名前切替・架空戻し": () => {
     const { teamHtmls, birthdates, meta } = buildSampleInput();
     const { pack } = convertRoster({ teamHtmls, birthdates, meta });
     const origLeagueName = CONFIG.leagues[0].name;
     const origTeamNick = CONFIG.teams[0].nickname;
+    const origSluggerName = skillDef("slugger").name;
+    const origBiteName = skillDef("bite").name;
+    const origRivalName = skillDef("rival").name;
+    const origFreeSwingName = tendencyDef("tFreeSwing").name;
+    const origPowerName = tendencyDef("tPower").name;
 
     try {
       applyRosterPack(pack);
       equal(CONFIG.leagues[0].name, "星雲リーグ");
       equal(CONFIG.teams[0].nickname, "サンプルズ1");
       equal(rosterSummary(getActiveRoster()).players, 12 * 27);
+
+      // 適用中だけパック側の表示名になる
+      equal(skillDef("slugger").name, "架空アーチ");
+      equal(skillDef("bite").name, "架空キレ");
+      equal(skillDef("rival").name, "架空球団対策");
+      equal(tendencyDef("tFreeSwing").name, "架空早打");
+      equal(tendencyDef("tPower").name, "架空速球中心");
+      equal(availableTendencies({ role: "f" }).find((d) => d.id === "tFreeSwing").name, "架空早打");
 
       const rng = Rng.fromSeed("real-test");
       const L = createLeague(rng);
@@ -215,6 +249,16 @@ export const tests = {
       equal(actF.length, CONFIG.league.roster.activeFielders);
       equal(actP.length, CONFIG.league.roster.activePitchers);
       ok(actF.filter((p) => p.pos === "捕手").length >= CONFIG.league.roster.minActiveCatchers);
+
+      // リーグ選手に tendencies・rivalTeam が引き継がれ、表示名が切り替わる
+      const lf = teamPlayers(L, 0).find((p) => p.name === "野手0_0");
+      equal(lf.rivalTeam, 1);
+      equal(lf.extraSkills, undefined);
+      const sk = skillList(lf);
+      equal(sk.find((x) => x.id === "slugger").name, "架空アーチ");
+      equal(sk.find((x) => x.id === "rival").name, "架空球団1対策");
+      equal(skillDisplayName("rival", lf), "架空球団1対策");
+      equal(tendencyList(lf).find((x) => x.id === "tFreeSwing").name, "架空早打");
 
       // 1年目の投手起用では pitchRole === "cl" が抑えに選ばれる
       const lu = buildLineup(teamPlayers(L, 0, "active"), 0);
@@ -235,11 +279,58 @@ export const tests = {
     equal(getActiveRoster(), null);
     equal(CONFIG.leagues[0].name, origLeagueName);
     equal(CONFIG.teams[0].nickname, origTeamNick);
+    equal(skillDef("slugger").name, origSluggerName);
+    equal(skillDef("bite").name, origBiteName);
+    equal(skillDef("rival").name, origRivalName);
+    equal(tendencyDef("tFreeSwing").name, origFreeSwingName);
+    equal(tendencyDef("tPower").name, origPowerName);
+    equal(CONFIG.skills.rivalTeamNames, undefined);
+    const sampleP = { skills: { slugger: true, rival: true }, rivalTeam: 1, tendencies: { tFreeSwing: true } };
+    equal(skillList(sampleP).find((x) => x.id === "slugger").name, origSluggerName);
+    equal(skillList(sampleP).find((x) => x.id === "rival").name, origRivalName);
+    equal(tendencyList(sampleP).find((x) => x.id === "tFreeSwing").name, origFreeSwingName);
   },
 
-  "不正なロスターパックはエラーになる": () => {
+  "表示名マップがない旧形式ロスターパックでも読み込め、オリジナル名のまま動く": () => {
+    const { teamHtmls, birthdates, meta } = buildSampleInput();
+    const { pack } = convertRoster({ teamHtmls, birthdates, meta });
+    delete pack.skillNames;
+    delete pack.tendencyNames;
+    delete pack.rivalTeamNames;
+    const origSluggerName = skillDef("slugger").name;
+    const origFreeSwingName = tendencyDef("tFreeSwing").name;
+
+    try {
+      applyRosterPack(pack);
+      equal(skillDef("slugger").name, origSluggerName);
+      equal(tendencyDef("tFreeSwing").name, origFreeSwingName);
+      equal(CONFIG.skills.rivalTeamNames, undefined);
+    } finally {
+      clearRosterPack();
+    }
+  },
+
+  "未対応の特殊能力・作戦の傾向は変換時にエラーになり、不正なロスターパックは検証で弾かれる": () => {
+    const { teamHtmls, birthdates, meta } = buildSampleInput();
+    teamHtmls.T0 = teamHtmls.T0.replace("架空アーチ", "未登録の特殊能力X");
+    let convThrew = false;
+    try { convertRoster({ teamHtmls, birthdates, meta }); } catch { convThrew = true; }
+    ok(convThrew, "未対応の特殊能力でエラーにならない");
+
+    const badTend = buildSampleInput();
+    badTend.teamHtmls.T0 = badTend.teamHtmls.T0.replace("架空早打", "未登録の傾向X");
+    let tendThrew = false;
+    try { convertRoster(badTend); } catch { tendThrew = true; }
+    ok(tendThrew, "未対応の作戦の傾向でエラーにならない");
+
     let threw = false;
     try { validateRosterPack({ format: "wrong" }); } catch { threw = true; }
     ok(threw);
+
+    const { pack } = convertRoster(buildSampleInput());
+    pack.skillNames = ["invalid"];
+    let mapThrew = false;
+    try { validateRosterPack(pack); } catch { mapThrew = true; }
+    ok(mapThrew, "配列の skillNames を弾けていない");
   },
 };

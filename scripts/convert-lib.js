@@ -242,9 +242,22 @@ function findMappedKey(gradeMap, targetId) {
   return null;
 }
 
-function mapPlayerSkills(raw, roleMap, statsBag, roleKey) {
+function resolveSkillTarget(target, origName, rank, { skillIdSet, tendencyIdSet }, ctxLabel) {
+  const id = typeof target === "string" ? target : target.id;
+  if (!id || (!skillIdSet.has(id) && !tendencyIdSet.has(id))) {
+    throw new Error(`未知の変換先 id です: ${id}（${origName} / ${ctxLabel}）`);
+  }
+  const value = typeof target === "object" && target.value !== undefined
+    ? target.value
+    : (rank !== undefined ? rank : true);
+  const rivalTeam = typeof target === "object" && target.rivalTeam != null ? target.rivalTeam : null;
+  return { id, value, rivalTeam, isTendency: tendencyIdSet.has(id) };
+}
+
+function mapPlayerSkills(raw, roleMap, statsBag, roleKey, idSets, ctxLabel) {
   const skills = {};
-  const extraSkills = [];
+  const tendencies = {};
+  let rivalTeam = null;
 
   const recordStat = (group, name, kind, mapped) => {
     const bucket = statsBag[roleKey][group];
@@ -252,40 +265,72 @@ function mapPlayerSkills(raw, roleMap, statsBag, roleKey) {
     bucket[name].count++;
   };
 
+  const applyResolved = (res) => {
+    if (res.isTendency) {
+      tendencies[res.id] = true;
+    } else if (res.value !== "D") {
+      skills[res.id] = res.value;
+    }
+    if (res.rivalTeam != null) rivalTeam = res.rivalTeam;
+  };
+
   for (const g of raw.gradeSkills) {
     const target = roleMap.grade && roleMap.grade[g.name];
-    recordStat("grade", g.name, g.tag, target || null);
-    if (target) {
-      if (g.rank !== "D") skills[target] = g.rank;
-    } else if (g.rank !== "D") {
-      const kind = ["A", "B", "C"].includes(g.rank) ? "plus" : "minus";
-      extraSkills.push({ name: g.name, kind, label: g.rank });
-    }
+    if (!target) throw new Error(`未対応の特殊能力です: ${g.name}（${ctxLabel}）`);
+    const res = resolveSkillTarget(target, g.name, g.rank, idSets, ctxLabel);
+    recordStat("grade", g.name, g.tag, res.id);
+    applyResolved(res);
   }
 
   for (const n of raw.normalSkills) {
     const target = roleMap.normal && roleMap.normal[n.name];
-    recordStat("normal", n.name, n.kind, target ? (typeof target === "string" ? target : `${target.id}:${target.value}`) : null);
-    if (target) {
-      if (typeof target === "string") skills[target] = true;
-      else skills[target.id] = target.value;
-    } else {
-      extraSkills.push({ name: n.name, kind: n.kind });
-    }
+    if (!target) throw new Error(`未対応の特殊能力です: ${n.name}（${ctxLabel}）`);
+    const res = resolveSkillTarget(target, n.name, undefined, idSets, ctxLabel);
+    recordStat("normal", n.name, n.kind, typeof target === "string" ? target : `${res.id}:${res.rivalTeam ?? res.value}`);
+    applyResolved(res);
   }
 
   for (const t of raw.tendencies) {
     const target = roleMap.tendency && roleMap.tendency[t];
-    recordStat("tendency", t, "tendency", target || null);
-    if (target) {
-      if (typeof target === "string") skills[target] = true;
-      else skills[target.id] = target.value;
-    } else {
-      extraSkills.push({ name: t, kind: "plus" });
+    if (!target) throw new Error(`未対応の作戦の傾向です: ${t}（${ctxLabel}）`);
+    const res = resolveSkillTarget(target, t, undefined, idSets, ctxLabel);
+    recordStat("tendency", t, "tendency", res.id);
+    applyResolved(res);
+  }
+
+  return { skills, tendencies, rivalTeam };
+}
+
+function buildDisplayNameMaps(meta, { skillIdSet, tendencyIdSet }) {
+  const skillNames = {};
+  const tendencyNames = {};
+  const rivalTeamNames = {};
+
+  for (const roleKey of ["f", "p"]) {
+    const roleMap = (meta.skillMap && meta.skillMap[roleKey]) || {};
+    for (const group of ["grade", "normal", "tendency"]) {
+      for (const [origName, target] of Object.entries(roleMap[group] || {})) {
+        const id = typeof target === "string" ? target : target.id;
+        if (!id) continue;
+        if (typeof target === "object" && target.rivalTeam != null) {
+          rivalTeamNames[String(target.rivalTeam)] = origName;
+          continue;
+        }
+        const displayName = (typeof target === "object" && target.displayName) || origName;
+        if (tendencyIdSet.has(id)) {
+          if (!tendencyNames[id]) tendencyNames[id] = displayName;
+        } else if (skillIdSet.has(id)) {
+          if (!skillNames[id]) skillNames[id] = displayName;
+        }
+      }
     }
   }
 
-  return { skills, extraSkills };
+  if (meta.skillNames) Object.assign(skillNames, meta.skillNames);
+  if (meta.tendencyNames) Object.assign(tendencyNames, meta.tendencyNames);
+  if (meta.rivalTeamNames) Object.assign(rivalTeamNames, meta.rivalTeamNames);
+
+  return { skillNames, tendencyNames, rivalTeamNames };
 }
 
 /**
@@ -298,6 +343,10 @@ export function convertRoster({ teamHtmls, birthdates = [], meta, cfg = CONFIG }
   const knownKinds = cfg.league.pitches.kinds;
   const pitchMap = meta.pitchMap || {};
   const overrides = meta.overrides || [];
+  const idSets = {
+    skillIdSet: new Set(cfg.skills.defs.map((d) => d.id)),
+    tendencyIdSet: new Set(((cfg.tendencies && cfg.tendencies.defs) || []).map((d) => d.id)),
+  };
 
   const birthIndex = new Map();
   for (const b of birthdates) {
@@ -318,6 +367,8 @@ export function convertRoster({ teamHtmls, birthdates = [], meta, cfg = CONFIG }
     secondFastballs: {},
     missingBirthdates: [],
     appliedOverrides: [],
+    tendencyPlayers: 0,
+    rivalPlayers: 0,
     skillStats: {
       f: { grade: {}, normal: {}, tendency: {} },
       p: { grade: {}, normal: {}, tendency: {} },
@@ -345,7 +396,11 @@ export function convertRoster({ teamHtmls, birthdates = [], meta, cfg = CONFIG }
       const hand = parseHand(raw.hand);
       const roleKey = raw.role;
       const roleMap = (meta.skillMap && meta.skillMap[roleKey]) || {};
-      const { skills, extraSkills } = mapPlayerSkills(raw, roleMap, report.skillStats, roleKey);
+      const { skills, tendencies, rivalTeam } = mapPlayerSkills(
+        raw, roleMap, report.skillStats, roleKey, idSets, `${t.code} ${name}`
+      );
+      if (Object.keys(tendencies).length) report.tendencyPlayers++;
+      if (rivalTeam != null) report.rivalPlayers++;
 
       let ab, pitches = null, pos, pitchRole = null;
 
@@ -425,14 +480,17 @@ export function convertRoster({ teamHtmls, birthdates = [], meta, cfg = CONFIG }
         trajectory: raw.trajectory,
         skills,
       };
+      if (Object.keys(tendencies).length) entry.tendencies = tendencies;
+      if (rivalTeam != null) entry.rivalTeam = rivalTeam;
       if (pitches) entry.pitches = pitches;
       if (pitchRole) entry.pitchRole = pitchRole;
-      if (extraSkills.length) entry.extraSkills = extraSkills;
       players.push(entry);
     }
 
     report.teamCounts.push({ code: t.code, id: t.id, p: pCnt, f: fCnt, total: pCnt + fCnt });
   }
+
+  const { skillNames, tendencyNames, rivalTeamNames } = buildDisplayNameMaps(meta, idSets);
 
   const pack = {
     format: "yml-roster",
@@ -450,6 +508,9 @@ export function convertRoster({ teamHtmls, birthdates = [], meta, cfg = CONFIG }
     })),
     players,
   };
+  if (Object.keys(skillNames).length) pack.skillNames = skillNames;
+  if (Object.keys(tendencyNames).length) pack.tendencyNames = tendencyNames;
+  if (Object.keys(rivalTeamNames).length) pack.rivalTeamNames = rivalTeamNames;
 
   return { pack, report };
 }

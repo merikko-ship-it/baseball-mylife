@@ -27,6 +27,8 @@ async function main() {
   const totF = report.teamCounts.reduce((s, x) => s + x.f, 0);
   console.log(`変換完了: ${OUT_PATH}`);
   console.log(`合計: ${pack.players.length} 名（投手 ${totP} / 野手 ${totF}）`);
+  console.log(`作戦の傾向持ち: ${report.tendencyPlayers} 名 / 因縁の相手持ち: ${report.rivalPlayers} 名`);
+  console.log(`表示名マップ: 特殊能力 ${Object.keys(pack.skillNames || {}).length} 種 / 作戦の傾向 ${Object.keys(pack.tendencyNames || {}).length} 種 / 球団別 ${Object.keys(pack.rivalTeamNames || {}).length} 球団`);
   console.log("\n球団別人数:");
   for (const tc of report.teamCounts) {
     console.log(`  ${tc.code.padEnd(3)} : 投手 ${String(tc.p).padStart(2)} / 野手 ${String(tc.f).padStart(2)} / 計 ${tc.total}`);

@@ -77,8 +77,10 @@ function lesson(p, m, kind, rng, cfg, last = false, headText = null) {
     if (d.id === "rival" && p.rivalTeam == null) {
       p.rivalTeam = m.rivalTeam != null && m.rivalTeam !== p.teamId ? m.rivalTeam : pickRivalTeam(rng, p, cfg);
     }
-    const opp = d.id === "rival" && p.rivalTeam != null ? (cfg.teams || []).find((x) => x.id === p.rivalTeam) : null;
-    out.push(`${head}：特殊能力「${skillDef(d.id, cfg).name}${typeof m.skills[d.id] === "string" ? " " + m.skills[d.id] : ""}${opp ? `（対${opp.nickname}）` : ""}」を教わった！`);
+    const rn = d.id === "rival" && p.rivalTeam != null && cfg.skills.rivalTeamNames ? cfg.skills.rivalTeamNames[p.rivalTeam] : null;
+    const opp = !rn && d.id === "rival" && p.rivalTeam != null ? (cfg.teams || []).find((x) => x.id === p.rivalTeam) : null;
+    const disp = rn || skillDef(d.id, cfg).name;
+    out.push(`${head}：特殊能力「${disp}${typeof m.skills[d.id] === "string" ? " " + m.skills[d.id] : ""}${opp ? `（対${opp.nickname}）` : ""}」を教わった！`);
     return true;
   };
   if (kind === "ability") { if (!doAbility()) doSkill(); }

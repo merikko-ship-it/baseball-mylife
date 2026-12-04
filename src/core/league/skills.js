@@ -863,13 +863,25 @@ export function practiceCue(p, rng, keys, spin, cfg = CONFIG, atCap = false) {
     } else {
       p.skills[d.id] = true;
       if (d.id === "rival" && p.rivalTeam == null) p.rivalTeam = pickRivalTeam(rng, p, cfg);
-      const t = d.id === "rival" && p.rivalTeam != null ? (cfg.teams || []).find((x) => x.id === p.rivalTeam) : null;
-      events.push({ type: "learn", id: d.id, name: d.name, text: `特殊能力「${d.name}」を覚えた！${t ? `（対${t.nickname}）` : ""}` });
+      const rn = d.id === "rival" && p.rivalTeam != null && cfg.skills.rivalTeamNames ? cfg.skills.rivalTeamNames[p.rivalTeam] : null;
+      const t = !rn && d.id === "rival" && p.rivalTeam != null ? (cfg.teams || []).find((x) => x.id === p.rivalTeam) : null;
+      const disp = rn || d.name;
+      events.push({ type: "learn", id: d.id, name: disp, text: `特殊能力「${disp}」を覚えた！${t ? `（対${t.nickname}）` : ""}` });
     }
   } else {
     events.push({ type: "cue", id: d.id, name: d.name, have: p.life.cues[d.id], need: C.threshold, text: `「${d.name}」のきっかけをつかんだ（${p.life.cues[d.id]}/${C.threshold}）` });
   }
   return events;
+}
+
+/** 特殊能力の表示名（球団データ読み込み中の rivalTeamNames にも対応） */
+export function skillDisplayName(id, p = null, cfg = CONFIG) {
+  if (id === "rival" && p && p.rivalTeam != null && cfg.skills && cfg.skills.rivalTeamNames) {
+    const rn = cfg.skills.rivalTeamNames[p.rivalTeam];
+    if (rn) return rn;
+  }
+  const d = skillDef(id, cfg);
+  return d ? d.name : "";
 }
 
 /** 表示用の一覧 [{ id, name, kind, label（"A" など）, desc }] */
@@ -883,14 +895,9 @@ export function skillList(p, cfg = CONFIG) {
       const t = (cfg.teams || []).find((x) => x.id === p.rivalTeam);
       if (t) desc = `${t.city + t.nickname}との試合で力を発揮する`;
     }
-    out.push({ id: d.id, name: d.name, kind: d.kind, label: typeof v === "string" ? v : "", desc });
+    out.push({ id: d.id, name: skillDisplayName(d.id, p, cfg), kind: d.kind, label: typeof v === "string" ? v : "", desc });
   }
   const order = { super: 0, plus: 1, grade: 2, minus: 3 };
   out.sort((a, b) => order[a.kind] - order[b.kind] || (a.label < b.label ? -1 : 1));
-  if (Array.isArray(p.extraSkills)) {
-    for (const x of p.extraSkills) {
-      out.push({ id: null, name: x.name, kind: x.kind || "plus", label: x.label || "", desc: "表示のみ（効果なし）", displayOnly: true });
-    }
-  }
   return out;
 }
