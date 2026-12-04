@@ -30,7 +30,7 @@ export const forRole = (d, role) => (d.role || "f") === role || d.role === "both
 
 /**
  * 打席の補正に、打者の特殊能力を足す
- * @param sit { risp（得点圏に走者）, leadoff（回の先頭）, lefty（投手が左） }
+ * @param sit { risp（得点圏に走者）, leadoff（回の先頭）, lefty（投手が左）, pitchKind（勝負球 "fast"|"break"） }
  */
 export function applyBatterSkills(mod, b, sit, cfg = CONFIG) {
   if (!b.skills) return;
@@ -53,15 +53,23 @@ export function applyBatterSkills(mod, b, sit, cfg = CONFIG) {
   if (has(b, "eye")) mod.bbMul *= E("eye").bbMul;
   if (has(b, "tough")) mod.kMul *= E("tough").kMul;
   if (has(b, "whiffs")) mod.kMul *= E("whiffs").kMul;
+  if (has(b, "foulAway")) { mod.kMul *= E("foulAway").kMul; mod.bbMul *= E("foulAway").bbMul; }
+  if (sit.pitchKind === "fast" && has(b, "fastContact")) mod.contact += E("fastContact").contact;
+  if (has(b, "smallPower") && b.ab && b.ab.power < E("smallPower").maxPower) mod.hrMul *= E("smallPower").hrMul;
+  if (has(b, "swingAll")) { mod.bbMul *= E("swingAll").bbMul; mod.kMul *= E("swingAll").kMul; }
+  if (sit.pitchKind === "fast" && has(b, "fastPower")) mod.power += E("fastPower").power;
+  if (sit.pitchKind === "break" && has(b, "breakPower")) mod.power += E("breakPower").power;
+  if (sit.pitchKind === "break" && has(b, "breakContact")) mod.contact += E("breakContact").contact;
 }
 
 /**
- * 打席の補正に、投手の特殊能力を足す（第2弾 N5）
- * @param sit { risp, runners（走者がいる）, lefty（打者が左）, inning, firstOfStart（先発した試合の1回）, bf（この投手が対戦した打者数）, pitchKind（勝負球 "fast"|"break"） }
+ * 打席の補正に、投手の特殊能力を足す（第2弾 N5〜）
+ * @param sit { risp, runners（走者がいる）, lefty（打者が左）, sameSide（投手と打者の左右が同じ）, inning, firstOfStart（先発した試合の1回）, bf（この投手が対戦した打者数）, pitchKind（勝負球 "fast"|"break"） }
  */
 export function applyPitcherSkills(mod, c, sit, cfg = CONFIG) {
   if (!c.skills) return;
   const E = (id) => skillDef(id, cfg).effect;
+  const sameSide = sit.sameSide !== undefined ? sit.sameSide : (c.throws ? (c.throws === "L") === !!sit.lefty : false);
   let g;
   if (sit.risp && (g = grade(c, "pPinch", cfg))) mod.pitcher += g * E("pPinch").pitcher;
   if (sit.lefty && (g = grade(c, "vsLeftyP", cfg))) mod.pitcher += g * E("vsLeftyP").pitcher;
@@ -77,6 +85,20 @@ export function applyPitcherSkills(mod, c, sit, cfg = CONFIG) {
   if (has(c, "wild")) mod.bbMul *= E("wild").bbMul;
   if (has(c, "slowStart") && sit.firstOfStart) mod.pitcher += E("slowStart").pitcher;
   if (has(c, "fade") && sit.bf >= E("fade").fromBatters) mod.pitcher += E("fade").pitcher;
+  if (sit.pitchKind === "fast" && sit.bf >= E("longPower").fromBatters && has(c, "longPower")) mod.pitcher += E("longPower").pitcher;
+  if (sit.pitchKind === "break" && has(c, "hanger")) mod.hrMul *= E("hanger").hrMul;
+  if (sit.pitchKind === "break" && has(c, "makeWait")) mod.hitMul *= E("makeWait").hitMul;
+  if (sit.runners && has(c, "missBarrel")) mod.hrMul *= E("missBarrel").hrMul;
+  if (sameSide && sit.pitchKind === "fast" && has(c, "sameSideRun")) mod.hitMul *= E("sameSideRun").hitMul;
+  if (has(c, "scatter")) { mod.bbMul *= E("scatter").bbMul; mod.kMul *= E("scatter").kMul; mod.hitMul *= E("scatter").hitMul; }
+  if (sit.runners && has(c, "runnerNerves")) mod.bbMul *= E("runnerNerves").bbMul;
+  if (sit.pitchKind === "fast" && has(c, "lateMove")) mod.hrMul *= E("lateMove").hrMul;
+  if (has(c, "getAhead")) mod.bbMul *= E("getAhead").bbMul;
+  if (sit.runners && has(c, "runnersOK")) mod.bbMul *= E("runnersOK").bbMul;
+  if (has(c, "fallBehind")) { mod.bbMul *= E("fallBehind").bbMul; mod.hitMul *= E("fallBehind").hitMul; }
+  if (sit.pitchKind === "fast" && has(c, "lightBall")) mod.hrMul *= E("lightBall").hrMul;
+  if (sit.firstOfStart && has(c, "fastStart")) mod.pitcher += E("fastStart").pitcher;
+  if (sit.pitchKind === "fast" && has(c, "gyro")) { mod.kMul *= E("gyro").kMul; mod.hrMul *= E("gyro").hrMul; }
 }
 
 /** 盗塁：試みやすさの倍率と、成功率に足す分（pitcher があれば、投手のクイック・牽制も入れる） */
@@ -91,6 +113,7 @@ export function stealAdjust(runner, cfg = CONFIG, pitcher = null) {
     const q = grade(pitcher, "quick", cfg);
     if (q) { const e = skillDef("quick", cfg).effect; attemptMul *= 1 + q * e.attempt; success += q * e.success; }
     if (has(pitcher, "pickoff")) attemptMul *= skillDef("pickoff", cfg).effect.attemptMul;
+    if (has(pitcher, "runnersOK")) attemptMul *= skillDef("runnersOK", cfg).effect.attemptMul;
   }
   return { attemptMul: Math.max(0.2, attemptMul), success };
 }
@@ -139,22 +162,23 @@ export function rollNpcSkills(rng, p, cfg = CONFIG) {
   const defs = cfg.skills.defs.filter((d) => forRole(d, p.role));
   for (const d of defs) {
     if (d.kind === "grade") {
-      if (rng.chance(N.gradeChance)) {
+      if (rng.chance(d.npc ?? N.gradeChance)) {
         // 関係する能力が高いほど上の段階になりやすい
         const lean = (relAbility(d) - (N.gradeCenter ? N.gradeCenter[p.role] : 62)) / 12;
         const v = Math.max(-3, Math.min(3, Math.round(lean + rng.gauss() * 1.1))) || (rng.chance(0.5) ? 1 : -1);
         sk[d.id] = G[v + 3];
       }
     } else if (d.kind === "plus") {
-      if (rng.chance(N.plusBase + Math.max(0, relAbility(d) - 65) * N.plusPerAbility)) sk[d.id] = true;
+      const prob = d.npc !== undefined ? d.npc : N.plusBase + Math.max(0, relAbility(d) - 65) * N.plusPerAbility;
+      if (rng.chance(prob)) sk[d.id] = true;
     } else if (d.kind === "minus") {
-      if (rng.chance(N.minusChance)) sk[d.id] = true;
+      if (rng.chance(d.npc ?? N.minusChance)) sk[d.id] = true;
     }
   }
   for (const d of defs) {
     if (d.kind !== "super") continue;
     const baseOk = skillDef(d.base, cfg).kind === "grade" ? gradeValue(sk[d.base] || "D", cfg) >= 2 : sk[d.base] === true;
-    if (baseOk && rng.chance(N.superChance)) sk[d.id] = true;
+    if (baseOk && rng.chance(d.npc ?? N.superChance)) sk[d.id] = true;
   }
   if (Object.keys(sk).length) p.skills = sk;
 }

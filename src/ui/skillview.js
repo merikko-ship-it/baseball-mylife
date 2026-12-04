@@ -20,10 +20,10 @@ export function skillRow(p, max = 3) {
 /** 成績の画面用：全部の一覧と説明、たまっているきっかけ */
 export function skillTable(p) {
   const list = skillList(p);
-  const cues = Object.entries((p.life && p.life.cues) || {}).filter(([, v]) => v > 0);
+  const cues = Object.entries((p.life && p.life.cues) || {}).filter(([id, v]) => v > 0 && skillDef(id));
   return [
     list.length
-      ? h("ul", { class: "reasons" }, list.map((s) => h("li", {}, skillChip(s), h("span", { class: "muted small", style: "text-align:right" }, s.desc))))
+      ? h("ul", { class: "reasons sk-list" }, list.map((s) => h("li", {}, skillChip(s), h("span", { class: "muted small", style: "text-align:right" }, s.desc))))
       : h("p", { class: "muted small" }, "まだ持っていない。練習のスロットで金・虹が出ると、きっかけがたまって覚えられる。"),
     cues.length
       ? h("p", { class: "small", style: "margin:6px 0 0" }, "きっかけ：", cues.map(([id, v]) => `${skillDef(id).name} ${v}/${CONFIG.skills.cue.threshold}`).join("・"))

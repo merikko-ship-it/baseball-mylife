@@ -176,17 +176,19 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
           if (ctx.pitch !== pitch) pe = pitchEffect(ctx.pitch, cfg) || NO_PITCH; // 投手の主人公が配球を決めたとき
         }
       }
-      // 打者の特殊能力（得点圏・左投手・回の先頭などの場面で）
+      const pitchKind = (ctx && ctx.pitch ? ctx.pitch : pitch).kind;
+      // 打者の特殊能力（得点圏・左投手・回の先頭・勝負球の種別などの場面で）
       if (bt.skills) {
         if (mod === NO_MOD) mod = newMod();
-        applyBatterSkills(mod, bt, { risp: !!(bases[1] || bases[2]), leadoff: outs === 0 && !bases[0] && !bases[1] && !bases[2], lefty: c.throws === "L" }, cfg);
+        applyBatterSkills(mod, bt, { risp: !!(bases[1] || bases[2]), leadoff: outs === 0 && !bases[0] && !bases[1] && !bases[2], lefty: c.throws === "L", pitchKind }, cfg);
       }
-      // 投手の特殊能力（第2弾 N5）
+      // 投手の特殊能力（第2弾 N5〜）
       if (c.skills) {
         if (mod === NO_MOD) mod = newMod();
         applyPitcherSkills(mod, c, {
           risp: !!(bases[1] || bases[2]), runners: !!(bases[0] || bases[1] || bases[2]), lefty: bt.bats === "L",
-          inning, firstOfStart: c === F.starter && inning === 1, bf: F.bf, pitchKind: (ctx && ctx.pitch ? ctx.pitch : pitch).kind,
+          sameSide: c.throws === bt.bats,
+          inning, firstOfStart: c === F.starter && inning === 1, bf: F.bf, pitchKind,
         }, cfg);
       }
       const tactic = mod.tactic;

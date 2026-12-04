@@ -465,6 +465,9 @@ textarea.input { min-height: 120px; font-size: 13px; font-family: ui-monospace, 
 .news-item .when { color: var(--muted); font-size: 12px; }
 .reasons { margin: 0; padding: 0; list-style: none; font-size: 14px; }
 .reasons li { display: flex; justify-content: space-between; padding: 3px 0; }
+.sk-list li { align-items: flex-start; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.sk-list li:last-child { border-bottom: 0; }
+.sk-list .sk { flex-shrink: 0; }
 
 /* タイトル画面 */
 .title-hero { text-align: center; padding: 36px 8px 28px; }
