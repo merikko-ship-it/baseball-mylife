@@ -2,7 +2,7 @@
 import { CONFIG } from "../config.js";
 import { randomName } from "./names.js";
 import { blankBatting, blankPitching } from "./stats.js";
-import { rollNpcSkills } from "./skills.js";
+import { rollNpcSkills, rollNpcTendencies } from "./skills.js";
 import { ensurePitches, fitPitches } from "./pitches.js";
 
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -135,6 +135,7 @@ export function createPlayer(L, rng, o, cfg = CONFIG) {
     rookieEligible: true,
   };
   rollNpcSkills(rng, p, cfg);
+  rollNpcTendencies(rng, p, cfg);
   ensurePitches(p, cfg);
   L.players[p.id] = p;
   return p;

@@ -269,13 +269,28 @@ export function applyPitcherSkills(mod, c, sit = {}, cfg = CONFIG) {
   if (sit.firstBatterWithRunners && has(c, "stopper")) mod.pitcher += E("stopper").pitcher;
 }
 
-/** 盗塁：試みやすさの倍率と、成功率に足す分（pitcher があれば、投手のクイック・牽制も入れる） */
-export function stealAdjust(runner, cfg = CONFIG, pitcher = null) {
+/** 盗塁：試みやすさの倍率と、成功率に足す分（pitcher / batter があれば、その補正も入れる） */
+export function stealAdjust(runner, cfg = CONFIG, pitcher = null, batter = null) {
   let attemptMul = 1, success = 0;
   const g = grade(runner, "stealing", cfg);
   if (g) {
     const e = skillDef("stealing", cfg).effect;
     attemptMul *= 1 + g * e.attempt; success += g * e.success;
+  }
+  if (hasTendency(runner, "tGreenLight")) {
+    const e = tendencyEffect("tGreenLight", cfg);
+    if (e && e.attemptMul) attemptMul *= e.attemptMul;
+  }
+  if (hasTendency(runner, "tSafeRun")) {
+    const e = tendencyEffect("tSafeRun", cfg);
+    if (e) {
+      if (e.attemptMul) attemptMul *= e.attemptMul;
+      if (e.success) success += e.success;
+    }
+  }
+  if (batter && hasTendency(batter, "tWaitOut")) {
+    const e = tendencyEffect("tWaitOut", cfg);
+    if (e && e.runnerStealMul) attemptMul *= e.runnerStealMul;
   }
   if (pitcher && pitcher.skills) {
     const q = grade(pitcher, "quick", cfg);
@@ -284,6 +299,17 @@ export function stealAdjust(runner, cfg = CONFIG, pitcher = null) {
     if (has(pitcher, "runnersOK")) attemptMul *= skillDef("runnersOK", cfg).effect.attemptMul;
   }
   return { attemptMul: Math.max(0.2, attemptMul), success };
+}
+
+/** 投手の出来による直球割合補正（記号 Z：tByFeel） */
+export function byFeelFastballDelta(p, form, cfg = CONFIG) {
+  if (!p || !hasTendency(p, "tByFeel") || typeof form !== "number") return 0;
+  const e = tendencyEffect("tByFeel", cfg);
+  const F = cfg && cfg.tendencies && cfg.tendencies.gameForm;
+  if (!e || !F || !e.fastballByFeel) return 0;
+  if (form >= F.goodFrom) return e.fastballByFeel;
+  if (form <= F.badBelow) return -e.fastballByFeel;
+  return 0;
 }
 
 /** 投手の主人公：登板の疲れの倍率（鉄腕・tSaveEnergy） */
@@ -296,7 +322,7 @@ export function pitchFatigueMul(p, cfg = CONFIG) {
   return m;
 }
 
-/** 直球割合への補正（記号 S：tFinesse / tPower + T-010 用 fastballDelta 入れ口） */
+/** 直球割合への補正（記号 S：tFinesse / tPower + 記号 Z：tByFeel / fastballDelta） */
 export function fastballAdjust(p, cfg = CONFIG, opt = null) {
   let d = 0;
   if (p) {
@@ -310,6 +336,7 @@ export function fastballAdjust(p, cfg = CONFIG, opt = null) {
     }
   }
   if (opt && typeof opt.fastballDelta === "number") d += opt.fastballDelta;
+  else if (opt && typeof opt.form === "number") d += byFeelFastballDelta(p, opt.form, cfg);
   return d;
 }
 
@@ -588,6 +615,166 @@ export function recoveryBonus(p, cfg = CONFIG) {
 /** 監督の信頼度に毎週足す分 */
 export function trustBonus(p, cfg = CONFIG) {
   return has(p, "sunshine") ? skillDef("sunshine", cfg).effect.trust : 0;
+}
+
+// ---------------------------------------------------------------- 作戦の傾向（記号 X・Y・Z・架空付与）
+
+/** 自動の打ち方（記号 X：おまかせと架空選手用。tFreeSwing・tWaitOut・tFullSwing・tShortSwing） */
+export function applyAutoBattingStyle(mod, b, cfg = CONFIG) {
+  if (!b || !b.tendencies) return;
+  const D = cfg && cfg.league && cfg.league.direct;
+  for (const id of ["tFreeSwing", "tWaitOut"]) {
+    if (!hasTendency(b, id)) continue;
+    const e = tendencyEffect(id, cfg);
+    const st = e && e.style && D ? D[e.style] : null;
+    if (st && typeof e.styleScale === "number") {
+      mod.kMul *= 1 + (st.kMul - 1) * e.styleScale;
+      mod.bbMul *= 1 + (st.bbMul - 1) * e.styleScale;
+    }
+  }
+  for (const id of ["tFullSwing", "tShortSwing"]) {
+    if (!hasTendency(b, id)) continue;
+    const e = tendencyEffect(id, cfg);
+    if (e) {
+      if (typeof e.contact === "number") mod.contact += e.contact;
+      if (typeof e.power === "number") mod.power += e.power;
+    }
+  }
+}
+
+/** 自動の作戦（バント・エンドラン）を選ぶ確率（記号 X） */
+export function autoTacticRates(b, sit = {}, cfg = CONFIG) {
+  const AT = cfg && cfg.tendencies && cfg.tendencies.autoTactics;
+  if (!AT || !b) return { bunt: 0, hitAndRun: 0 };
+  const bases = sit.bases || [null, null, null];
+  const outs = sit.outs ?? 0;
+  const inning = sit.inning ?? 1;
+  const lead = sit.lead ?? 0;
+
+  let bunt = 0;
+  const B = AT.bunt;
+  if (B && outs < 2 && (bases[0] || bases[1]) && !bases[2]) {
+    bunt = B.base + (inning >= B.closeInning && Math.abs(lead) <= B.closeMaxDiff ? B.closeBonus : 0);
+    const pw = b.ab ? b.ab.power : 60;
+    if (pw < B.lowPowerBelow) bunt *= B.lowPowerMul;
+    else if (pw >= B.highPowerFrom) bunt *= B.highPowerMul;
+    for (const id of ["tConnector", "tFreeSwing", "tFullSwing"]) {
+      if (hasTendency(b, id)) {
+        const e = tendencyEffect(id, cfg);
+        if (e && typeof e.buntMul === "number") bunt *= e.buntMul;
+      }
+    }
+    bunt = Math.max(0, Math.min(B.max, bunt));
+  }
+
+  let hitAndRun = 0;
+  const HR = AT.hitAndRun;
+  if (HR && outs < 2 && bases[0] && !bases[1] && bases[0].ab && bases[0].ab.speed >= HR.minRunnerSpeed) {
+    hitAndRun = HR.base * (bases[0].ab.speed >= HR.fastRunnerFrom ? HR.fastRunnerMul : 1);
+    for (const id of ["tFreeSwing", "tShortSwing"]) {
+      if (hasTendency(b, id)) {
+        const e = tendencyEffect(id, cfg);
+        if (e && typeof e.hitAndRunMul === "number") hitAndRun *= e.hitAndRunMul;
+      }
+    }
+    hitAndRun = Math.max(0, Math.min(HR.max, hitAndRun));
+  }
+  return { bunt, hitAndRun };
+}
+
+/** 監督が自動で作戦（バント・エンドラン）を選ぶ（記号 X） */
+export function chooseAutoTactic(rng, b, sit = {}, cfg = CONFIG) {
+  const { bunt, hitAndRun } = autoTacticRates(b, sit, cfg);
+  if (bunt <= 0 && hitAndRun <= 0) return null;
+  const u = rng.next();
+  if (u < bunt) return "bunt";
+  if (u < bunt + hitAndRun) return "hitAndRun";
+  return null;
+}
+
+/** 先発起用時の評価倍率（記号 Y：tBenchBat） */
+export function starterEvalMul(p, cfg = CONFIG) {
+  if (!p || !hasTendency(p, "tBenchBat")) return 1;
+  const e = tendencyEffect("tBenchBat", cfg);
+  return e && typeof e.startMul === "number" ? e.startMul : 1;
+}
+
+/** 代打候補の評価倍率（記号 Y：tBenchBat） */
+export function pinchHitEvalMul(p, cfg = CONFIG) {
+  if (!p || !hasTendency(p, "tBenchBat")) return 1;
+  const e = tendencyEffect("tBenchBat", cfg);
+  return e && typeof e.pinchMul === "number" ? e.pinchMul : 1;
+}
+
+/** 代走候補の評価ボーナス（記号 Y：tLateLegs） */
+export function pinchRunBonus(p, cfg = CONFIG) {
+  if (!p || !hasTendency(p, "tLateLegs")) return 0;
+  const e = tendencyEffect("tLateLegs", cfg);
+  return e && typeof e.pinchRunBonus === "number" ? e.pinchRunBonus : 0;
+}
+
+/** 守備固め候補の評価ボーナス（記号 Y：tLateGlove） */
+export function defSubBonus(p, cfg = CONFIG) {
+  if (!p || !hasTendency(p, "tLateGlove")) return 0;
+  const e = tendencyEffect("tLateGlove", cfg);
+  return e && typeof e.defSubBonus === "number" ? e.defSubBonus : 0;
+}
+
+/** 調子の振れ幅の倍率（記号 Z：tStreaky・tSteady） */
+export function conditionSwingMul(p, cfg = CONFIG) {
+  let m = 1;
+  for (const id of ["tStreaky", "tSteady"]) {
+    if (hasTendency(p, id)) {
+      const e = tendencyEffect(id, cfg);
+      if (e && typeof e.condSwingMul === "number") m *= e.condSwingMul;
+    }
+  }
+  return m;
+}
+
+/** 架空選手の試合ごとの調子補正（記号 Z：tStreaky・tSteady を反映） */
+export function rollGameForm(rng, p, cfg = CONFIG) {
+  const F = cfg && cfg.tendencies && cfg.tendencies.gameForm;
+  if (!F || !p || p.hero) return 0;
+  const mul = conditionSwingMul(p, cfg);
+  const lim = F.max * mul;
+  return Math.max(-lim, Math.min(lim, rng.gauss() * F.sd * mul));
+}
+
+/** 架空選手に作戦の傾向を持たせる（矛盾する対はどちらか一方のみ） */
+export function rollNpcTendencies(rng, p, cfg = CONFIG) {
+  const T = cfg && cfg.tendencies;
+  if (!T || !Array.isArray(T.defs)) return;
+  const defs = T.defs.filter((d) => forRole(d, p.role));
+  const byId = Object.fromEntries(defs.map((d) => [d.id, d]));
+  const td = {};
+  const handled = new Set();
+  for (const pair of T.exclusive || []) {
+    const [aId, bId] = pair;
+    const da = byId[aId], db = byId[bId];
+    if (!da || !db) continue;
+    handled.add(aId); handled.add(bId);
+    const pa = da.npc || 0, pb = db.npc || 0;
+    const u = rng.next();
+    if (u < pa) td[aId] = true;
+    else if (u < pa + pb) td[bId] = true;
+  }
+  for (const d of defs) {
+    if (handled.has(d.id)) continue;
+    if (rng.chance(d.npc || 0)) td[d.id] = true;
+  }
+  if (Object.keys(td).length) p.tendencies = td;
+}
+
+/** 表示用の作戦の傾向一覧 [{ id, name, desc, role }] */
+export function tendencyList(p, cfg = CONFIG) {
+  const T = cfg && cfg.tendencies;
+  if (!T || !Array.isArray(T.defs) || !p || !p.tendencies) return [];
+  const out = [];
+  for (const d of T.defs) {
+    if (p.tendencies[d.id] === true) out.push({ id: d.id, name: d.name, desc: d.desc, role: d.role || "f" });
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- 架空選手

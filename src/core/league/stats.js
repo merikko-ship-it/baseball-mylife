@@ -1,7 +1,7 @@
 // 成績の入れ物と、打率・防御率などの計算
 
 export function blankBatting() {
-  return { g: 0, pa: 0, ab: 0, h: 0, d: 0, t: 0, hr: 0, rbi: 0, bb: 0, so: 0, sb: 0, cs: 0, r: 0, e: 0, gidp: 0, pos: {} };
+  return { g: 0, pa: 0, ab: 0, h: 0, d: 0, t: 0, hr: 0, rbi: 0, bb: 0, so: 0, sb: 0, cs: 0, r: 0, e: 0, gidp: 0, sac: 0, pos: {} };
 }
 
 export function blankPitching() {

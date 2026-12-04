@@ -49,9 +49,10 @@ export const ra9 = (l) => (l.out ? (l.r * 27) / l.out : null);
 export function tallyPA(line, ev, scored, clutch) {
   line.pa++;
   if (ev === "BB") { line.bb++; return; }
+  if (ev === "SAC") { line.rbi += scored; return; }
   line.ab++;
   if (ev === "K") line.so++;
-  if (ev === "1B" || ev === "2B" || ev === "3B" || ev === "HR") {
+  if (ev === "1B" || ev === "2B" || ev === "3B" || ev === "HR" || ev === "BUNT_HIT") {
     line.h++;
     if (ev === "2B") line.d++;
     if (ev === "3B") line.t++;

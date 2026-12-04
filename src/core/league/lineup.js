@@ -1,7 +1,7 @@
 // 監督（自動）の起用：守備位置つきのスタメン・打順・先発ローテ・継投の順番
 import { CONFIG } from "../config.js";
 import { battingRating, fieldingRating, pitchingRating, positionFit, positionWeightOf, OUTFIELD, OUTFIELD_ANY } from "./player.js";
-import { teamDefBonus, closerRoleBonus } from "./skills.js";
+import { teamDefBonus, closerRoleBonus, starterEvalMul, pinchHitEvalMul, pinchRunBonus, defSubBonus } from "./skills.js";
 
 export const DH = "指名打者";
 
@@ -61,7 +61,7 @@ function assignPositions(fielders, cfg, pre = []) {
     let best = -1, bestV = -Infinity;
     for (let i = 0; i < pool.length; i++) {
       const p = pool[i];
-      const v = positionValue(p, pos, cfg);
+      const v = positionValue(p, pos, cfg) * starterEvalMul(p, cfg);
       if (v > bestV) { bestV = v; best = i; }
     }
     if (best < 0) break;
@@ -70,7 +70,7 @@ function assignPositions(fielders, cfg, pre = []) {
   }
   assignOutfieldSlots(out, fixedPre, cfg);
   // 指名打者：残りでいちばん打てる選手（主人公が指名打者で決まっていれば足さない）
-  pool.sort((a, b) => battingRating(b) - battingRating(a));
+  pool.sort((a, b) => battingRating(b) * starterEvalMul(b, cfg) - battingRating(a) * starterEvalMul(a, cfg));
   if (pool.length && !normPre.some((x) => x.pos === DH)) out.push({ p: pool[0], pos: DH });
   return out;
 }
@@ -147,25 +147,95 @@ export function buildLineup(players, rot = 0, cfg = CONFIG, force = null) {
   const relievers = pen.filter((p) => p !== closer);
 
   // チームの守備力：守備位置の大事さで重みをつけた平均
-  const W = cfg.league.positionWeight;
-  let def = 0, wsum = 0;
-  const byPos = {};
-  for (const x of lineup) {
-    byPos[x.pos] = x.p;
-    if (W[x.pos]) { def += W[x.pos] * effectiveFielding(x.p, x.pos, cfg); wsum += W[x.pos]; }
-  }
-  def = (wsum ? def / wsum : 50) + teamDefBonus(byPos, cfg);
-  const catcher = byPos["捕手"];
-
-  return {
+  const L = {
     lineup, // [{ p, pos }] 打順どおり
     bench,
     starter: starters.length ? starters[rot % starters.length] : pitchers[0],
     rotation: starters,
     closer,
     relievers,
-    def,
-    catcherArm: catcher ? catcher.ab.arm : 50,
-    byPos,
+    def: 50,
+    catcherArm: 50,
+    byPos: {},
   };
+  recalcDefense(L, cfg);
+  return L;
+}
+
+/** 守備配置（byPos）・守備力（def）・捕手肩力（catcherArm）を再計算する（交代後にも使う） */
+export function recalcDefense(L, cfg = CONFIG) {
+  const W = cfg.league.positionWeight;
+  let def = 0, wsum = 0;
+  const byPos = {};
+  for (const x of L.lineup) {
+    if (x.pos && x.pos !== "代打") byPos[x.pos] = x.p;
+    if (W[x.pos]) { def += W[x.pos] * effectiveFielding(x.p, x.pos, cfg); wsum += W[x.pos]; }
+  }
+  const catcher = byPos["捕手"];
+  L.byPos = byPos;
+  L.def = (wsum ? def / wsum : 50) + teamDefBonus(byPos, cfg);
+  L.catcherArm = catcher ? catcher.ab.arm : 50;
+  return L;
+}
+
+/** 自動の代打候補を選ぶ（記号 Y：tBenchBat） */
+export function pickAutoPinchHitter(bench, slot, sit = {}, cfg = CONFIG) {
+  const S = cfg && cfg.tendencies && cfg.tendencies.autoSub && cfg.tendencies.autoSub.pinchHit;
+  if (!S || !bench || !bench.length || !slot || !slot.p || slot.p.hero) return null;
+  if ((sit.inning ?? 1) < S.fromInning) return null;
+  const lead = sit.lead ?? 0;
+  if (lead < -S.maxBehind || lead > S.maxAhead) return null;
+  const cands = bench.filter((p) => !p.hero && (slot.pos !== "捕手" || p.pos === "捕手"));
+  if (!cands.length) return null;
+  let best = null, bestScore = -Infinity;
+  for (const p of cands) {
+    const sc = battingRating(p) * pinchHitEvalMul(p, cfg);
+    if (sc > bestScore) { bestScore = sc; best = p; }
+  }
+  return bestScore >= battingRating(slot.p) + S.minGain ? best : null;
+}
+
+/** 自動の代走候補を選ぶ（記号 Y：tLateLegs） */
+export function pickAutoPinchRunner(bench, runner, slot, sit = {}, cfg = CONFIG) {
+  const S = cfg && cfg.tendencies && cfg.tendencies.autoSub && cfg.tendencies.autoSub.pinchRun;
+  if (!S || !bench || !bench.length || !runner || runner.hero) return null;
+  if ((sit.inning ?? 1) < S.fromInning) return null;
+  const lead = sit.lead ?? 0;
+  if (lead < -S.maxBehind || lead > S.maxAhead) return null;
+  const needCatcher = slot && slot.pos === "捕手";
+  const cands = bench.filter((p) => !p.hero && p.ab.speed > runner.ab.speed && (!needCatcher || p.pos === "捕手"));
+  if (!cands.length) return null;
+  let best = null, bestScore = -Infinity;
+  for (const p of cands) {
+    const sc = p.ab.speed + pinchRunBonus(p, cfg);
+    if (sc > bestScore) { bestScore = sc; best = p; }
+  }
+  return bestScore >= Math.max(S.minRunnerSpeed, runner.ab.speed + S.minSpeedGain) ? best : null;
+}
+
+/** 自動の守備固め候補を選ぶ（記号 Y：tLateGlove） */
+export function pickAutoDefSub(bench, lineup, sit = {}, cfg = CONFIG) {
+  const S = cfg && cfg.tendencies && cfg.tendencies.autoSub && cfg.tendencies.autoSub.defSub;
+  if (!S || !bench || !bench.length || !lineup || !lineup.length) return null;
+  if ((sit.inning ?? 1) < S.fromInning) return null;
+  const lead = sit.lead ?? 0;
+  if (lead < S.minLead || lead > S.maxLead) return null;
+  const pool = bench.filter((p) => !p.hero);
+  if (!pool.length) return null;
+  let best = null;
+  for (let i = 0; i < lineup.length; i++) {
+    const slot = lineup[i];
+    if (!slot || !slot.p || slot.p.hero || slot.pos === DH || slot.pos === "代打") continue;
+    const curDef = effectiveFielding(slot.p, slot.pos, cfg);
+    for (const cand of pool) {
+      if (slot.pos === "捕手" && cand.pos !== "捕手") continue;
+      const candDef = effectiveFielding(cand, slot.pos, cfg);
+      if (candDef <= curDef) continue;
+      const gain = candDef + defSubBonus(cand, cfg) - curDef;
+      if (gain >= S.minDefGain && (!best || gain > best.gain)) {
+        best = { slotIndex: i, sub: cand, pos: slot.pos, gain };
+      }
+    }
+  }
+  return best;
 }

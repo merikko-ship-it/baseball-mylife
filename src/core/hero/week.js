@@ -4,7 +4,7 @@ import { CONFIG } from "../config.js";
 import { clamp } from "../league/player.js";
 import { weekInfo } from "../calendar.js";
 import { slotLuck, spinSlot, abilityGain, atCap } from "./slot.js";
-import { practiceCue, injuryMul, recoveryBonus } from "../league/skills.js";
+import { practiceCue, injuryMul, recoveryBonus, conditionSwingMul } from "../league/skills.js";
 import { heroKeys, addAbility, learnPitch, learnablePitches } from "./abilities.js";
 import { restMul, playBonus, keepMotivationMul, lifeInjuryMul, lifeGrowthMul, lifeDeclineMul, lifeHealMul, lifeRecovery, gearBonus, campGrowthMul, campInjuryMul, clinicOk, holdClinic } from "./life.js";
 import { partnerOf, isMarried, goOnDate, familyRestBonus, familyKeepMul } from "./family.js";
@@ -224,9 +224,11 @@ export function injure(p, rng, cfg = CONFIG) {
 
 function updateCondition(p, rng, a, cfg) {
   const C = cfg.condition, life = p.life;
+  const swing = conditionSwingMul(p, cfg);
   const score = (life.motivation - 50) / 100 - Math.max(0, life.fatigue - C.fatigueFrom) / C.fatigueScale;
-  const up = clamp(C.up + score * C.sens + (a.conditionUp || 0), C.min, C.max);
-  const down = clamp(C.down - score * C.sens, C.min, C.max);
+  let up = clamp((C.up + score * C.sens + (a.conditionUp || 0)) * swing, C.min * swing, C.max * swing);
+  let down = clamp((C.down - score * C.sens) * swing, C.min * swing, C.max * swing);
+  if (up + down > 1) { const s = 1 / (up + down); up *= s; down *= s; }
   const u = rng.next();
   if (u < up) life.condition = Math.min(C.levels.length - 1, life.condition + 1);
   else if (u < up + down) life.condition = Math.max(0, life.condition - 1);

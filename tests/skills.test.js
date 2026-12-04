@@ -10,10 +10,12 @@ import {
   runningAdjust, extraBaseOutRate, sacFlyMul, doublePlayMul, advanceOnOutMul, buntAdjust, teamDefBonus, errorMul,
   pitchFatigueMul, starterBattersLimit, relieverBattersLimit, shouldHoldFifth, shouldUseCloser, isOneBatterDone,
   pickRelieverIndex, findOneBatterReliever, skillList, skillDef, forRole,
+  applyAutoBattingStyle, autoTacticRates, chooseAutoTactic, conditionSwingMul, rollGameForm,
+  byFeelFastballDelta, tendencyDef, tendencyList, hasTendency,
 } from "../src/core/league/skills.js";
 import { fastballShare, insideShare, choosePitch } from "../src/core/league/atbat.js";
-import { buildLineup } from "../src/core/league/lineup.js";
-import { newCareer, heroOf } from "../src/core/career.js";
+import { buildLineup, pickAutoPinchHitter, pickAutoPinchRunner, pickAutoDefSub } from "../src/core/league/lineup.js";
+import { newCareer, heroOf, advanceWeek } from "../src/core/career.js";
 import { ok, equal } from "./assert.js";
 
 const HERO = { name: "山田 太郎", pos: "遊撃手", hand: "右投右打", type: "speed", draftClass: "col1" };
@@ -869,5 +871,225 @@ export const tests = {
       equal(res.line[0].reduce((a, b) => a + b, 0), res.awayScore);
       equal(res.line[1].reduce((a, b) => a + b, 0), res.homeScore);
     }
+  },
+
+  "T-010：作戦の傾向32種の登録・架空選手への付与（矛盾なし）・主人公は初期空": () => {
+    const defs = CONFIG.tendencies.defs;
+    equal(defs.length, 32);
+    equal(new Set(defs.map((d) => d.id)).size, 32, "作戦の傾向 id が重複");
+    for (const d of defs) {
+      ok(d.id.startsWith("t") && d.name && d.desc && d.effect && typeof d.npc === "number", `定義不足 ${d.id}`);
+    }
+    const L = createLeague(Rng.fromSeed("t010-npc"));
+    const ps = Object.values(L.players);
+    const f = ps.filter((p) => p.role === "f");
+    const pit = ps.filter((p) => p.role === "p");
+    ok(f.some((p) => p.tendencies && Object.keys(p.tendencies).length > 0), "架空野手が作戦の傾向を持たない");
+    ok(pit.some((p) => p.tendencies && Object.keys(p.tendencies).length > 0), "架空投手が作戦の傾向を持たない");
+    for (const p of ps) {
+      for (const [k, v] of Object.entries(p.tendencies || {})) {
+        equal(v, true);
+        const d = tendencyDef(k);
+        ok(d && forRole(d, p.role), `${p.role} に不適切な傾向 ${k}`);
+      }
+      for (const [a, b] of CONFIG.tendencies.exclusive) {
+        ok(!(hasTendency(p, a) && hasTendency(p, b)), `矛盾する傾向を同時に所持: ${a} / ${b}`);
+      }
+    }
+    const G = newCareer("t010-hero", HERO);
+    equal(tendencyList(heroOf(G)).length, 0, "主人公は入団時にランダム傾向を持たない");
+  },
+
+  "T-010：盗塁系の作戦の傾向（tGreenLight・tSafeRun・tWaitOut）が効く": () => {
+    const close = (a, b, msg) => ok(Math.abs(a - b) < 1e-9, msg || `${a} ≠ ${b}`);
+    const rGreen = { ...bat({}), tendencies: { tGreenLight: true } };
+    const rSafe = { ...bat({}), tendencies: { tSafeRun: true } };
+    const bWait = { ...bat({}), tendencies: { tWaitOut: true } };
+    close(stealAdjust(rGreen).attemptMul, 1.5);
+    equal(stealAdjust(rGreen).success, 0);
+    close(stealAdjust(rSafe).attemptMul, 0.6);
+    close(stealAdjust(rSafe).success, 0.04);
+    close(stealAdjust(bat({}), CONFIG, null, bWait).attemptMul, 1.2);
+  },
+
+  "T-010：記号 X（自動の打ち方・自動の作戦、および指示モードで上書きしないこと）が効く": () => {
+    const close = (a, b, msg) => ok(Math.abs(a - b) < 1e-9, msg || `${a} ≠ ${b}`);
+    const D = CONFIG.league.direct;
+
+    const mFree = newMod();
+    applyAutoBattingStyle(mFree, { ...bat({}), tendencies: { tFreeSwing: true } });
+    close(mFree.kMul, 1 + (D.aggressive.kMul - 1) * 0.5);
+    close(mFree.bbMul, 1 + (D.aggressive.bbMul - 1) * 0.5);
+
+    const mWait = newMod();
+    applyAutoBattingStyle(mWait, { ...bat({}), tendencies: { tWaitOut: true } });
+    close(mWait.kMul, 1 + (D.patient.kMul - 1) * 0.5);
+    close(mWait.bbMul, 1 + (D.patient.bbMul - 1) * 0.5);
+
+    const mFull = newMod();
+    applyAutoBattingStyle(mFull, { ...bat({}), tendencies: { tFullSwing: true } });
+    equal(mFull.power, 3); equal(mFull.contact, -3);
+
+    const mShort = newMod();
+    applyAutoBattingStyle(mShort, { ...bat({}), tendencies: { tShortSwing: true } });
+    equal(mShort.contact, 3); equal(mShort.power, -3);
+
+    const sit = { bases: [{ ...bat({}), ab: { ...bat({}).ab, speed: 72 } }, null, null], outs: 0, inning: 7, lead: 0 };
+    const rPlain = autoTacticRates(bat({}), sit);
+    const rConn = autoTacticRates({ ...bat({}), tendencies: { tConnector: true } }, sit);
+    const rFree = autoTacticRates({ ...bat({}), tendencies: { tFreeSwing: true } }, sit);
+    const rFull = autoTacticRates({ ...bat({}), tendencies: { tFullSwing: true } }, sit);
+    const rShort = autoTacticRates({ ...bat({}), tendencies: { tShortSwing: true } }, sit);
+    close(rConn.bunt, rPlain.bunt * 1.5);
+    close(rFree.bunt, rPlain.bunt * 0.5);
+    close(rFull.bunt, rPlain.bunt * 0.5);
+    close(rFree.hitAndRun, rPlain.hitAndRun * 1.5);
+    close(rShort.hitAndRun, rPlain.hitAndRun * 1.3);
+
+    const rng = Rng.fromSeed("t010-tac");
+    const counts = { bunt: 0, hitAndRun: 0 };
+    for (let i = 0; i < 400; i++) {
+      const t1 = chooseAutoTactic(rng, { ...bat({}), tendencies: { tConnector: true } }, sit);
+      if (t1 === "bunt") counts.bunt++;
+      const t2 = chooseAutoTactic(rng, { ...bat({}), tendencies: { tFreeSwing: true } }, sit);
+      if (t2 === "hitAndRun") counts.hitAndRun++;
+    }
+    ok(counts.bunt > 30 && counts.hitAndRun > 15, `自動作戦回数 bunt=${counts.bunt}, hitAndRun=${counts.hitAndRun}`);
+
+    // 手動打撃指示（input あり）では自動の打ち方が掛からない
+    const L = createLeague(Rng.fromSeed("t010-manual"));
+    const home = teamPlayers(L, 0, "active").map((p) => ({ ...p, skills: {}, tendencies: {} }));
+    const away = teamPlayers(L, 1, "active").map((p) => ({ ...p, skills: {}, tendencies: {} }));
+    const targetBatter = home.find((p) => p.role === "f");
+    targetBatter.hero = true;
+    targetBatter.tendencies = { tFullSwing: true };
+    let sawManualMod = false;
+    playGame(Rng.fromSeed("t010-manual-run"), { players: home, teamId: 0 }, { players: away, teamId: 1 }, {
+      stat: null,
+      hooks: {
+        beforePA(ctx) {
+          if (ctx.batter === targetBatter) ctx.input = { pitch: null, loc: null, style: null, tactic: null };
+        },
+        afterPA(ctx) {
+          if (ctx.batter === targetBatter && ctx.mod) {
+            equal(ctx.mod.power, 0, "手動打撃指示の打席に tFullSwing が入らない");
+            equal(ctx.mod.contact, 0);
+            sawManualMod = true;
+          }
+        },
+      },
+    });
+    ok(sawManualMod);
+  },
+
+  "T-010：記号 Y（tBenchBat・tLateLegs・tLateGlove と主人公保護）が効く": () => {
+    // tBenchBat：先発評価 ×0.95 で僅差なら控えへ、代打では ×1.3 で優先
+    const baseStarter = { ...bat({}), id: "st", pos: "一塁手", ab: { contact: 68, power: 68, speed: 60, arm: 60, fielding: 60, mental: 60 } };
+    const benchBat = { ...bat({}), id: "bb", pos: "一塁手", ab: { contact: 69, power: 69, speed: 60, arm: 60, fielding: 60, mental: 60 }, tendencies: { tBenchBat: true } };
+    const mkPos = (id, pos) => ({ ...bat({}), id, pos, ab: { contact: 76, power: 76, speed: 70, arm: 70, fielding: 76, mental: 70 } });
+    const team = [
+      mkPos("c", "捕手"), mkPos("1b", "一塁手"), mkPos("2b", "二塁手"), mkPos("3b", "三塁手"),
+      mkPos("ss", "遊撃手"), mkPos("lf", "左翼手"), mkPos("cf", "中堅手"), mkPos("rf", "右翼手"),
+      baseStarter, benchBat,
+      ...Array.from({ length: 8 }, (_, i) => ({ ...pit({}), id: `p${i}` })),
+    ];
+    const lu = buildLineup(team, 0);
+    ok(lu.bench.includes(benchBat), "tBenchBat 持ちは僅差ならベンチ（代打待機）に回りやすい");
+
+    const weakSlot = { p: { ...bat({}), ab: { contact: 50, power: 50, speed: 50, arm: 50, fielding: 50, mental: 50 } }, pos: "二塁手" };
+    const plainPinch = { ...bat({}), ab: { contact: 68, power: 68, speed: 60, arm: 60, fielding: 60, mental: 60 } };
+    equal(pickAutoPinchHitter([plainPinch, benchBat], weakSlot, { inning: 8, lead: -1 }), benchBat);
+    equal(pickAutoPinchHitter([plainPinch, benchBat], { ...weakSlot, p: { ...weakSlot.p, hero: true } }, { inning: 8, lead: -1 }), null, "主人公には代打を出さない");
+
+    // tLateLegs：終盤接戦の代走優先
+    const slowRunner = { ...bat({}), ab: { contact: 60, power: 60, speed: 45, arm: 60, fielding: 60, mental: 60 } };
+    const fastPlain = { ...bat({}), ab: { contact: 60, power: 60, speed: 78, arm: 60, fielding: 60, mental: 60 } };
+    const lateLegs = { ...bat({}), ab: { contact: 60, power: 60, speed: 72, arm: 60, fielding: 60, mental: 60 }, tendencies: { tLateLegs: true } };
+    equal(pickAutoPinchRunner([fastPlain, lateLegs], slowRunner, weakSlot, { inning: 8, lead: 0 }), lateLegs);
+
+    // tLateGlove：8回以降リード時の守備固め優先（ビハインドでは出さない）
+    const weakDef = { p: { ...bat({}), pos: "遊撃手", ab: { contact: 70, power: 70, speed: 60, arm: 50, fielding: 45, mental: 60 } }, pos: "遊撃手" };
+    const defPlain = { ...bat({}), pos: "遊撃手", ab: { contact: 55, power: 50, speed: 60, arm: 75, fielding: 75, mental: 60 } };
+    const defTend = { ...bat({}), pos: "遊撃手", ab: { contact: 55, power: 50, speed: 60, arm: 72, fielding: 72, mental: 60 }, tendencies: { tLateGlove: true } };
+    const ds = pickAutoDefSub([defPlain, defTend], [weakDef], { inning: 8, lead: 2 });
+    ok(ds && ds.sub === defTend);
+    equal(pickAutoDefSub([defPlain, defTend], [weakDef], { inning: 8, lead: -1 }), null);
+  },
+
+  "T-010：記号 Z（tStreaky・tSteady・tByFeel）と本番 CONFIG での T-008/T-009 傾向が効く": () => {
+    const close = (a, b, msg) => ok(Math.abs(a - b) < 1e-9, msg || `${a} ≠ ${b}`);
+    close(conditionSwingMul({ ...bat({}), tendencies: { tStreaky: true } }), 1.5);
+    close(conditionSwingMul({ ...bat({}), tendencies: { tSteady: true } }), 0.6);
+
+    // 主人公の週の調子変動頻度：tStreaky > 通常 > tSteady
+    const countCondChanges = (td) => {
+      const G = newCareer("t010-cond", HERO);
+      const p = heroOf(G);
+      p.tendencies = td;
+      let changes = 0;
+      for (let i = 0; i < 60; i++) {
+        const prev = p.life.condition;
+        advanceWeek(G, { action: "rest" });
+        if (p.life.condition !== prev) changes++;
+      }
+      return changes;
+    };
+    const chSteady = countCondChanges({ tSteady: true });
+    const chNormal = countCondChanges({});
+    const chStreaky = countCondChanges({ tStreaky: true });
+    ok(chSteady <= chNormal && chNormal <= chStreaky && chSteady < chStreaky, `調子変化回数 steady=${chSteady}, normal=${chNormal}, streaky=${chStreaky}`);
+
+    // 架空選手の試合ごと調子補正（hero は 0）
+    equal(rollGameForm(Rng.fromSeed("h"), { ...bat({}), hero: true, tendencies: { tStreaky: true } }), 0);
+    const sampleSd = (td) => {
+      const rng = Rng.fromSeed("t010-gf");
+      const p = { ...bat({}), tendencies: td };
+      let s2 = 0;
+      const N = 400;
+      for (let i = 0; i < N; i++) { const v = rollGameForm(rng, p); s2 += v * v; }
+      return Math.sqrt(s2 / N);
+    };
+    const sdSteady = sampleSd({ tSteady: true });
+    const sdNormal = sampleSd({});
+    const sdStreaky = sampleSd({ tStreaky: true });
+    ok(sdSteady < sdNormal && sdNormal < sdStreaky, `試合調子 SD steady=${sdSteady.toFixed(2)}, normal=${sdNormal.toFixed(2)}, streaky=${sdStreaky.toFixed(2)}`);
+
+    // tByFeel：好調で +0.08・不調で -0.08・普通で 0
+    const pFeel = { ...pit({}), pitches: [{ name: "スライダー", lv: 4 }], tendencies: { tByFeel: true } };
+    const baseFast = fastballShare(pFeel);
+    close(byFeelFastballDelta(pFeel, 2), 0.08);
+    close(byFeelFastballDelta(pFeel, -2), -0.08);
+    equal(byFeelFastballDelta(pFeel, 0), 0);
+    close(fastballShare(pFeel, CONFIG, { form: 2 }), baseFast + 0.08);
+    close(fastballShare(pFeel, CONFIG, { form: -2 }), baseFast - 0.08);
+
+    // 本番 CONFIG で T-008・T-009 の傾向がそのまま効く
+    close(runningAdjust({ ...bat({}), tendencies: { tRunHard: true } }), 0.05);
+    close(teamDefBonus({ 遊撃手: { ...bat({}), tendencies: { tForward: true } } }), 1);
+    close(errorMul(bat({}), CONFIG, { pitcher: { ...pit({}), tendencies: { tRhythm: true } } }), 0.9);
+    const mNoShake = newMod();
+    applyPitcherSkills(mNoShake, { ...pit({}), tendencies: { tNoShake: true } }, { catcher: bat({ catcherLead: "A" }) });
+    close(mNoShake.pitcher, 3 * 0.8 * 1.5);
+    close(insideShare({ ...pit({}), throws: "R", tendencies: { tRubberFirst: true } }, { bats: "R" }), 0.4);
+  },
+
+  "T-010：実戦（playGame）で作戦の傾向を含めて完走し打席・得点整合性が保たれる": () => {
+    const L = createLeague(Rng.fromSeed("t010-game"));
+    const home = teamPlayers(L, 0, "active");
+    const away = teamPlayers(L, 1, "active");
+    for (let i = 0; i < 6; i++) {
+      const res = playGame(Rng.fromSeed(`t010-g-${i}`), { players: home, teamId: 0, rot: i }, { players: away, teamId: 1, rot: i }, { stat: "s" });
+      ok(res.innings >= 9);
+      equal(res.line[0].reduce((a, b) => a + b, 0), res.awayScore);
+      equal(res.line[1].reduce((a, b) => a + b, 0), res.homeScore);
+    }
+    let runs = 0;
+    for (const p of [...home, ...away]) {
+      if (p.role === "f") {
+        runs += p.s.r;
+        equal(p.s.pa, p.s.ab + p.s.bb + (p.s.sac || 0));
+      }
+    }
+    ok(runs >= 0);
   },
 };

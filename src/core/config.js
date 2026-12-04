@@ -678,6 +678,70 @@ export const CONFIG = {
     cue: { gold: 1, rainbow: 2, threshold: 3, atCap: 0.1, focus: 0.6, removeMinusChance: 0.5, superOnRainbowChance: 0.35 },
   },
 
+  // ---- 作戦の傾向（第2弾 N9：野手12・両方2・投手18 = 32種） ----
+  tendencies: {
+    defs: [
+      // 野手（12種）
+      { id: "tFreeSwing", name: "早打ち", desc: "積極的に打ちにいき、エンドランが増えバントが減る", npc: 0.24, effect: { hitAndRunMul: 1.5, buntMul: 0.5, style: "aggressive", styleScale: 0.5 } },
+      { id: "tRunHard", name: "次の塁へ攻める", desc: "次の塁を狙いやすいが、アウトになる危険も増す", npc: 0.2, effect: { extraBase: 0.05, outRate: 0.03 } },
+      { id: "tForward", name: "前がかりの守り", desc: "守備範囲は広がるが、失策も増えやすい", npc: 0.16, effect: { def: 1, errorMul: 1.15 } },
+      { id: "tGreenLight", name: "走れの合図", desc: "積極的に盗塁を試みる", npc: 0.13, effect: { attemptMul: 1.5 } },
+      { id: "tWaitOut", name: "じっくり待つ", desc: "球をよく見極め、打席中に走者も走りやすい", npc: 0.12, effect: { style: "patient", styleScale: 0.5, runnerStealMul: 1.2 } },
+      { id: "tFullSwing", name: "フルスイング", desc: "強振して長打を狙うかわりに当てにくく、バントが減る", npc: 0.11, effect: { power: 3, contact: -3, buntMul: 0.5 } },
+      { id: "tSafeRun", name: "確実な時だけ走る", desc: "盗塁を控えるかわりに成功率が上がる", npc: 0.1, effect: { attemptMul: 0.6, success: 0.04 } },
+      { id: "tConnector", name: "つなぎ役", desc: "送りバントのサインが出やすい", npc: 0.08, effect: { buntMul: 1.5 } },
+      { id: "tShortSwing", name: "当てにいく", desc: "ミート重視で長打は減るが、エンドランが増える", npc: 0.08, effect: { contact: 3, power: -3, hitAndRunMul: 1.3 } },
+      { id: "tBenchBat", name: "ベンチの切り札", desc: "先発よりは代打の切り札として起用されやすい", npc: 0.06, effect: { pinchMul: 1.3, startMul: 0.95 } },
+      { id: "tLateLegs", name: "終盤の足", desc: "終盤の代走に選ばれやすい", npc: 0.05, effect: { pinchRunBonus: 18 } },
+      { id: "tLateGlove", name: "終盤の守り", desc: "終盤リード時の守備固めに選ばれやすい", npc: 0.03, effect: { defSubBonus: 18 } },
+      // 野手・投手の両方（2種）
+      { id: "tStreaky", name: "波が大きい", role: "both", desc: "調子の好不調の波が大きい", npc: 0.08, effect: { condSwingMul: 1.5 } },
+      { id: "tSteady", name: "波が小さい", role: "both", desc: "調子が大きく崩れにくい", npc: 0.03, effect: { condSwingMul: 0.6 } },
+      // 投手（18種）
+      { id: "tNoShake", name: "サインに首を振らない", role: "p", desc: "捕手のリードと捕球の効果が高まる", npc: 0.51, effect: { catcherMul: 1.5 } },
+      { id: "tByFeel", name: "出来で組み立てを変える", role: "p", desc: "調子が良いと直球、悪いと変化球が増える", npc: 0.18, effect: { fastballByFeel: 0.08 } },
+      { id: "tFinesse", name: "かわす投球", role: "p", desc: "変化球の割合が増える", npc: 0.13, effect: { fastball: -0.1 } },
+      { id: "tPower", name: "力で押す", role: "p", desc: "直球の割合が増える", npc: 0.11, effect: { fastball: 0.1 } },
+      { id: "tRhythm", name: "リズムのよい投球", role: "p", desc: "投げているあいだ味方の失策が減る", npc: 0.08, effect: { errorMul: 0.9 } },
+      { id: "tMopUp", name: "負け試合もいとわない", role: "p", desc: "負けている場面の中継ぎに選ばれやすい", npc: 0.07, effect: { score: 25 } },
+      { id: "tCloseGame", name: "僅差の継投要員", role: "p", desc: "2点差以内の場面の中継ぎに選ばれやすい", npc: 0.06, effect: { score: 20, maxDiff: 2 } },
+      { id: "tLongLeash", name: "限界まで投げる", role: "p", desc: "先発で長いイニングを任されやすい", npc: 0.04, effect: { starterBatters: 3 } },
+      { id: "tSetupAce", name: "勝ちパターンの一角", role: "p", desc: "8回リード時の中継ぎに選ばれやすい", npc: 0.04, effect: { score: 25, inning: 8 } },
+      { id: "tWinHunger", name: "白星への執念", role: "p", desc: "先発5回リード時は目安を超えても投げきる", npc: 0.03, effect: { inning: 5 } },
+      { id: "tCloserRole", name: "最後の砦", role: "p", desc: "抑えに起用されやすい", npc: 0.03, effect: { closerBonus: 15 } },
+      { id: "tLeadRole", name: "リードを守る役", role: "p", desc: "リードしている場面の中継ぎに選ばれやすい", npc: 0.03, effect: { score: 20 } },
+      { id: "tRubberFirst", name: "プレートの一塁側", role: "p", desc: "右打者に外角、左打者に内角が増える", npc: 0.01, effect: { insideVsRight: -0.1, insideVsLeft: 0.1 } },
+      { id: "tGoDistance", name: "マウンドを譲らない", role: "p", desc: "先発で余力があれば9回も抑えに代えず続投する", npc: 0.01, effect: { fromInning: 9 } },
+      { id: "tOneBatter", name: "一人だけの救援", role: "p", desc: "終盤の左打者にワンポイントで登板する", npc: 0.01, effect: { fromInning: 7, maxBatters: 1, score: 30, offPenalty: -20 } },
+      { id: "tSaveHunt", name: "締めの場面で燃える", role: "p", desc: "抑えで3点差以内は登板しやすく、4点差以上は投げない", npc: 0.01, effect: { minLead: 0, maxLead: 3, noLeadFrom: 4, midInning: true } },
+      { id: "tRubberThird", name: "プレートの三塁側", role: "p", desc: "右打者に内角、左打者に外角が増える", npc: 0.01, effect: { insideVsRight: 0.1, insideVsLeft: -0.1 } },
+      { id: "tSaveEnergy", name: "余力を残す", role: "p", desc: "先発で早めに交代するかわりに疲れがたまりにくい", npc: 0.01, effect: { starterBatters: -2, pitchFatigue: 0.9 } },
+    ],
+    // 同時に持つと矛盾する対（架空選手・選択時にどちらか一方のみ）
+    exclusive: [
+      ["tFreeSwing", "tWaitOut"],
+      ["tFullSwing", "tShortSwing"],
+      ["tGreenLight", "tSafeRun"],
+      ["tStreaky", "tSteady"],
+      ["tFinesse", "tPower"],
+      ["tRubberFirst", "tRubberThird"],
+      ["tLongLeash", "tSaveEnergy"],
+    ],
+    // 自動の作戦（おまかせ・架空チーム）
+    autoTactics: {
+      bunt: { base: 0.06, closeBonus: 0.06, closeInning: 6, closeMaxDiff: 2, lowPowerBelow: 55, lowPowerMul: 1.5, highPowerFrom: 75, highPowerMul: 0.4, max: 0.45 },
+      hitAndRun: { base: 0.05, minRunnerSpeed: 55, fastRunnerFrom: 70, fastRunnerMul: 1.4, max: 0.35 },
+    },
+    // 自動の代打・代走・守備固め（架空選手のみ）
+    autoSub: {
+      pinchHit: { fromInning: 7, maxBehind: 3, maxAhead: 1, minGain: 4, chance: 0.65 },
+      pinchRun: { fromInning: 7, maxBehind: 2, maxAhead: 1, minSpeedGain: 12, minRunnerSpeed: 70, chance: 0.55 },
+      defSub: { fromInning: 8, minLead: 1, maxLead: 4, minDefGain: 8, chance: 0.6 },
+    },
+    // 架空選手の試合ごとの調子補正と tByFeel の判定しきい値
+    gameForm: { sd: 1.6, max: 4.5, goodFrom: 1.2, badBelow: -1.2 },
+  },
+
   // ---- 一気に伸びるイベント ----
   events: {
     // コーチの一言（練習した週にこの確率）

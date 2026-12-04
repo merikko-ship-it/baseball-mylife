@@ -48,7 +48,7 @@ export const tests = {
     let runs = 0, h = 0;
     for (const t of [0, 1]) for (const p of teamPlayers(L, t, "active")) if (p.role === "f") {
       runs += p.s.r; h += p.s.h;
-      ok(p.s.pa === p.s.ab + p.s.bb, `${p.name} 打席 ${p.s.pa} ≠ 打数 ${p.s.ab} + 四球 ${p.s.bb}`);
+      ok(p.s.pa === p.s.ab + p.s.bb + (p.s.sac || 0), `${p.name} 打席 ${p.s.pa} ≠ 打数 ${p.s.ab} + 四球 ${p.s.bb} + 犠打 ${p.s.sac || 0}`);
     }
     equal(runs, res.awayScore + res.homeScore);
     equal(h, res.hits[0] + res.hits[1]);

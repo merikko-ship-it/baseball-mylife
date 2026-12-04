@@ -7,11 +7,12 @@
 // で止まる。止めずに最後まで回すのが playGame（今までどおりの使い方）。
 import { CONFIG } from "../config.js";
 import { clamp, pitchingRating, battingRating } from "./player.js";
-import { buildLineup, effectiveFielding } from "./lineup.js";
+import { buildLineup, effectiveFielding, recalcDefense, pickAutoPinchHitter, pickAutoPinchRunner, pickAutoDefSub } from "./lineup.js";
 import {
   applyBatterSkills, applyPitcherSkills, stealAdjust, runningAdjust, extraBaseOutRate, sacFlyMul, doublePlayMul,
   advanceOnOutMul, buntAdjust, errorMul, has, starterBattersLimit, relieverBattersLimit, shouldHoldFifth,
   shouldUseCloser, isOneBatterDone, pickRelieverIndex, findOneBatterReliever,
+  applyAutoBattingStyle, chooseAutoTactic, rollGameForm,
 } from "./skills.js";
 import { choosePitch } from "./atbat.js";
 import { pitchEffect } from "./pitches.js";
@@ -48,6 +49,13 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
   const batterHits = new Map();
   const batterHr = new Map();
   const seenMatchups = new Map();
+  const gameForm = new Map();
+  const formOf = (p) => {
+    if (!p) return 0;
+    if (p.hero) return (p.life && cfg.condition && cfg.condition.abilityEffect[p.life.condition]) || 0;
+    if (!gameForm.has(p)) gameForm.set(p, rollGameForm(rng, p, cfg));
+    return gameForm.get(p);
+  };
 
   const mkSide = (spec) => {
     // 投手の主人公の起用 spec.heroPitch = { p, mode }：
@@ -71,8 +79,11 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
       L.lineup.forEach((x, i) => { if (battingRating(x.p) < battingRating(L.lineup[weak].p)) weak = i; });
       pinch = { p: spec.pinch.p, slot: weak, fromInning: spec.pinch.fromInning, done: false };
     }
+    const protectedBench = new Set();
+    if (spec.force && spec.force.mode === "bench") protectedBench.add(spec.force.id);
+    if (spec.pinch && spec.pinch.p) protectedBench.add(spec.pinch.p.id);
     return {
-      spec, L, bi: 0, pinch,
+      spec, L, bi: 0, pinch, bench: L.bench.filter((p) => !p.hero && !protectedBench.has(p.id)),
       heroRelief: hp && (hp.mode === "setup" || hp.mode === "middle" || hp.mode === "mopup") ? hp : null, exit: {},
       cur: L.starter, starter: L.starter, bf: 0, ra: 0,
       used: [L.starter], pen: L.relievers.slice(), closerUsed: false,
@@ -139,6 +150,17 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
           : inning >= 6 && (ld <= -3 || ld >= 5);
       if (go) change(F, HR.p, { midInning: false, runnersOnEntry: false });
     }
+    // 記号 Y（守備固め）：終盤リード時にベンチの守備要員を入れる
+    if (F.bench.length) {
+      const ds = pickAutoDefSub(F.bench, F.L.lineup, { inning, lead: lead() }, cfg);
+      const dsChance = cfg.tendencies && cfg.tendencies.autoSub && cfg.tendencies.autoSub.defSub.chance;
+      if (ds && dsChance && rng.chance(dsChance)) {
+        F.bench.splice(F.bench.indexOf(ds.sub), 1);
+        F.L.lineup[ds.slotIndex] = { p: ds.sub, pos: ds.pos };
+        recalcDefense(F.L, cfg);
+        if (key) { const s = st(ds.sub); s.g++; s.pos[ds.pos] = (s.pos[ds.pos] || 0) + 1; }
+      }
+    }
 
     while (outs < 3) {
       // 継投
@@ -194,18 +216,54 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
       const ps = st(c);
 
       // 次の打者（一軍ベンチの代打はここで入れ替える）
-      if (P2 && !P2.done && inning >= P2.fromInning && B.bi % B.L.lineup.length === P2.slot) {
+      const curSlotIdx = B.bi % B.L.lineup.length;
+      let heroPinchUsed = false;
+      if (P2 && !P2.done && inning >= P2.fromInning && curSlotIdx === P2.slot) {
         P2.done = true;
+        heroPinchUsed = true;
         B.L.lineup[P2.slot] = { p: P2.p, pos: "代打", pinchHit: true };
+        recalcDefense(B.L, cfg);
         if (key) st(P2.p).g++;
       }
-      const slot = B.L.lineup[B.bi % B.L.lineup.length];
+      // 記号 Y（自動代打）：主人公の代打が出ていないとき、架空ベンチから代打を出す
+      if (!heroPinchUsed && B.bench.length) {
+        const ph = pickAutoPinchHitter(B.bench, B.L.lineup[curSlotIdx], { inning, lead: score[b] - score[1 - b] }, cfg);
+        const phChance = cfg.tendencies && cfg.tendencies.autoSub && cfg.tendencies.autoSub.pinchHit.chance;
+        if (ph && phChance && rng.chance(phChance)) {
+          B.bench.splice(B.bench.indexOf(ph), 1);
+          B.L.lineup[curSlotIdx] = { p: ph, pos: B.L.lineup[curSlotIdx].pos, pinchHit: true };
+          recalcDefense(B.L, cfg);
+          if (key) st(ph).g++;
+        }
+      }
+      // 記号 Y（自動代走）：終盤の接戦でベンチから俊足の代走を出す
+      if (B.bench.length) {
+        const prChance = cfg.tendencies && cfg.tendencies.autoSub && cfg.tendencies.autoSub.pinchRun.chance;
+        for (const bi of [1, 0, 2]) {
+          const runner = bases[bi];
+          if (!runner) continue;
+          const rIdx = B.L.lineup.findIndex((x) => x.p === runner);
+          const pr = pickAutoPinchRunner(B.bench, runner, rIdx >= 0 ? B.L.lineup[rIdx] : null, { inning, lead: score[b] - score[1 - b] }, cfg);
+          if (pr && prChance && rng.chance(prChance)) {
+            B.bench.splice(B.bench.indexOf(pr), 1);
+            bases[bi] = pr;
+            if (rIdx >= 0) {
+              B.L.lineup[rIdx] = { p: pr, pos: B.L.lineup[rIdx].pos };
+              recalcDefense(B.L, cfg);
+            }
+            if (key) st(pr).g++;
+            break;
+          }
+        }
+      }
+      const slot = B.L.lineup[curSlotIdx];
       const bt = slot.p;
 
       // 打席の前：止める打席なら入力を待ち、補正を決める
       let mod = NO_MOD, ctx = null, paused = false;
+      const pitForm = formOf(c);
       // 勝負球（球種で三振・安打の出やすさが少し変わる）。どのモードでも試合の乱数で決めるので、結果の出方はモードで変わらない
-      const pitch = choosePitch(rng, c, cfg, { batter: bt });
+      const pitch = choosePitch(rng, c, cfg, { batter: bt, form: pitForm });
       let pe = pitchEffect(pitch, cfg) || NO_PITCH;
       if (hooks) {
         ctx = {
@@ -235,6 +293,34 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
       const catcher = F.L.byPos["捕手"] || null;
       const runnerOn1st = bases[0] || null;
       const runnerOn3rd = !!bases[2];
+      // 記号 Z：架空選手の試合ごとの調子補正
+      if (!bt.hero) {
+        const batForm = formOf(bt);
+        if (batForm) {
+          if (mod === NO_MOD) mod = newMod();
+          mod.contact += batForm; mod.power += batForm; mod.speed += batForm;
+        }
+      }
+      if (!c.hero && pitForm) {
+        if (mod === NO_MOD) mod = newMod();
+        mod.pitcher += pitForm;
+      }
+      // 記号 X：自動の打ち方・自動の作戦（打撃の指示モードでは使わない）
+      const manualBatter = !!(ctx && ctx.input && !ctx.input.plan && !ctx.input.pinch);
+      if (!manualBatter) {
+        if (bt.tendencies) {
+          if (mod === NO_MOD) mod = newMod();
+          applyAutoBattingStyle(mod, bt, cfg);
+        }
+        if (!mod.tactic && !mod.force) {
+          const autoTac = chooseAutoTactic(rng, bt, { bases, outs, inning, lead: batLead }, cfg);
+          if (autoTac) {
+            if (mod === NO_MOD) mod = newMod();
+            mod.tactic = autoTac;
+            if (autoTac === "hitAndRun") { mod.contact += C.direct.hitAndRun.contact; mod.kMul *= C.direct.hitAndRun.kMul; }
+          }
+        }
+      }
       // 打者の特殊能力（得点圏・左投手・回の先頭・勝負球の種別とコース・場面など）
       if (bt.skills || (nextBatter && has(nextBatter, "presence")) || (B.cur && (has(B.cur, "noSupport") || has(B.cur, "callSupport")))) {
         if (mod === NO_MOD) mod = newMod();
@@ -296,7 +382,7 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
       } else if (tactic !== "hitAndRun" && tactic !== "bunt") {
         if (bases[0] && !bases[1]) {
           const s2 = ST.second, spd = bases[0].ab.speed;
-          if (spd >= s2.minSpeed && rng.chance(stealAttempt(spd, s2) * stealAdjust(bases[0], cfg, c).attemptMul)) {
+          if (spd >= s2.minSpeed && rng.chance(stealAttempt(spd, s2) * stealAdjust(bases[0], cfg, c, bt).attemptMul)) {
             const runner = bases[0];
             if (rng.chance(stealSuccess(spd, s2, F.L.catcherArm, 60, runner, c))) {
               bases[1] = bases[0]; bases[0] = null;
@@ -311,7 +397,7 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
           }
         } else if (bases[1] && !bases[2] && outs < 2) {
           const s3 = ST.third, spd = bases[1].ab.speed;
-          if (spd >= s3.minSpeed && rng.chance(stealAttempt(spd, s3) * stealAdjust(bases[1], cfg, c).attemptMul)) {
+          if (spd >= s3.minSpeed && rng.chance(stealAttempt(spd, s3) * stealAdjust(bases[1], cfg, c, bt).attemptMul)) {
             const runner = bases[1];
             if (rng.chance(stealSuccess(spd, s3, F.L.catcherArm, 70, runner, c))) {
               bases[2] = bases[1]; bases[1] = null;
@@ -366,6 +452,7 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
           bases = [bt, bases[0], bases[1]];
         } else if (u < pHit + pOk) {
           ev = "SAC";
+          if (bs) bs.sac = (bs.sac || 0) + 1;
           outs++;
           if (ps) ps.out++;
           if (bases[2]) scored.push(bases[2]);
