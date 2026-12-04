@@ -38,3 +38,9 @@ Antigravity（agy）に任せる。ユーザーが Antigravity アプリと行�
 - 既定は `gemini-pro-orchestrator-neon`（Gemini の枠。Neon が計画・確認し、軽いモデルが実装）
 - イベント文・新聞の見出しなど日本語の文章が中心のカードだけ `bash scripts/agy-task.sh T-xxx claude-opus-5-5-medium`
   （Claude と GPT の枠。小さめなので使いすぎない）
+
+## 一括で回す（Claude の使用量をさらに抑える）
+- 仕様が固まったカードが何枚も続くときは、共通の決まり（例 `BATCH-skills.md`）とカードをまとめて書き、
+  `bash scripts/agy-batch.sh T-006 T-007 …` を **バックグラウンドで1回** 実行する。Claude は途中で確認せず、最後の出力だけ読む
+- 止まる理由（エラー・テスト失敗・「一括：止める」）がなければ最後まで進む。止まったら、その理由のカードだけ確認する
+- 終わったら、各カードの「自分で決めたこと」「確認したいこと」と sim の数字をまとめて確認し、気になる差分だけ見る
