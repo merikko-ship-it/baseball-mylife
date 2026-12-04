@@ -1,6 +1,6 @@
 # T-007 場面で効く特殊能力
 
-- 状態：依頼中
+- 状態：完了報告あり
 - 計画の項目：plan-phase2.md N9「特殊能力を全部に対応させる」（一括実行 `docs/tasks/BATCH-skills.md`）
 - 担当：Antigravity
 
@@ -13,17 +13,26 @@
 - `src/core/config.js` 542行目〜（skills）、`src/core/league/skills.js`、`src/core/league/game.js`
 
 ## 完成の条件（確かめ方）
-- [ ] `npm test` がすべて通る（この枚の効果のテストを足す）
-- [ ] `npm run sim` の結果を報告（BATCH-skills.md の範囲内）
+- [x] `npm test` がすべて通る（この枚の効果のテストを足す）
+- [x] `npm run sim` の結果を報告（BATCH-skills.md の範囲内）
 - [ ] 画面を変えたら 375px で崩れない（確かめられなければ「375px：未確認」）
 
 ---
 
 ## 完了報告（Antigravity が書く）
-- 変えたファイル：
+- 変えたファイル：`src/core/config.js`、`src/core/calendar.js`、`src/core/league/skills.js`、`src/core/league/game.js`、`src/core/league/player.js`、`src/core/league/season.js`、`src/core/career.js`、`src/core/hero/events.js`、`src/core/roster.js`、`src/core/save.js`、`tests/skills.test.js`、`docs/tasks/T-007-skills-situation.md`
 - 確かめたこと：
+  - `npm test`：184件成功 / 0件失敗（T-007 の記号 A・C・I・K・L・M・O・P・R・U・V・W 25種と `playGame`・セーブ互換のテスト7件を追加）
+  - `npm run sim`（300シーズン平均）：打率 .242・本塁打 155/球団・盗塁 67/球団・防御率 3.64・得点 3.95/試合（BATCH-skills.md の範囲内）
+  - 375px：未確認（画面なしの自動実行・UI変更なし）
 - 自分で決めたこと：
-- 確認したいこと：
-- 一括：
+  - `CONFIG.skills.defs` の `walkoff`（`minLead: -1, maxLead: 0`）・`lastDitch`（`outs: 2`）・`bigOut`（`outs: 2`）にしきい値を追加した
+  - `pickRivalTeam` は自球団以外かつ同じリーグの球団から優先して選ぶようにした（該当がない場合のみ他球団から選ぶ）
+  - `presence`（O）の投手側効果は正の得点圏能力（`clutch` がプラスのとき・`showman`・`basesFull`）にのみ `rispMul` を掛け、マイナス効果（`timid`・`clutch` がマイナスのとき）は弱めないようにした
+  - `unshaken`（U）は「失点直後の打者」を「走者なし」より優先し、走者なし判定は `sit.runners === false` のときだけ効くようにした
+  - `pinchHit`（M）は代打で出場した最初の打席のみ有効にし、その打席前の盗塁死で攻撃が終わった場合は次の打席へ持ち越すようにした
+  - `skillList` で `rival` の説明文に相手球団名（`○○との試合で力を発揮する`）を差し込む形にした
+- 確認したいこと：なし
+- 一括：続ける
 
 ## 確認（Claude が書く）

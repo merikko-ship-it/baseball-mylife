@@ -8,7 +8,7 @@
 import { CONFIG } from "../config.js";
 import { clamp, pitchingRating, battingRating } from "./player.js";
 import { buildLineup, effectiveFielding } from "./lineup.js";
-import { applyBatterSkills, applyPitcherSkills, stealAdjust, runningAdjust, errorMul } from "./skills.js";
+import { applyBatterSkills, applyPitcherSkills, stealAdjust, runningAdjust, errorMul, has } from "./skills.js";
 import { choosePitch } from "./atbat.js";
 import { pitchEffect } from "./pitches.js";
 
@@ -39,6 +39,11 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
   const C = cfg.league, P = C.pa, ST = C.steal, PI = C.pitching, ER = C.error, T = C.tactics;
   const key = opts.stat || null;
   const hooks = opts.hooks || null;
+  const month = opts.month ?? null;
+  const postseason = opts.postseason ?? (key === "ps");
+  const batterHits = new Map();
+  const batterHr = new Map();
+  const seenMatchups = new Map();
 
   const mkSide = (spec) => {
     // 投手の主人公の起用 spec.heroPitch = { p, mode }：
@@ -69,6 +74,7 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
       used: [L.starter], pen: L.relievers.slice(), closerUsed: false,
       winCand: null, loseCand: null, firstRelief: null, entry: {},
       startOuts: 0, line: [], h: 0, e: 0,
+      inningRa: 0, justAllowedRun: false,
     };
   };
   const A = mkSide(away), H = mkSide(home);
@@ -92,7 +98,7 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
   const leadOf = (F) => score[F === H ? 1 : 0] - score[F === H ? 0 : 1];
   const change = (F, np) => {
     F.exit[F.cur.id] = leadOf(F); // 降りたときのリード（ホールド・セーブ失敗の判定）
-    F.cur = np; F.bf = 0; F.ra = 0; F.used.push(np);
+    F.cur = np; F.bf = 0; F.ra = 0; F.inningRa = 0; F.justAllowedRun = false; F.used.push(np);
     if (key) st(np).g++;
     if (!F.firstRelief) F.firstRelief = np;
     F.entry[np.id] = score[F === H ? 1 : 0] - score[F === H ? 0 : 1];
@@ -107,6 +113,8 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
     const B = sides[b], F = sides[1 - b];
     let outs = 0, runs = 0, unearned = false;
     let bases = [null, null, null];
+    F.inningRa = 0;
+    F.justAllowedRun = false;
     const lead = () => score[1 - b] - score[b];
 
     if (inning >= 9 && !F.closerUsed && F.L.closer && lead() >= PI.closerLeadMin && lead() <= PI.closerLeadMax && F.cur !== F.L.closer) {
@@ -149,7 +157,7 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
       const P2 = B.pinch;
       if (P2 && !P2.done && inning >= P2.fromInning && B.bi % B.L.lineup.length === P2.slot) {
         P2.done = true;
-        B.L.lineup[P2.slot] = { p: P2.p, pos: "代打" };
+        B.L.lineup[P2.slot] = { p: P2.p, pos: "代打", pinchHit: true };
         if (key) st(P2.p).g++;
       }
       const slot = B.L.lineup[B.bi % B.L.lineup.length];
@@ -177,18 +185,31 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
         }
       }
       const pitchKind = (ctx && ctx.pitch ? ctx.pitch : pitch).kind;
-      // 打者の特殊能力（得点圏・左投手・回の先頭・勝負球の種別などの場面で）
-      if (bt.skills) {
+      const order = (B.bi % B.L.lineup.length) + 1;
+      const nextBatter = B.L.lineup.length > 1 ? B.L.lineup[(B.bi + 1) % B.L.lineup.length].p : null;
+      const firstMatchup = !(seenMatchups.get(c) && seenMatchups.get(c).has(bt));
+      const batLead = score[b] - score[1 - b], pitLead = -batLead;
+      const risp = !!(bases[1] || bases[2]), runners = !!(bases[0] || bases[1] || bases[2]), basesFull = !!(bases[0] && bases[1] && bases[2]);
+      // 打者の特殊能力（得点圏・左投手・回の先頭・勝負球の種別・場面など）
+      if (bt.skills || (nextBatter && has(nextBatter, "presence")) || (B.cur && (has(B.cur, "noSupport") || has(B.cur, "callSupport")))) {
         if (mod === NO_MOD) mod = newMod();
-        applyBatterSkills(mod, bt, { risp: !!(bases[1] || bases[2]), leadoff: outs === 0 && !bases[0] && !bases[1] && !bases[2], lefty: c.throws === "L", pitchKind }, cfg);
+        applyBatterSkills(mod, bt, {
+          risp, basesFull, leadoff: outs === 0 && !runners, lefty: c.throws === "L", pitchKind,
+          inning, lead: batLead, outs, bottom: b === 1,
+          gameHits: batterHits.get(bt) || 0, gameHr: batterHr.get(bt) || 0, firstMatchup,
+          home: b === 1 && B.spec.allStar == null, month, order, pinchHit: !!slot.pinchHit,
+          postseason, oppTeamId: F.spec.teamId ?? null, nextBatter, pitcher: c, teamPitcher: B.cur,
+        }, cfg);
       }
       // 投手の特殊能力（第2弾 N5〜）
       if (c.skills) {
         if (mod === NO_MOD) mod = newMod();
         applyPitcherSkills(mod, c, {
-          risp: !!(bases[1] || bases[2]), runners: !!(bases[0] || bases[1] || bases[2]), lefty: bt.bats === "L",
+          risp, runners, lefty: bt.bats === "L",
           sameSide: c.throws === bt.bats,
-          inning, firstOfStart: c === F.starter && inning === 1, bf: F.bf, pitchKind,
+          inning, firstOfStart: c === F.starter && inning === 1, isStarter: c === F.starter, bf: F.bf, pitchKind,
+          lead: pitLead, outs, firstMatchup, month, postseason,
+          oppTeamId: B.spec.teamId ?? null, inningRuns: F.inningRa, justAllowedRun: F.justAllowedRun, gameRuns: F.ra,
         }, cfg);
       }
       const tactic = mod.tactic;
@@ -262,6 +283,10 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
 
       // 打席
       B.bi++; F.bf++;
+      if (slot.pinchHit) slot.pinchHit = false;
+      let seen = seenMatchups.get(c);
+      if (!seen) { seen = new Set(); seenMatchups.set(c, seen); }
+      seen.add(bt);
       const bs = st(bt);
       if (bs) bs.pa++;
 
@@ -432,11 +457,18 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
         }
       }
 
+      if (ev === "1B" || ev === "2B" || ev === "3B" || ev === "HR" || ev === "BUNT_HIT") {
+        batterHits.set(bt, (batterHits.get(bt) || 0) + 1);
+        if (ev === "HR") batterHr.set(bt, (batterHr.get(bt) || 0) + 1);
+      }
+
       if (scored.length) {
         const before = score[b] - score[1 - b];
         score[b] += scored.length;
         runs += scored.length;
         F.ra += scored.length;
+        F.inningRa += scored.length;
+        F.justAllowedRun = true;
         if (key) {
           for (const x of scored) st(x).r++;
           if (ev !== "ROE" && ev !== "BUNT_FAIL") bs.rbi += scored.length;
@@ -446,6 +478,8 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
         const after = score[b] - score[1 - b];
         if (before < 0 && after >= 0) { F.winCand = null; B.loseCand = null; }
         if (before <= 0 && after > 0) { B.winCand = B.cur; F.loseCand = F.cur; }
+      } else {
+        F.justAllowedRun = false;
       }
 
       const r = { ev, pre, dp, sacFly, scored: scored.length, scoredPlayers: scored, outs, score: score.slice(), bases: bases.slice() };

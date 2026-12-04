@@ -26,19 +26,41 @@ export const has = (p, id) => !!(p.skills && p.skills[id] === true);
 /** その役割（"f" 野手・"p" 投手）が持てる特殊能力か。role のない定義は野手用、"both" はどちらも */
 export const forRole = (d, role) => (d.role || "f") === role || d.role === "both";
 
+/** 因縁の相手の球団を決める（自球団以外で同じリーグを優先） */
+export function pickRivalTeam(rng, p, cfg = CONFIG) {
+  const teams = cfg.teams || [];
+  if (!teams.length) return null;
+  const mine = p.teamId != null ? teams.find((t) => t.id === p.teamId) : null;
+  const sameLeague = mine ? teams.filter((t) => t.id !== mine.id && t.league === mine.league) : [];
+  const other = mine ? teams.filter((t) => t.id !== mine.id) : teams;
+  const pool = sameLeague.length ? sameLeague : (other.length ? other : teams);
+  return rng.pick(pool).id;
+}
+
 // ---------------------------------------------------------------- 試合への効き方
 
 /**
  * 打席の補正に、打者の特殊能力を足す
- * @param sit { risp（得点圏に走者）, leadoff（回の先頭）, lefty（投手が左）, pitchKind（勝負球 "fast"|"break"） }
+ * @param sit { risp, basesFull, leadoff, lefty, pitchKind, inning, lead, outs, bottom, gameHits, gameHr, firstMatchup, home, month, order, pinchHit, postseason, oppTeamId, nextBatter, pitcher, teamPitcher }
  */
-export function applyBatterSkills(mod, b, sit, cfg = CONFIG) {
-  if (!b.skills) return;
+export function applyBatterSkills(mod, b, sit = {}, cfg = CONFIG) {
   const E = (id) => skillDef(id, cfg).effect;
+  // 味方の次の打者・登板中の投手の特殊能力は、打者自身に特殊能力がなくても効く
+  if (sit.nextBatter && sit.nextBatter !== b && has(sit.nextBatter, "presence")) mod.contact += E("presence").nextContact;
+  if (sit.teamPitcher) {
+    if (has(sit.teamPitcher, "noSupport")) mod.contact += E("noSupport").teamContact;
+    if (has(sit.teamPitcher, "callSupport")) mod.contact += E("callSupport").teamContact;
+  }
+  if (!b.skills) return;
+  const rispMul = sit.pitcher && has(sit.pitcher, "presence") ? E("presence").rispMul : 1;
   if (sit.risp) {
     const g = grade(b, "clutch", cfg);
-    if (g) { mod.contact += g * E("clutch").contact; mod.power += g * E("clutch").power; }
-    if (has(b, "showman")) { mod.contact += E("showman").contact; mod.power += E("showman").power; }
+    if (g) {
+      const m = g > 0 ? rispMul : 1;
+      mod.contact += g * E("clutch").contact * m;
+      mod.power += g * E("clutch").power * m;
+    }
+    if (has(b, "showman")) { mod.contact += E("showman").contact * rispMul; mod.power += E("showman").power * rispMul; }
     if (has(b, "timid")) mod.contact += E("timid").contact;
   }
   if (sit.lefty) {
@@ -60,13 +82,50 @@ export function applyBatterSkills(mod, b, sit, cfg = CONFIG) {
   if (sit.pitchKind === "fast" && has(b, "fastPower")) mod.power += E("fastPower").power;
   if (sit.pitchKind === "break" && has(b, "breakPower")) mod.power += E("breakPower").power;
   if (sit.pitchKind === "break" && has(b, "breakContact")) mod.contact += E("breakContact").contact;
+  // T-007：場面で効く特殊能力（記号 A・C・I・K・L・M・P・R）
+  if (sit.bottom && has(b, "walkoff")) {
+    const e = E("walkoff");
+    if (sit.inning >= e.fromInning && typeof sit.lead === "number" && sit.lead >= (e.minLead ?? -1) && sit.lead <= (e.maxLead ?? 0)) {
+      mod.contact += e.contact; mod.power += e.power;
+    }
+  }
+  if (sit.basesFull && has(b, "basesFull")) {
+    const e = E("basesFull");
+    mod.contact += e.contact * rispMul; mod.power += e.power * rispMul;
+  }
+  if (sit.lead === 0 && has(b, "tieBreaker")) {
+    const e = E("tieBreaker");
+    if (sit.inning >= e.fromInning) { mod.contact += e.contact; mod.power += e.power; }
+  }
+  if (typeof sit.lead === "number" && sit.lead < 0 && has(b, "lastDitch")) {
+    const e = E("lastDitch");
+    if (sit.outs === (e.outs ?? 2)) mod.contact += e.contact;
+  }
+  if (typeof sit.lead === "number" && sit.lead > 0 && has(b, "insurance")) {
+    const e = E("insurance");
+    if (sit.inning >= e.fromInning) { mod.contact += e.contact; mod.power += e.power; }
+  }
+  if (sit.gameHits > 0 && has(b, "hotStreak")) mod.contact += E("hotStreak").contact;
+  if (sit.firstMatchup && has(b, "firstLook")) mod.contact += E("firstLook").contact;
+  if (sit.gameHr > 0 && has(b, "hrChain")) mod.hrMul *= E("hrChain").hrMul;
+  if (sit.home && has(b, "homeCrowd")) { const e = E("homeCrowd"); mod.contact += e.contact; mod.power += e.power; }
+  if (has(b, "spring") && E("spring").months.includes(sit.month)) { const e = E("spring"); mod.contact += e.contact; mod.power += e.power; }
+  if (has(b, "summer") && E("summer").months.includes(sit.month)) { const e = E("summer"); mod.contact += e.contact; mod.power += e.power; }
+  if (!sit.postseason && has(b, "autumn") && E("autumn").months.includes(sit.month)) { const e = E("autumn"); mod.contact += e.contact; mod.power += e.power; }
+  if (has(b, "lowerOrder") && sit.order >= E("lowerOrder").fromOrder) mod.contact += E("lowerOrder").contact;
+  if (sit.pinchHit && has(b, "pinchHit")) { const e = E("pinchHit"); mod.contact += e.contact; mod.power += e.power; }
+  if (sit.postseason && has(b, "bigStage")) { const e = E("bigStage"); mod.contact += e.contact; mod.power += e.power; }
+  if (has(b, "rival") && b.rivalTeam != null && sit.oppTeamId === b.rivalTeam) {
+    const e = E("rival");
+    mod.contact += e.contact; mod.power += e.power;
+  }
 }
 
 /**
  * 打席の補正に、投手の特殊能力を足す（第2弾 N5〜）
- * @param sit { risp, runners（走者がいる）, lefty（打者が左）, sameSide（投手と打者の左右が同じ）, inning, firstOfStart（先発した試合の1回）, bf（この投手が対戦した打者数）, pitchKind（勝負球 "fast"|"break"） }
+ * @param sit { risp, runners, lefty, sameSide, inning, firstOfStart, isStarter, bf, pitchKind, lead, outs, firstMatchup, month, postseason, oppTeamId, inningRuns, justAllowedRun, gameRuns }
  */
-export function applyPitcherSkills(mod, c, sit, cfg = CONFIG) {
+export function applyPitcherSkills(mod, c, sit = {}, cfg = CONFIG) {
   if (!c.skills) return;
   const E = (id) => skillDef(id, cfg).effect;
   const sameSide = sit.sameSide !== undefined ? sit.sameSide : (c.throws ? (c.throws === "L") === !!sit.lefty : false);
@@ -99,6 +158,22 @@ export function applyPitcherSkills(mod, c, sit, cfg = CONFIG) {
   if (sit.pitchKind === "fast" && has(c, "lightBall")) mod.hrMul *= E("lightBall").hrMul;
   if (sit.firstOfStart && has(c, "fastStart")) mod.pitcher += E("fastStart").pitcher;
   if (sit.pitchKind === "fast" && has(c, "gyro")) { mod.kMul *= E("gyro").kMul; mod.hrMul *= E("gyro").hrMul; }
+  // T-007：場面で効く特殊能力（記号 C・K・P・R・U・W）
+  if (sit.firstMatchup && has(c, "hiddenArm")) mod.kMul *= E("hiddenArm").kMul;
+  if (has(c, "spring") && E("spring").months.includes(sit.month)) mod.pitcher += E("spring").pitcher;
+  if (has(c, "summer") && E("summer").months.includes(sit.month)) mod.pitcher += E("summer").pitcher;
+  if (!sit.postseason && has(c, "autumn") && E("autumn").months.includes(sit.month)) mod.pitcher += E("autumn").pitcher;
+  if (sit.postseason && has(c, "bigStage")) mod.pitcher += E("bigStage").pitcher;
+  if (has(c, "rival") && c.rivalTeam != null && sit.oppTeamId === c.rivalTeam) mod.pitcher += E("rival").pitcher;
+  if (has(c, "meltdown") && sit.inningRuns >= E("meltdown").runsInInning) mod.pitcher += E("meltdown").pitcher;
+  if (has(c, "unshaken")) {
+    const e = E("unshaken");
+    if (sit.justAllowedRun) mod.pitcher += e.pitcherAfterRun;
+    else if (sit.runners === false) mod.pitcher += e.pitcherEmpty;
+  }
+  if (sit.isStarter && sit.gameRuns === 0 && has(c, "nearMiss") && sit.inning >= E("nearMiss").fromInning) mod.pitcher += E("nearMiss").pitcher;
+  if (sit.risp && has(c, "bigOut") && sit.outs === (E("bigOut").outs ?? 2)) mod.pitcher += E("bigOut").pitcher;
+  if (has(c, "noLetUp") && sit.lead >= E("noLetUp").minLead) mod.pitcher += E("noLetUp").pitcher;
 }
 
 /** 盗塁：試みやすさの倍率と、成功率に足す分（pitcher があれば、投手のクイック・牽制も入れる） */
@@ -181,6 +256,7 @@ export function rollNpcSkills(rng, p, cfg = CONFIG) {
     if (baseOk && rng.chance(d.npc ?? N.superChance)) sk[d.id] = true;
   }
   if (Object.keys(sk).length) p.skills = sk;
+  if (sk.rival && p.rivalTeam == null) p.rivalTeam = pickRivalTeam(rng, p, cfg);
 }
 
 // ---------------------------------------------------------------- 主人公の覚え方
@@ -236,7 +312,9 @@ export function practiceCue(p, rng, keys, spin, cfg = CONFIG, atCap = false) {
       events.push({ type: "learn", id: d.id, name: d.name, text: `「${d.name}」が ${cfg.skills.grades[v + 3]} に上がった！` });
     } else {
       p.skills[d.id] = true;
-      events.push({ type: "learn", id: d.id, name: d.name, text: `特殊能力「${d.name}」を覚えた！` });
+      if (d.id === "rival" && p.rivalTeam == null) p.rivalTeam = pickRivalTeam(rng, p, cfg);
+      const t = d.id === "rival" && p.rivalTeam != null ? (cfg.teams || []).find((x) => x.id === p.rivalTeam) : null;
+      events.push({ type: "learn", id: d.id, name: d.name, text: `特殊能力「${d.name}」を覚えた！${t ? `（対${t.nickname}）` : ""}` });
     }
   } else {
     events.push({ type: "cue", id: d.id, name: d.name, have: p.life.cues[d.id], need: C.threshold, text: `「${d.name}」のきっかけをつかんだ（${p.life.cues[d.id]}/${C.threshold}）` });
@@ -250,7 +328,12 @@ export function skillList(p, cfg = CONFIG) {
   for (const d of cfg.skills.defs) {
     const v = p.skills && p.skills[d.id];
     if (!v) continue;
-    out.push({ id: d.id, name: d.name, kind: d.kind, label: typeof v === "string" ? v : "", desc: d.desc });
+    let desc = d.desc;
+    if (d.id === "rival" && p.rivalTeam != null) {
+      const t = (cfg.teams || []).find((x) => x.id === p.rivalTeam);
+      if (t) desc = `${t.city + t.nickname}との試合で力を発揮する`;
+    }
+    out.push({ id: d.id, name: d.name, kind: d.kind, label: typeof v === "string" ? v : "", desc });
   }
   const order = { super: 0, plus: 1, grade: 2, minus: 3 };
   out.sort((a, b) => order[a.kind] - order[b.kind] || (a.label < b.label ? -1 : 1));

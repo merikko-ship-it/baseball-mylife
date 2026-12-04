@@ -123,7 +123,7 @@ export function createPlayer(L, rng, o, cfg = CONFIG) {
     ab,
     pot,
     gtype,
-    teamId: null,
+    teamId: o.teamId ?? null,
     level: "farm", // "active"（一軍）か "farm"（二軍）
     joinedYear: L.year,
     s: role === "p" ? blankPitching() : blankBatting(), // 今季の一軍成績

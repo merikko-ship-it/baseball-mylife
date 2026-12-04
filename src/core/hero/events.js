@@ -3,7 +3,7 @@
 import { CONFIG } from "../config.js";
 import { overall, clamp } from "../league/player.js";
 import { teamPlayers } from "../league/season.js";
-import { skillDef, grade, has, forRole } from "../league/skills.js";
+import { skillDef, grade, has, forRole, pickRivalTeam } from "../league/skills.js";
 import { lineOps, ra9 } from "./trust.js";
 import { breakWall } from "./slot.js";
 import { heroKeys, abilityLabel, addAbility, learnPitch, learnablePitches } from "./abilities.js";
@@ -74,7 +74,11 @@ function lesson(p, m, kind, rng, cfg, last = false, headText = null) {
     const d = rng.pick(cand);
     p.skills = p.skills || {};
     p.skills[d.id] = m.skills[d.id];
-    out.push(`${head}：特殊能力「${skillDef(d.id, cfg).name}${typeof m.skills[d.id] === "string" ? " " + m.skills[d.id] : ""}」を教わった！`);
+    if (d.id === "rival" && p.rivalTeam == null) {
+      p.rivalTeam = m.rivalTeam != null && m.rivalTeam !== p.teamId ? m.rivalTeam : pickRivalTeam(rng, p, cfg);
+    }
+    const opp = d.id === "rival" && p.rivalTeam != null ? (cfg.teams || []).find((x) => x.id === p.rivalTeam) : null;
+    out.push(`${head}：特殊能力「${skillDef(d.id, cfg).name}${typeof m.skills[d.id] === "string" ? " " + m.skills[d.id] : ""}${opp ? `（対${opp.nickname}）` : ""}」を教わった！`);
     return true;
   };
   if (kind === "ability") { if (!doAbility()) doSkill(); }

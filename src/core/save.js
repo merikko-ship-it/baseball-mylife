@@ -7,7 +7,7 @@ import { avg, era, f3 } from "./league/stats.js";
 import { statusLabel } from "./hero/trust.js";
 import { ensurePitches } from "./league/pitches.js";
 import { ensureLife } from "./hero/life.js";
-import { rollNpcSkills } from "./league/skills.js";
+import { rollNpcSkills, pickRivalTeam } from "./league/skills.js";
 
 export const SAVE_VERSION = 1;
 const EXPORT_PREFIX = "YML1."; // 書き出した文字列の頭につける目印
@@ -48,6 +48,10 @@ function migrate(o) {
   if (o.L && !o.L.pitcherSkills) {
     for (const p of Object.values(o.L.players || {})) if (p.role === "p" && !p.hero && !p.skills) rollNpcSkills(Rng.fromSeed(`pskill-${p.id}`), p);
     o.L.pitcherSkills = true;
+  }
+  // 第2弾 N9：因縁の相手の相手球団が欠けているセーブを補う
+  for (const p of Object.values(o.L.players || {})) {
+    if (p.skills && p.skills.rival && p.rivalTeam == null) p.rivalTeam = pickRivalTeam(Rng.fromSeed(`rival-${p.id}`), p);
   }
   return o;
 }

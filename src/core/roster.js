@@ -125,6 +125,7 @@ export function populateLeagueFromRoster(L, rng, pack, cfg = CONFIG) {
     if (raw.trajectory != null) p.trajectory = raw.trajectory;
     if (raw.pitchRole) p.pitchRole = raw.pitchRole;
     if (raw.skills && Object.keys(raw.skills).length) p.skills = structuredClone(raw.skills);
+    if (raw.rivalTeam != null) p.rivalTeam = raw.rivalTeam;
     if (Array.isArray(raw.extraSkills) && raw.extraSkills.length) p.extraSkills = structuredClone(raw.extraSkills);
     if (role === "p") {
       if (Array.isArray(raw.pitches) && raw.pitches.length) {

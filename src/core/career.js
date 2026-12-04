@@ -388,7 +388,7 @@ function* gameGen(G, interactive, live, cfg) {
     if (!p.injured) mine.push(p);
     const heroSide = p.injured ? {} : pitcher ? heroPitchSpec(p, "ex", cfg) : { force: { id: p.id, mode: "start" } };
     const res = yield* gameIter(rng, { players: mine, teamId: p.teamId, rot: ws.gamesPlayed, ...heroSide },
-      { players: teamPlayers(L, opp, "active").filter((x) => !x.injured), teamId: opp, rot: ws.gamesPlayed }, { stat: null, hooks }, cfg);
+      { players: teamPlayers(L, opp, "active").filter((x) => !x.injured), teamId: opp, rot: ws.gamesPlayed }, { stat: null, hooks, month: ws.plan.info.month }, cfg);
     out = { kind, level: "ex", result: { home: p.teamId, away: opp, ...summarize(res) } };
   } else if (kind === "allStar") {
     const as = playAllStar(L, rng, { hooks: quiet }, cfg);
@@ -597,7 +597,7 @@ function yearEnd(G, cfg) {
   }
   // 先輩を控えておく（オフに引退したら「最後の教え」）
   const m = p.life.mentor && L.players[p.life.mentor.id];
-  const savedMentor = m ? { id: m.id, name: m.name, affinity: p.life.mentor.affinity, ab: { ...m.ab }, skills: { ...(m.skills || {}) } } : null;
+  const savedMentor = m ? { id: m.id, name: m.name, affinity: p.life.mentor.affinity, ab: { ...m.ab }, skills: { ...(m.skills || {}) }, rivalTeam: m.rivalTeam } : null;
   if (!G.retired && p.life.status === "ikusei" && L.year - p.joinedYear + 1 >= cfg.ikusei.releaseYears) {
     out.news.push({ type: "danger", text: "支配下登録されないまま3年目が終わった。戦力外の危機…" });
   }

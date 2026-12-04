@@ -62,6 +62,22 @@ export function leagueDaysForWeek(week, cfg = CONFIG) {
   return [from, to];
 }
 
+let dayMonthCache = null, dayMonthCfg = null;
+/** 公式戦の日の番号（0〜）から、暦の月を返す */
+export function monthForLeagueDay(day, cfg = CONFIG) {
+  if (dayMonthCfg !== cfg) {
+    dayMonthCfg = cfg;
+    dayMonthCache = [];
+    for (let w = 0; w < weeksPerYear(cfg); w++) {
+      const range = leagueDaysForWeek(w, cfg);
+      if (!range) continue;
+      const m = weekInfo(w, cfg).month;
+      for (let d = range[0]; d < range[1]; d++) dayMonthCache[d] = m;
+    }
+  }
+  return dayMonthCache[day] ?? null;
+}
+
 /** 表示用：「1年目 4月 第2週」 */
 export function weekLabel(year, week, cfg = CONFIG) {
   const info = weekInfo(week, cfg);

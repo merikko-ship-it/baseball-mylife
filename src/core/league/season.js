@@ -5,6 +5,7 @@ import { createPlayer, growNpc, overall, battingRating, fieldingRating, pitching
 import { blankBatting, blankPitching, addStats, avg, obp, ops, era, mainPosition } from "./stats.js";
 import { makeSchedule, seasonDays } from "./schedule.js";
 import { playGame, gameIter } from "./game.js";
+import { monthForLeagueDay } from "../calendar.js";
 import { DH } from "./lineup.js";
 import { getActiveRoster, populateLeagueFromRoster } from "../roster.js";
 
@@ -38,8 +39,7 @@ export function createLeague(rng, cfg = CONFIG, roster = undefined) {
   for (const T of L.teams) {
     const base = G.activeLevel + rng.gauss() * G.teamSpread;
     const add = (o, level) => {
-      const p = createPlayer(L, rng, o, cfg);
-      p.teamId = T.id;
+      const p = createPlayer(L, rng, { ...o, teamId: T.id }, cfg);
       p.level = level;
       // 最初からいる選手は、年齢からプロ入りの年を逆算する（新人王の資格のため）
       p.joinedYear = L.year - Math.max(0, p.age - 18);
@@ -130,11 +130,12 @@ export function playDay(L, rng, opts = {}, cfg = CONFIG) {
 export function* playDayIter(L, rng, opts = {}, cfg = CONFIG) {
   if (isRegularSeasonOver(L, cfg)) return [];
   const results = [];
+  const month = opts.month ?? monthForLeagueDay(L.day, cfg);
   const side = (teamId, level, rot, opp) => ({ players: available(L, teamId, level), rot, teamId, ...(opts.sideFor ? opts.sideFor(teamId, level, opp) : null) });
   for (const [h, a] of L.sched[L.day]) {
     const H = L.teams[h], A = L.teams[a];
     const hooks = opts.hooksFor ? opts.hooksFor(h, a, "active") : null;
-    const res = yield* gameIter(rng, side(h, "active", H.rot, a), side(a, "active", A.rot, h), { stat: "s", hooks }, cfg);
+    const res = yield* gameIter(rng, side(h, "active", H.rot, a), side(a, "active", A.rot, h), { stat: "s", hooks, month }, cfg);
     H.rot++; A.rot++;
     record(H.rec, A.rec, res);
     results.push({ home: h, away: a, res });
@@ -142,7 +143,7 @@ export function* playDayIter(L, rng, opts = {}, cfg = CONFIG) {
     const farm = opts.farm === undefined ? true : opts.farm;
     if (farm === true || (Array.isArray(farm) && (farm.includes(h) || farm.includes(a)))) {
       const fh = opts.hooksFor ? opts.hooksFor(h, a, "farm") : null;
-      const fr = yield* gameIter(rng, side(h, "farm", H.farmRot, a), side(a, "farm", A.farmRot, h), { stat: "fs", hooks: fh }, cfg);
+      const fr = yield* gameIter(rng, side(h, "farm", H.farmRot, a), side(a, "farm", A.farmRot, h), { stat: "fs", hooks: fh, month }, cfg);
       H.farmRot++; A.farmRot++;
       record(H.farmRec, A.farmRec, fr);
       if (opts.farmResults) opts.farmResults.push({ home: h, away: a, res: fr });
@@ -387,9 +388,10 @@ export function playAllStar(L, rng, opts = {}, cfg = CONFIG) {
   const rosters = selectAllStars(L, cfg);
   for (const r of rosters) for (const p of r) p.allStarCount = (p.allStarCount || 0) + 1;
   const games = [];
+  const month = (cfg.calendar || []).find((c) => c.games === "allStar")?.month ?? null;
   for (let g = 0; g < cfg.league.allStar.games; g++) {
     const home = g % 2;
-    const res = playGame(rng, { players: rosters[home], rot: g, allStar: home }, { players: rosters[1 - home], rot: g, allStar: 1 - home }, { stat: null, hooks: opts.hooks }, cfg);
+    const res = playGame(rng, { players: rosters[home], rot: g, allStar: home }, { players: rosters[1 - home], rot: g, allStar: 1 - home }, { stat: null, hooks: opts.hooks, month }, cfg);
     games.push({ home, res: summarize(res) });
   }
   L.allStar = { year: L.year, rosters: rosters.map((r) => r.map((p) => p.id)), games };
@@ -438,7 +440,8 @@ export function playPostseasonGame(L, rng, opts = {}, cfg = CONFIG) {
   const H = L.teams[h], A = L.teams[a];
   const hooks = opts.hooksFor ? opts.hooksFor(h, a, "post") : null;
   const sf = (t) => (opts.sideFor ? opts.sideFor(t, "active", t === h ? a : h) : null);
-  const res = playGame(rng, { players: available(L, h, "active"), rot: H.rot, teamId: h, ...sf(h) }, { players: available(L, a, "active"), rot: A.rot, teamId: a, ...sf(a) }, { stat: "ps", hooks }, cfg);
+  const month = (cfg.calendar || []).find((c) => c.games === "postseason")?.month ?? null;
+  const res = playGame(rng, { players: available(L, h, "active"), rot: H.rot, teamId: h, ...sf(h) }, { players: available(L, a, "active"), rot: A.rot, teamId: a, ...sf(a) }, { stat: "ps", hooks, month, postseason: true }, cfg);
   H.rot++; A.rot++;
   if (!res.tie) {
     const winTeam = res.homeScore > res.awayScore ? h : a;
@@ -560,15 +563,15 @@ function draftRookies(L, rng, T, cfg) {
       const d = R.positionMix[k] - (count[k] || 0) + rng.next() * 0.5;
       if (d > need) { need = d; pos = k; }
     }
-    const p = createPlayer(L, rng, { role: "f", pos, ...roll() }, cfg);
-    p.teamId = T.id; p.level = "farm";
+    const p = createPlayer(L, rng, { role: "f", pos, teamId: T.id, ...roll() }, cfg);
+    p.level = "farm";
     T.players.push(p.id);
     count[pos] = (count[pos] || 0) + 1;
     nf++;
   }
   while (np < R.orgPitchers) {
-    const p = createPlayer(L, rng, { role: "p", ...roll() }, cfg);
-    p.teamId = T.id; p.level = "farm";
+    const p = createPlayer(L, rng, { role: "p", teamId: T.id, ...roll() }, cfg);
+    p.level = "farm";
     T.players.push(p.id);
     np++;
   }
