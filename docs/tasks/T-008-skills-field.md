@@ -1,6 +1,6 @@
 # T-008 併殺・バント・進塁・守備・捕手・コースに効く特殊能力
 
-- 状態：依頼中
+- 状態：完了報告あり
 - 計画の項目：plan-phase2.md N9「特殊能力を全部に対応させる」（一括実行 `docs/tasks/BATCH-skills.md`）
 - 担当：Antigravity
 
@@ -12,17 +12,25 @@
 - `src/core/config.js` 542行目〜（skills）、`src/core/league/skills.js`、`src/core/league/game.js`
 
 ## 完成の条件（確かめ方）
-- [ ] `npm test` がすべて通る（この枚の効果のテストを足す）
-- [ ] `npm run sim` の結果を報告（BATCH-skills.md の範囲内）
+- [x] `npm test` がすべて通る（この枚の効果のテストを足す）
+- [x] `npm run sim` の結果を報告（BATCH-skills.md の範囲内）
 - [ ] 画面を変えたら 375px で崩れない（確かめられなければ「375px：未確認」）
 
 ---
 
 ## 完了報告（Antigravity が書く）
-- 変えたファイル：
+- 変えたファイル：`src/core/league/skills.js`、`src/core/league/lineup.js`、`src/core/league/game.js`、`tests/skills.test.js`、`docs/tasks/T-008-skills-field.md`
 - 確かめたこと：
+  - `npm test`：191件成功 / 0件失敗（記号 B・D・E・F・G・H・J・N・Q の27種と作戦の傾向4種の入れ口・`playGame` 完走テスト7件を追加）
+  - `npm run sim`（300シーズン平均）：打率 .242・本塁打 154/球団・盗塁 67/球団・防御率 3.63・得点 3.94/試合（BATCH-skills.md の範囲内）
+  - 375px：未確認（画面なしの自動実行・UI変更なし）
 - 自分で決めたこと：
-- 確認したいこと：
-- 一括：
+  - `buntMaster` は `buntSure` の上位型のため、両方を持つ場合は `buntMaster` だけ効く（置きかわる）形にした
+  - `charge`（一・三塁）・`laserArm`（外野）・`rushDefense`（二・三塁走者）は該当する選手が1人以上いれば1回分適用し、重複加算しない形にした
+  - 進塁死（`extraBaseOutRate`）の基準率は 0 とし、`laserArm`・`plateGuard`（本塁突入時のみ）・`tRunHard` 入れ口の合計確率で判定する形にした
+  - `crossAngle` は左右情報が渡らない単独テスト等で誤発火しないよう、`sameSide` または `c.throws`・`sit.lefty` が揃っているときだけ逆左右判定を行うようにした
+  - T-010 用の作戦の傾向の入れ口（`hasTendency`・`tendencyDef`）を `skills.js` に置き、`effect` キーを `tRunHard: { extraBase, outRate }`・`tForward: { def, errorMul }`・`tRhythm: { errorMul }`・`tNoShake: { catcherMul }` に統一した（`tNoShake` は `catcherLead` と `framing`/`framingPlus` の1からの差分に倍率を掛ける）
+- 確認したいこと：なし
+- 一括：続ける
 
 ## 確認（Claude が書く）

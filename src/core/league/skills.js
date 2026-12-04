@@ -21,7 +21,34 @@ export function grade(p, id, cfg = CONFIG) {
   return typeof v === "string" ? gradeValue(v, cfg) : 0;
 }
 
+const OUTFIELD_POS = ["左翼手", "中堅手", "右翼手"];
+const BUNT_CORNERS = ["一塁手", "三塁手"];
+
 export const has = (p, id) => !!(p.skills && p.skills[id] === true);
+
+/**
+ * 作戦の傾向を持っているか（T-010 で本格的に使う入れ口）
+ * T-008 で使う effect キーの約束：
+ *   tRunHard: { extraBase: 0.05, outRate: 0.03 }
+ *   tForward: { def: 1, errorMul: 1.15 }
+ *   tRhythm: { errorMul: 0.9 }
+ *   tNoShake: { catcherMul: 1.5 }
+ */
+export const hasTendency = (p, id) => !!(p && p.tendencies && p.tendencies[id] === true);
+
+let tCache = null, tCacheCfg = null;
+/** 作戦の傾向の定義を取り出す（CONFIG.tendencies が未定義のときは null） */
+export function tendencyDef(id, cfg = CONFIG) {
+  const defs = cfg && cfg.tendencies && cfg.tendencies.defs;
+  if (!defs) return null;
+  if (tCacheCfg !== cfg) { tCache = Object.fromEntries(defs.map((d) => [d.id, d])); tCacheCfg = cfg; }
+  return tCache[id] || null;
+}
+
+const tendencyEffect = (id, cfg = CONFIG) => {
+  const d = tendencyDef(id, cfg);
+  return d ? d.effect : null;
+};
 
 /** その役割（"f" 野手・"p" 投手）が持てる特殊能力か。role のない定義は野手用、"both" はどちらも */
 export const forRole = (d, role) => (d.role || "f") === role || d.role === "both";
@@ -41,7 +68,7 @@ export function pickRivalTeam(rng, p, cfg = CONFIG) {
 
 /**
  * 打席の補正に、打者の特殊能力を足す
- * @param sit { risp, basesFull, leadoff, lefty, pitchKind, inning, lead, outs, bottom, gameHits, gameHr, firstMatchup, home, month, order, pinchHit, postseason, oppTeamId, nextBatter, pitcher, teamPitcher }
+ * @param sit { risp, basesFull, onSecond, leadoff, lefty, pitchKind, pitchLoc, inning, lead, outs, bottom, gameHits, gameHr, firstMatchup, home, month, order, pinchHit, postseason, oppTeamId, nextBatter, pitcher, teamPitcher }
  */
 export function applyBatterSkills(mod, b, sit = {}, cfg = CONFIG) {
   const E = (id) => skillDef(id, cfg).effect;
@@ -119,15 +146,45 @@ export function applyBatterSkills(mod, b, sit = {}, cfg = CONFIG) {
     const e = E("rival");
     mod.contact += e.contact; mod.power += e.power;
   }
+  // T-008：併殺・進塁・ケガ・コース・二塁打の打席補正（記号 B・E・F・G）
+  if (sit.onSecond && has(b, "moveRunner")) mod.hitMul *= E("moveRunner").hitMul;
+  if (has(b, "liner")) mod.hitMul *= E("liner").hitMul;
+  if (has(b, "allOut")) mod.hitMul *= E("allOut").hitMul;
+  if (sit.pitchLoc === "in") {
+    if (has(b, "crowdPlate")) { const e = E("crowdPlate"); mod.bbMul *= e.bbMul; mod.contact += e.contact; }
+    if (has(b, "pullPower")) mod.hrMul *= E("pullPower").hrMul;
+    if (has(b, "insideZone")) mod.contact += E("insideZone").contact;
+  } else if (sit.pitchLoc === "out") {
+    if (has(b, "outsideZone")) mod.contact += E("outsideZone").contact;
+  }
+  if (has(b, "gapHitter")) mod.doubleMul = (mod.doubleMul ?? 1) * E("gapHitter").doubleMul;
 }
 
 /**
  * 打席の補正に、投手の特殊能力を足す（第2弾 N5〜）
- * @param sit { risp, runners, lefty, sameSide, inning, firstOfStart, isStarter, bf, pitchKind, lead, outs, firstMatchup, month, postseason, oppTeamId, inningRuns, justAllowedRun, gameRuns }
+ * @param sit { risp, runners, lefty, sameSide, inning, firstOfStart, isStarter, bf, pitchKind, pitchLoc, lead, outs, firstMatchup, month, postseason, oppTeamId, inningRuns, justAllowedRun, gameRuns, catcher, runnerOn1st, runnerOn3rd }
  */
 export function applyPitcherSkills(mod, c, sit = {}, cfg = CONFIG) {
-  if (!c.skills) return;
   const E = (id) => skillDef(id, cfg).effect;
+  // T-008：一塁走者（N）・捕手（Q）の特殊能力は、投手自身に特殊能力がなくても効く
+  if (sit.runnerOn1st && has(sit.runnerOn1st, "pest")) {
+    mod.pitcher += E("pest").pitcher;
+  }
+  if (sit.catcher && sit.catcher.skills) {
+    const ct = sit.catcher;
+    const tns = c && hasTendency(c, "tNoShake") ? tendencyEffect("tNoShake", cfg) : null;
+    const catcherMul = tns && tns.catcherMul ? tns.catcherMul : 1;
+    if (sit.runnerOn3rd && has(ct, "lowBlock")) mod.pitcher += E("lowBlock").pitcher;
+    const cg = grade(ct, "catcherLead", cfg);
+    if (cg) mod.pitcher += cg * E("catcherLead").pitcher * catcherMul;
+    // framingPlus は framing と置きかわる。tNoShake は 1 からの差分に倍率を掛ける
+    const fr = has(ct, "framingPlus") ? E("framingPlus") : has(ct, "framing") ? E("framing") : null;
+    if (fr) {
+      mod.bbMul *= 1 + (fr.bbMul - 1) * catcherMul;
+      mod.kMul *= 1 + (fr.kMul - 1) * catcherMul;
+    }
+  }
+  if (!c || !c.skills) return;
   const sameSide = sit.sameSide !== undefined ? sit.sameSide : (c.throws ? (c.throws === "L") === !!sit.lefty : false);
   let g;
   if (sit.risp && (g = grade(c, "pPinch", cfg))) mod.pitcher += g * E("pPinch").pitcher;
@@ -174,6 +231,15 @@ export function applyPitcherSkills(mod, c, sit = {}, cfg = CONFIG) {
   if (sit.isStarter && sit.gameRuns === 0 && has(c, "nearMiss") && sit.inning >= E("nearMiss").fromInning) mod.pitcher += E("nearMiss").pitcher;
   if (sit.risp && has(c, "bigOut") && sit.outs === (E("bigOut").outs ?? 2)) mod.pitcher += E("bigOut").pitcher;
   if (has(c, "noLetUp") && sit.lead >= E("noLetUp").minLead) mod.pitcher += E("noLetUp").pitcher;
+  // T-008：併殺・バント・コースの投手側打席補正（記号 B・D・F）
+  if (has(c, "popUp")) { const e = E("popUp"); mod.hitMul *= e.hitMul; mod.hrMul *= e.hrMul; }
+  if (has(c, "grounder")) { const e = E("grounder"); mod.hrMul *= e.hrMul; mod.hitMul *= e.hitMul; }
+  if (has(c, "pFielding")) mod.hitMul *= E("pFielding").hitMul;
+  if (sit.pitchLoc === "in") {
+    if (has(c, "brushBack")) mod.pitcher += E("brushBack").pitcher;
+    const oppositeSide = sit.sameSide !== undefined ? !sit.sameSide : (c.throws && sit.lefty !== undefined ? (c.throws === "L") !== !!sit.lefty : false);
+    if (oppositeSide && sit.pitchKind === "fast" && has(c, "crossAngle")) mod.pitcher += E("crossAngle").pitcher;
+  }
 }
 
 /** 盗塁：試みやすさの倍率と、成功率に足す分（pitcher があれば、投手のクイック・牽制も入れる） */
@@ -198,15 +264,117 @@ export function pitchFatigueMul(p, cfg = CONFIG) {
   return has(p, "ironArm") ? skillDef("ironArm", cfg).effect.pitchFatigue : 1;
 }
 
-/** 走塁：次の塁を狙う確率に足す分 */
-export function runningAdjust(runner, cfg = CONFIG) {
-  return grade(runner, "running", cfg) * skillDef("running", cfg).effect.extraBase;
+/** 併殺：併殺になる確率の倍率 */
+export function doublePlayMul(batter, pitcher, cfg = CONFIG) {
+  let m = 1;
+  if (batter && has(batter, "rollover")) m *= skillDef("rollover", cfg).effect.dpMul;
+  if (batter && has(batter, "liner")) m *= skillDef("liner", cfg).effect.dpMul;
+  if (pitcher && has(pitcher, "popUp")) m *= skillDef("popUp", cfg).effect.dpMul;
+  if (pitcher && has(pitcher, "grounder")) m *= skillDef("grounder", cfg).effect.dpMul;
+  return m;
 }
 
-/** 失策：失策の確率の倍率 */
-export function errorMul(fielder, cfg = CONFIG) {
+/** 凡打の進塁（二塁→三塁）：確率の倍率 */
+export function advanceOnOutMul(batter, cfg = CONFIG) {
+  return batter && has(batter, "moveRunner") ? skillDef("moveRunner", cfg).effect.advanceMul : 1;
+}
+
+/** バント：送りバント成功率とバント安打率に足す分（buntMaster は buntSure と置きかわる） */
+export function buntAdjust(batter, pitcher, byPos = null, cfg = CONFIG) {
+  let bunt = 0, buntHit = 0;
+  if (batter) {
+    if (has(batter, "buntMaster")) {
+      const e = skillDef("buntMaster", cfg).effect;
+      bunt += e.bunt; buntHit += e.buntHit;
+    } else if (has(batter, "buntSure")) {
+      bunt += skillDef("buntSure", cfg).effect.bunt;
+    }
+  }
+  if (pitcher && has(pitcher, "pFielding")) {
+    bunt += skillDef("pFielding", cfg).effect.bunt;
+  }
+  if (byPos && BUNT_CORNERS.some((pos) => byPos[pos] && has(byPos[pos], "charge"))) {
+    const e = skillDef("charge", cfg).effect;
+    bunt += e.bunt; buntHit += e.buntHit;
+  }
+  return { bunt, buntHit };
+}
+
+/** 犠飛：三塁走者が外野への凡打で還る確率の倍率 */
+export function sacFlyMul(runner, cfg = CONFIG) {
+  return runner && has(runner, "homeJump") ? skillDef("homeJump", cfg).effect.sacFlyMul : 1;
+}
+
+/** 走塁：次の塁を狙う確率に足す分（opt: { byPos, fromSecondToHome }） */
+export function runningAdjust(runner, cfg = CONFIG, opt = null) {
+  let adj = grade(runner, "running", cfg) * skillDef("running", cfg).effect.extraBase;
+  if (opt && opt.fromSecondToHome && has(runner, "homeJump")) {
+    adj += skillDef("homeJump", cfg).effect.extraHome;
+  }
+  if (opt && opt.byPos && OUTFIELD_POS.some((pos) => opt.byPos[pos] && has(opt.byPos[pos], "laserArm"))) {
+    adj += skillDef("laserArm", cfg).effect.extraBase;
+  }
+  if (hasTendency(runner, "tRunHard")) {
+    const e = tendencyEffect("tRunHard", cfg);
+    if (e && e.extraBase) adj += e.extraBase;
+  }
+  return adj;
+}
+
+/** 進塁死：次の塁を狙った走者がアウトになる率（opt: { byPos, toHome }） */
+export function extraBaseOutRate(runner, cfg = CONFIG, opt = null) {
+  let r = 0;
+  if (hasTendency(runner, "tRunHard")) {
+    const e = tendencyEffect("tRunHard", cfg);
+    if (e && e.outRate) r += e.outRate;
+  }
+  if (opt && opt.byPos) {
+    if (OUTFIELD_POS.some((pos) => opt.byPos[pos] && has(opt.byPos[pos], "laserArm"))) {
+      r += skillDef("laserArm", cfg).effect.outRate;
+    }
+    if (opt.toHome && opt.byPos["捕手"] && has(opt.byPos["捕手"], "plateGuard")) {
+      r += skillDef("plateGuard", cfg).effect.outRate;
+    }
+  }
+  return Math.max(0, Math.min(0.95, r));
+}
+
+/** チームの守備（L.def）に足す分（守備に就いている選手の glove・tForward。DH は対象外） */
+export function teamDefBonus(byPos, cfg = CONFIG) {
+  if (!byPos) return 0;
+  const W = cfg.league.positionWeight;
+  let bonus = 0;
+  const gDef = skillDef("glove", cfg).effect.def;
+  for (const pos in W) {
+    const p = byPos[pos];
+    if (!p) continue;
+    if (has(p, "glove")) bonus += gDef;
+    if (hasTendency(p, "tForward")) {
+      const e = tendencyEffect("tForward", cfg);
+      if (e && e.def) bonus += e.def;
+    }
+  }
+  return bonus;
+}
+
+/** 失策：失策の確率の倍率（opt: { pitcher, bases }） */
+export function errorMul(fielder, cfg = CONFIG, opt = null) {
   let m = 1 + grade(fielder, "throwing", cfg) * skillDef("throwing", cfg).effect.error;
   if (has(fielder, "butter")) m *= skillDef("butter", cfg).effect.errorMul;
+  if (hasTendency(fielder, "tForward")) {
+    const e = tendencyEffect("tForward", cfg);
+    if (e && e.errorMul) m *= e.errorMul;
+  }
+  if (opt && opt.pitcher && hasTendency(opt.pitcher, "tRhythm")) {
+    const e = tendencyEffect("tRhythm", cfg);
+    if (e && e.errorMul) m *= e.errorMul;
+  }
+  if (opt && opt.bases) {
+    const r2 = opt.bases[1], r3 = opt.bases[2];
+    if ((r2 && has(r2, "rushDefense")) || (r3 && has(r3, "rushDefense"))) {
+      m *= skillDef("rushDefense", cfg).effect.errorMul;
+    }
+  }
   return Math.max(0.2, m);
 }
 
@@ -214,6 +382,7 @@ export function errorMul(fielder, cfg = CONFIG) {
 export function injuryMul(p, cfg = CONFIG) {
   let m = 1 + grade(p, "durable", cfg) * skillDef("durable", cfg).effect.injury;
   if (has(p, "oldInjury")) m *= skillDef("oldInjury", cfg).effect.injuryMul;
+  if (has(p, "allOut")) m *= skillDef("allOut", cfg).effect.injuryMul;
   return Math.max(0.2, m);
 }
 

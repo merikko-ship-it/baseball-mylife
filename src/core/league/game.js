@@ -8,13 +8,13 @@
 import { CONFIG } from "../config.js";
 import { clamp, pitchingRating, battingRating } from "./player.js";
 import { buildLineup, effectiveFielding } from "./lineup.js";
-import { applyBatterSkills, applyPitcherSkills, stealAdjust, runningAdjust, errorMul, has } from "./skills.js";
+import { applyBatterSkills, applyPitcherSkills, stealAdjust, runningAdjust, extraBaseOutRate, sacFlyMul, doublePlayMul, advanceOnOutMul, buntAdjust, errorMul, has } from "./skills.js";
 import { choosePitch } from "./atbat.js";
 import { pitchEffect } from "./pitches.js";
 
 /** 補正なし（hooks がないときに使い回す） */
 const NO_PITCH = Object.freeze({ k: 1, hit: 1, hr: 1 });
-const NO_MOD = Object.freeze({ contact: 0, power: 0, speed: 0, mental: 0, bbMul: 1, kMul: 1, hitMul: 1, hrMul: 1, pitcher: 0, tactic: null, force: null });
+const NO_MOD = Object.freeze({ contact: 0, power: 0, speed: 0, mental: 0, bbMul: 1, kMul: 1, hitMul: 1, hrMul: 1, doubleMul: 1, pitcher: 0, tactic: null, force: null });
 
 export function newMod() {
   return { ...NO_MOD };
@@ -184,32 +184,39 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
           if (ctx.pitch !== pitch) pe = pitchEffect(ctx.pitch, cfg) || NO_PITCH; // 投手の主人公が配球を決めたとき
         }
       }
-      const pitchKind = (ctx && ctx.pitch ? ctx.pitch : pitch).kind;
+      const finalPitch = ctx && ctx.pitch ? ctx.pitch : pitch;
+      const pitchKind = finalPitch.kind;
+      const pitchLoc = finalPitch.loc;
       const order = (B.bi % B.L.lineup.length) + 1;
       const nextBatter = B.L.lineup.length > 1 ? B.L.lineup[(B.bi + 1) % B.L.lineup.length].p : null;
       const firstMatchup = !(seenMatchups.get(c) && seenMatchups.get(c).has(bt));
       const batLead = score[b] - score[1 - b], pitLead = -batLead;
       const risp = !!(bases[1] || bases[2]), runners = !!(bases[0] || bases[1] || bases[2]), basesFull = !!(bases[0] && bases[1] && bases[2]);
-      // 打者の特殊能力（得点圏・左投手・回の先頭・勝負球の種別・場面など）
+      const onSecond = !!bases[1];
+      const catcher = F.L.byPos["捕手"] || null;
+      const runnerOn1st = bases[0] || null;
+      const runnerOn3rd = !!bases[2];
+      // 打者の特殊能力（得点圏・左投手・回の先頭・勝負球の種別とコース・場面など）
       if (bt.skills || (nextBatter && has(nextBatter, "presence")) || (B.cur && (has(B.cur, "noSupport") || has(B.cur, "callSupport")))) {
         if (mod === NO_MOD) mod = newMod();
         applyBatterSkills(mod, bt, {
-          risp, basesFull, leadoff: outs === 0 && !runners, lefty: c.throws === "L", pitchKind,
+          risp, basesFull, onSecond, leadoff: outs === 0 && !runners, lefty: c.throws === "L", pitchKind, pitchLoc,
           inning, lead: batLead, outs, bottom: b === 1,
           gameHits: batterHits.get(bt) || 0, gameHr: batterHr.get(bt) || 0, firstMatchup,
           home: b === 1 && B.spec.allStar == null, month, order, pinchHit: !!slot.pinchHit,
           postseason, oppTeamId: F.spec.teamId ?? null, nextBatter, pitcher: c, teamPitcher: B.cur,
         }, cfg);
       }
-      // 投手の特殊能力（第2弾 N5〜）
-      if (c.skills) {
+      // 投手の特殊能力（第2弾 N5〜・一塁走者・捕手の効果も含む）
+      if (c.skills || (catcher && catcher.skills) || (runnerOn1st && has(runnerOn1st, "pest"))) {
         if (mod === NO_MOD) mod = newMod();
         applyPitcherSkills(mod, c, {
           risp, runners, lefty: bt.bats === "L",
           sameSide: c.throws === bt.bats,
-          inning, firstOfStart: c === F.starter && inning === 1, isStarter: c === F.starter, bf: F.bf, pitchKind,
+          inning, firstOfStart: c === F.starter && inning === 1, isStarter: c === F.starter, bf: F.bf, pitchKind, pitchLoc,
           lead: pitLead, outs, firstMatchup, month, postseason,
           oppTeamId: B.spec.teamId ?? null, inningRuns: F.inningRa, justAllowedRun: F.justAllowedRun, gameRuns: F.ra,
+          catcher, runnerOn1st, runnerOn3rd,
         }, cfg);
       }
       const tactic = mod.tactic;
@@ -301,8 +308,9 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
 
       if (tactic === "bunt" && runnersOn && outs < 2) {
         // ---- バント ----
-        const pHit = clamp(T.buntHit.base + (spd - P.avg) * T.buntHit.speed, T.buntHit.min, T.buntHit.max);
-        const pOk = clamp(T.bunt.base + (con - P.avg) * T.bunt.contact, T.bunt.min, T.bunt.max);
+        const ba = buntAdjust(bt, c, F.L.byPos, cfg);
+        const pHit = clamp(T.buntHit.base + (spd - P.avg) * T.buntHit.speed + ba.buntHit, T.buntHit.min, T.buntHit.max);
+        const pOk = clamp(T.bunt.base + (con - P.avg) * T.bunt.contact + ba.bunt, T.bunt.min, T.bunt.max);
         const u = rng.next();
         if (u < pHit) {
           ev = "BUNT_HIT";
@@ -341,8 +349,9 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
           if (rng.chance(pH)) {
             const hr = clamp(P.hr.base + (pw - P.avg) * P.hr.power + (q - P.avg) * P.hr.pitcher, P.hr.min, P.hr.max) * mod.hrMul * pe.hr;
             const tr = clamp(P.triple.base + (spd - P.avg) * P.triple.speed, P.triple.min, P.triple.max);
+            const db = P.double * (mod.doubleMul ?? 1);
             const t = rng.next();
-            ev = t < hr ? "HR" : t < hr + P.double ? "2B" : t < hr + P.double + tr ? "3B" : "1B";
+            ev = t < hr ? "HR" : t < hr + db ? "2B" : t < hr + db + tr ? "3B" : "1B";
           } else {
             ev = "OUT";
             // 失策：打球が飛んだ野手で判定
@@ -350,7 +359,7 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
             const fielder = F.L.byPos[pos];
             if (fielder) {
               const ef = effectiveFielding(fielder, pos, cfg);
-              if (rng.chance(clamp(ER.base + (ef - P.avg) * ER.perFielding, ER.min, ER.max) * errorMul(fielder, cfg))) {
+              if (rng.chance(clamp(ER.base + (ef - P.avg) * ER.perFielding, ER.min, ER.max) * errorMul(fielder, cfg, { pitcher: c, bases }))) {
                 ev = "ROE";
                 F.e++;
                 if (key) st(fielder).e++;
@@ -395,7 +404,7 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
               if (r2) { if (r3) scored.push(r3); n3 = r2; } // 二塁走者が三塁へ。三塁にいた走者は押し出されてかえる
               bases = [null, r1, n3];
             }
-          } else if (bases[0] && outs < 2 && rng.chance(P.doublePlay)) {
+          } else if (bases[0] && outs < 2 && rng.chance(clamp(P.doublePlay * doublePlayMul(bt, c, cfg), 0, 1))) {
             dp = true;
             outs += 2; bases[0] = null;
             if (ps) ps.out += 2;
@@ -403,8 +412,21 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
           } else {
             outs++;
             if (ps) ps.out++;
-            if (outs < 3 && bases[2] && rng.chance(P.sacFly)) { scored.push(bases[2]); bases[2] = null; sacFly = true; }
-            if (outs < 3 && bases[1] && !bases[2] && rng.chance(P.advanceOnOut)) { bases[2] = bases[1]; bases[1] = null; }
+            if (outs < 3 && bases[2] && rng.chance(clamp(P.sacFly * sacFlyMul(bases[2], cfg), 0, 1))) {
+              const outP = extraBaseOutRate(bases[2], cfg, { byPos: F.L.byPos, toHome: true });
+              if (outP > 0 && rng.chance(outP)) {
+                outs++;
+                if (ps) ps.out++;
+                bases[2] = null;
+              } else {
+                scored.push(bases[2]);
+                bases[2] = null;
+                sacFly = true;
+              }
+            }
+            if (outs < 3 && bases[1] && !bases[2] && rng.chance(clamp(P.advanceOnOut * advanceOnOutMul(bt, cfg), 0, 1))) {
+              bases[2] = bases[1]; bases[1] = null;
+            }
           }
         } else if (ev === "ROE") {
           // 失策で出塁。走者はみな1つ進む
@@ -435,22 +457,43 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
             if (r1) {
               const S2 = P.scoreFromFirstOnDouble;
               // エンドランならスタートを切っているので必ずかえる
-              if (hitAndRun || rng.chance(S2.base + (r1.ab.speed - P.avg) * S2.speed + runningAdjust(r1, cfg))) scored.push(r1);
-              else bases[2] = r1;
+              if (hitAndRun) {
+                scored.push(r1);
+              } else if (rng.chance(clamp(S2.base + (r1.ab.speed - P.avg) * S2.speed + runningAdjust(r1, cfg, { byPos: F.L.byPos }), 0, 1))) {
+                const outP = extraBaseOutRate(r1, cfg, { byPos: F.L.byPos, toHome: true });
+                if (outP > 0 && rng.chance(outP)) { outs++; if (ps) ps.out++; }
+                else scored.push(r1);
+              } else {
+                bases[2] = r1;
+              }
             }
           } else {
             if (bases[2]) scored.push(bases[2]);
             let n3 = null, n2 = null;
             if (bases[1]) {
               const S1 = P.scoreFromSecondOnSingle;
-              if (hitAndRun || rng.chance(S1.base + (bases[1].ab.speed - P.avg) * S1.speed + runningAdjust(bases[1], cfg))) scored.push(bases[1]);
-              else n3 = bases[1];
+              if (hitAndRun) {
+                scored.push(bases[1]);
+              } else if (rng.chance(clamp(S1.base + (bases[1].ab.speed - P.avg) * S1.speed + runningAdjust(bases[1], cfg, { byPos: F.L.byPos, fromSecondToHome: true }), 0, 1))) {
+                const outP = extraBaseOutRate(bases[1], cfg, { byPos: F.L.byPos, toHome: true });
+                if (outP > 0 && rng.chance(outP)) { outs++; if (ps) ps.out++; }
+                else scored.push(bases[1]);
+              } else {
+                n3 = bases[1];
+              }
             }
             if (bases[0]) {
               const TS = P.firstToThirdOnSingle;
               // エンドランなら一塁走者は三塁まで
-              if (!n3 && (hitAndRun || rng.chance(TS.base + (bases[0].ab.speed - P.avg) * TS.speed + runningAdjust(bases[0], cfg)))) n3 = bases[0];
-              else n2 = bases[0];
+              if (!n3 && hitAndRun) {
+                n3 = bases[0];
+              } else if (!n3 && outs < 3 && rng.chance(clamp(TS.base + (bases[0].ab.speed - P.avg) * TS.speed + runningAdjust(bases[0], cfg, { byPos: F.L.byPos }), 0, 1))) {
+                const outP = extraBaseOutRate(bases[0], cfg, { byPos: F.L.byPos, toHome: false });
+                if (outP > 0 && rng.chance(outP)) { outs++; if (ps) ps.out++; }
+                else n3 = bases[0];
+              } else {
+                n2 = bases[0];
+              }
             }
             bases = [bt, n2, n3];
           }

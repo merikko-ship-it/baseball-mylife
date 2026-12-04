@@ -1,6 +1,7 @@
 // 監督（自動）の起用：守備位置つきのスタメン・打順・先発ローテ・継投の順番
 import { CONFIG } from "../config.js";
 import { battingRating, fieldingRating, pitchingRating, positionFit, positionWeightOf, OUTFIELD, OUTFIELD_ANY } from "./player.js";
+import { teamDefBonus } from "./skills.js";
 
 export const DH = "指名打者";
 
@@ -146,7 +147,7 @@ export function buildLineup(players, rot = 0, cfg = CONFIG, force = null) {
     byPos[x.pos] = x.p;
     if (W[x.pos]) { def += W[x.pos] * effectiveFielding(x.p, x.pos, cfg); wsum += W[x.pos]; }
   }
-  def = wsum ? def / wsum : 50;
+  def = (wsum ? def / wsum : 50) + teamDefBonus(byPos, cfg);
   const catcher = byPos["捕手"];
 
   return {

@@ -5,7 +5,12 @@ import { newMod, playGame } from "../src/core/league/game.js";
 import { monthForLeagueDay } from "../src/core/calendar.js";
 import { serialize, deserialize } from "../src/core/save.js";
 import { teamPlayers } from "../src/core/league/season.js";
-import { gradeValue, grade, applyBatterSkills, applyPitcherSkills, practiceCue, injuryMul, recoveryBonus, stealAdjust, errorMul, skillList, skillDef, forRole } from "../src/core/league/skills.js";
+import {
+  gradeValue, grade, applyBatterSkills, applyPitcherSkills, practiceCue, injuryMul, recoveryBonus, stealAdjust,
+  runningAdjust, extraBaseOutRate, sacFlyMul, doublePlayMul, advanceOnOutMul, buntAdjust, teamDefBonus, errorMul,
+  skillList, skillDef, forRole,
+} from "../src/core/league/skills.js";
+import { buildLineup } from "../src/core/league/lineup.js";
 import { newCareer, heroOf } from "../src/core/career.js";
 import { ok, equal } from "./assert.js";
 
@@ -438,5 +443,229 @@ export const tests = {
     );
     ok(res.innings >= 9);
     ok(seen.includes(ph), "代打が出場した");
+  },
+
+  "T-008：記号 B（併殺・進塁・打球傾向）が効く": () => {
+    const close = (a, b, msg) => ok(Math.abs(a - b) < 1e-9, msg || `${a} ≠ ${b}`);
+    // rollover / liner / popUp / grounder の併殺倍率
+    close(doublePlayMul(bat({ rollover: true }), pit({})), 1.4);
+    close(doublePlayMul(bat({ liner: true }), pit({})), 0.7);
+    close(doublePlayMul(bat({}), pit({ popUp: true })), 0.7);
+    close(doublePlayMul(bat({}), pit({ grounder: true })), 1.3);
+    close(doublePlayMul(bat({ rollover: true }), pit({ grounder: true })), 1.4 * 1.3);
+
+    // moveRunner：二塁走者がいる打席のみ hitMul ×1.02、凡打進塁 ×1.5
+    const mr = bat({ moveRunner: true });
+    const mOn2 = newMod(); applyBatterSkills(mOn2, mr, { onSecond: true });
+    close(mOn2.hitMul, 1.02);
+    const mNo2 = newMod(); applyBatterSkills(mNo2, mr, { onSecond: false });
+    equal(mNo2.hitMul, 1);
+    equal(advanceOnOutMul(mr), 1.5);
+    equal(advanceOnOutMul(bat({})), 1);
+
+    // liner / popUp / grounder の打席補正
+    const mLin = newMod(); applyBatterSkills(mLin, bat({ liner: true }), {});
+    close(mLin.hitMul, 1.015);
+    const mpPop = newMod(); applyPitcherSkills(mpPop, pit({ popUp: true }), {});
+    close(mpPop.hitMul, 0.98); close(mpPop.hrMul, 1.08);
+    const mpGr = newMod(); applyPitcherSkills(mpGr, pit({ grounder: true }), {});
+    close(mpGr.hrMul, 0.92); close(mpGr.hitMul, 1.01);
+  },
+
+  "T-008：記号 D（バント・バント封じ・投げた後の守り）が効く": () => {
+    const close = (a, b, msg) => ok(Math.abs(a - b) < 1e-9, msg || `${a} ≠ ${b}`);
+    const bSure = buntAdjust(bat({ buntSure: true }), pit({}));
+    close(bSure.bunt, 0.08); equal(bSure.buntHit, 0);
+
+    // buntMaster は buntSure と置きかわる（二重に加算しない）
+    const bMaster = buntAdjust(bat({ buntSure: true, buntMaster: true }), pit({}));
+    close(bMaster.bunt, 0.15); close(bMaster.buntHit, 0.04);
+
+    // charge は一・三塁を守るときのみ、遊撃手では効かない
+    const bCharge1B = buntAdjust(bat({}), pit({}), { 一塁手: bat({ charge: true }) });
+    close(bCharge1B.bunt, -0.06); close(bCharge1B.buntHit, -0.03);
+    const bChargeSS = buntAdjust(bat({}), pit({}), { 遊撃手: bat({ charge: true }) });
+    equal(bChargeSS.bunt, 0); equal(bChargeSS.buntHit, 0);
+
+    // pFielding：バント −0.05 と hitMul 0.99
+    const pF = pit({ pFielding: true });
+    const bPit = buntAdjust(bat({}), pF);
+    close(bPit.bunt, -0.05);
+    const mp = newMod(); applyPitcherSkills(mp, pF, {});
+    close(mp.hitMul, 0.99);
+  },
+
+  "T-008：記号 E・F・G（全力疾走のケガ・コース別・二塁打割合）が効く": () => {
+    const close = (a, b, msg) => ok(Math.abs(a - b) < 1e-9, msg || `${a} ≠ ${b}`);
+    // E：allOut
+    const ao = bat({ allOut: true });
+    const mAo = newMod(); applyBatterSkills(mAo, ao, {});
+    close(mAo.hitMul, 1.015);
+    close(injuryMul(ao), 1.1);
+
+    // F：打者（crowdPlate / pullPower / insideZone / outsideZone）
+    const bF = bat({ crowdPlate: true, pullPower: true, insideZone: true, outsideZone: true });
+    const mIn = newMod(); applyBatterSkills(mIn, bF, { pitchLoc: "in" });
+    close(mIn.bbMul, 1.3); equal(mIn.contact, -2 + 3); close(mIn.hrMul, 1.08);
+    const mOut = newMod(); applyBatterSkills(mOut, bF, { pitchLoc: "out" });
+    equal(mOut.bbMul, 1); equal(mOut.contact, 3); equal(mOut.hrMul, 1);
+
+    // F：投手（brushBack / crossAngle）
+    const pF = pit({ brushBack: true, crossAngle: true });
+    const mpInOppFast = newMod();
+    applyPitcherSkills(mpInOppFast, pF, { pitchLoc: "in", pitchKind: "fast", sameSide: false });
+    equal(mpInOppFast.pitcher, 2 + 3);
+    const mpInSameFast = newMod();
+    applyPitcherSkills(mpInSameFast, pF, { pitchLoc: "in", pitchKind: "fast", sameSide: true });
+    equal(mpInSameFast.pitcher, 2, "同左右では crossAngle が効かない");
+    const mpInOppBreak = newMod();
+    applyPitcherSkills(mpInOppBreak, pF, { pitchLoc: "in", pitchKind: "break", sameSide: false });
+    equal(mpInOppBreak.pitcher, 2, "変化球では crossAngle が効かない");
+    const mpNoSide = newMod();
+    applyPitcherSkills(mpNoSide, pit({ crossAngle: true }), { pitchLoc: "in", pitchKind: "fast" });
+    equal(mpNoSide.pitcher, 0, "左右情報なしでは crossAngle が効かない");
+    const mpOut = newMod();
+    applyPitcherSkills(mpOut, pF, { pitchLoc: "out", pitchKind: "fast", sameSide: false });
+    equal(mpOut.pitcher, 0, "外角では brushBack も crossAngle も効かない");
+
+    // G：gapHitter
+    const mGap = newMod(); applyBatterSkills(mGap, bat({ gapHitter: true }), {});
+    close(mGap.doubleMul, 1.15);
+  },
+
+  "T-008：記号 H（犠飛・走塁・返球・本塁ブロック・tRunHard 入れ口）が効く": () => {
+    const close = (a, b, msg) => ok(Math.abs(a - b) < 1e-9, msg || `${a} ≠ ${b}`);
+    const hj = bat({ homeJump: true });
+    close(sacFlyMul(hj), 1.3);
+    equal(sacFlyMul(bat({})), 1);
+    close(runningAdjust(hj, CONFIG, { fromSecondToHome: true }), 0.06);
+    equal(runningAdjust(hj, CONFIG, { fromSecondToHome: false }), 0);
+
+    // laserArm：外野のみ
+    const ofLaser = { 中堅手: bat({ laserArm: true }) };
+    const ifLaser = { 遊撃手: bat({ laserArm: true }) };
+    close(runningAdjust(bat({}), CONFIG, { byPos: ofLaser }), -0.04);
+    equal(runningAdjust(bat({}), CONFIG, { byPos: ifLaser }), 0);
+    close(extraBaseOutRate(bat({}), CONFIG, { byPos: ofLaser, toHome: false }), 0.05);
+    equal(extraBaseOutRate(bat({}), CONFIG, { byPos: ifLaser, toHome: false }), 0);
+
+    // plateGuard：捕手で本塁突入時のみ
+    const cGuard = { 捕手: bat({ plateGuard: true }) };
+    close(extraBaseOutRate(bat({}), CONFIG, { byPos: cGuard, toHome: true }), 0.06);
+    equal(extraBaseOutRate(bat({}), CONFIG, { byPos: cGuard, toHome: false }), 0);
+
+    // tRunHard 入れ口（モック cfg.tendencies）
+    const mockCfg = {
+      ...CONFIG,
+      tendencies: { defs: [{ id: "tRunHard", effect: { extraBase: 0.05, outRate: 0.03 } }] },
+    };
+    const rHard = { ...bat({}), tendencies: { tRunHard: true } };
+    close(runningAdjust(rHard, mockCfg, { byPos: ofLaser }), 0.05 - 0.04);
+    close(extraBaseOutRate(rHard, mockCfg, { byPos: cGuard, toHome: true }), 0.03 + 0.06);
+  },
+
+  "T-008：記号 J（チームの守備・失策・tForward / tRhythm 入れ口）が効く": () => {
+    const close = (a, b, msg) => ok(Math.abs(a - b) < 1e-9, msg || `${a} ≠ ${b}`);
+    const L = createLeague(Rng.fromSeed("t008-def"));
+    const baseTeam = teamPlayers(L, 0, "active").map((p) => ({ ...p, skills: {}, tendencies: {} }));
+    const baseLineup = buildLineup(baseTeam, 0);
+    const ss = baseLineup.byPos["遊撃手"];
+    const dh = baseLineup.byPos["指名打者"];
+
+    // 守備位置の glove は L.def +2、DH は対象外
+    ss.skills = { glove: true };
+    const gloveLineup = buildLineup(baseTeam, 0);
+    close(gloveLineup.def, baseLineup.def + 2);
+    ss.skills = {};
+    if (dh) {
+      dh.skills = { glove: true };
+      const dhLineup = buildLineup(baseTeam, 0);
+      close(dhLineup.def, baseLineup.def);
+    }
+
+    // tForward・tRhythm 入れ口
+    const mockCfg = {
+      ...CONFIG,
+      tendencies: {
+        defs: [
+          { id: "tForward", effect: { def: 1, errorMul: 1.15 } },
+          { id: "tRhythm", effect: { errorMul: 0.9 } },
+        ],
+      },
+    };
+    const fFld = { ...bat({}), tendencies: { tForward: true } };
+    const pRhy = { ...pit({}), tendencies: { tRhythm: true } };
+    close(teamDefBonus({ 遊撃手: fFld, 指名打者: fFld }, mockCfg), 1);
+    close(errorMul(fFld, mockCfg), 1.15);
+    close(errorMul(bat({}), mockCfg, { pitcher: pRhy }), 0.9);
+  },
+
+  "T-008：記号 N・Q（一塁走者・二三塁走者の揺さぶり、捕手のリード・フレーミング、tNoShake 入れ口）が効く": () => {
+    const close = (a, b, msg) => ok(Math.abs(a - b) < 1e-9, msg || `${a} ≠ ${b}`);
+    const plainPit = { role: "p", throws: "R", ab: { velocity: 60, control: 60, stamina: 60, breaking: 60, mental: 60 } };
+
+    // 投手に skills がなくても pest と捕手能力が効く
+    const mPest = newMod();
+    applyPitcherSkills(mPest, plainPit, { runnerOn1st: bat({ pest: true }) });
+    equal(mPest.pitcher, -1.5);
+
+    const ct = bat({ lowBlock: true, catcherLead: "A", framing: true });
+    const mCat3 = newMod();
+    applyPitcherSkills(mCat3, plainPit, { catcher: ct, runnerOn3rd: true });
+    close(mCat3.pitcher, 1.5 + 3 * 0.8);
+    close(mCat3.bbMul, 0.95); close(mCat3.kMul, 1.02);
+
+    const mCatNo3 = newMod();
+    applyPitcherSkills(mCatNo3, plainPit, { catcher: ct, runnerOn3rd: false });
+    close(mCatNo3.pitcher, 3 * 0.8);
+
+    // framingPlus は framing と置きかわる
+    const ctPlus = bat({ framing: true, framingPlus: true });
+    const mPlus = newMod();
+    applyPitcherSkills(mPlus, plainPit, { catcher: ctPlus });
+    close(mPlus.bbMul, 0.9); close(mPlus.kMul, 1.04);
+
+    // tNoShake 入れ口：catcherLead と framing の1からの差分を1.5倍（lowBlock はそのまま）
+    const mockCfg = {
+      ...CONFIG,
+      tendencies: { defs: [{ id: "tNoShake", effect: { catcherMul: 1.5 } }] },
+    };
+    const pNoShake = { ...plainPit, tendencies: { tNoShake: true } };
+    const mNoShake = newMod();
+    applyPitcherSkills(mNoShake, pNoShake, { catcher: ct, runnerOn3rd: true }, mockCfg);
+    close(mNoShake.pitcher, 1.5 + 3 * 0.8 * 1.5);
+    close(mNoShake.bbMul, 1 + (0.95 - 1) * 1.5);
+    close(mNoShake.kMul, 1 + (1.02 - 1) * 1.5);
+
+    // rushDefense：二塁または三塁走者のときのみ失策 ×1.3
+    const rRush = bat({ rushDefense: true });
+    close(errorMul(bat({}), CONFIG, { bases: [null, rRush, null] }), 1.3);
+    close(errorMul(bat({}), CONFIG, { bases: [null, null, rRush] }), 1.3);
+    equal(errorMul(bat({}), CONFIG, { bases: [rRush, null, null] }), 1);
+  },
+
+  "T-008：試合（playGame）で新特殊能力を含めて完走し得点整合性が保たれる": () => {
+    const L = createLeague(Rng.fromSeed("t008-game"));
+    const home = teamPlayers(L, 0, "active");
+    const away = teamPlayers(L, 1, "active");
+    home.filter((p) => p.role === "f").forEach((p, i) => {
+      p.skills = {
+        ...(p.skills || {}),
+        moveRunner: true, liner: true, gapHitter: true, insideZone: true, outsideZone: true,
+        homeJump: true, laserArm: true, plateGuard: true, glove: true, pest: true, rushDefense: true,
+        catcherLead: "B", framing: true,
+      };
+      if (i % 2 === 0) p.skills.rollover = true;
+    });
+    away.filter((p) => p.role === "p").forEach((p) => {
+      p.skills = { ...(p.skills || {}), brushBack: true, crossAngle: true, grounder: true, pFielding: true };
+    });
+    const res = playGame(Rng.fromSeed("t008-game-run"), { players: home, teamId: 0 }, { players: away, teamId: 1 }, { stat: "s" });
+    ok(res.innings >= 9);
+    equal(res.line[0].reduce((a, b) => a + b, 0), res.awayScore);
+    equal(res.line[1].reduce((a, b) => a + b, 0), res.homeScore);
+    let runs = 0;
+    for (const p of [...home, ...away]) if (p.role === "f") runs += p.s.r;
+    equal(runs, res.awayScore + res.homeScore);
   },
 };
