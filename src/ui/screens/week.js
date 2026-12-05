@@ -134,7 +134,7 @@ function gainLine(k, v, p, rep = null, pitchesBefore = null) {
         : h("div", { class: "gain-bar-row" },
           h("span", { class: "gain-bar", "aria-label": `次の+1まで ${lvPct}%` }, h("span", { style: `width:${lvPct}%` })),
           h("span", { class: "muted small" }, atCap ? `${capText}（${lvPct}%）` : `次の+1まで ${lvPct}%`));
-    return h("div", { class: "gain-item" }, head, pitchMeter(target, { teamId: p.teamId, hand: p.hand }), bar);
+    return h("div", { class: "gain-item" }, head, pitchMeter(target, { teamId: p.teamId, hand: p.hand || p.throws }), bar);
   }
 
   const before = Math.floor(now - v + 1e-9), after = Math.floor(now + 1e-9);

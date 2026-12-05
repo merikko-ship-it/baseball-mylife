@@ -77,7 +77,8 @@ export function formatPitchSummary(p, { emptyText = "なし", cfg = CONFIG } = {
 
 /** 左投げかどうか */
 export function isLeftHand(hand) {
-  return String(hand || "").startsWith("左");
+  const h = String(hand || "");
+  return h.startsWith("左") || h === "L"; // 主人公は「左投左打」など、架空・実在の選手は throws の "L"
 }
 
 /** 球種の曲がる向き（投手から見た方向。左投げは左右反転） */
@@ -139,14 +140,14 @@ export function layoutPitchChart(p, cfg = CONFIG) {
   // 向きごとにグループ化し、同じ向きが複数あるときは法線方向へずらす
   const groups = new Map();
   for (const x of rawPitches) {
-    const dir = pitchDirection(x.name, p?.hand, cfg);
+    const dir = pitchDirection(x.name, p?.hand || p?.throws, cfg);
     if (!groups.has(dir.key)) groups.set(dir.key, { dir, items: [] });
     groups.get(dir.key).items.push(x);
   }
 
-  const startDist = 22;
-  const step = 8.8;
-  const dotR = 3.5;
+  const startDist = 24;
+  const step = 11; // 2026-12-05 Claude：375px で小さく見えたので大きく
+  const dotR = 4.5;
   const tipOffset = 7;
   const tracks = [];
 

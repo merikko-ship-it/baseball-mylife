@@ -223,8 +223,8 @@ export const tests = {
       hf.life.mates[mateF.id] = 100;
       if (tryTeachSkill(hf, mateF, rng)) high++;
     }
-    ok(low / 3000 > 0.01 && low / 3000 < 0.035, `親密度0の伝授率が2%前後でない: ${low / 3000}`);
-    ok(high / 3000 > 0.035 && high / 3000 < 0.07, `親密度100の伝授率が5%前後でない: ${high / 3000}`);
+    ok(Math.abs(low / 3000 - M.teachBase) < 0.006, `親密度0の伝授率が teachBase 前後でない: ${low / 3000}`);
+    ok(Math.abs(high / 3000 - M.teachMax) < 0.008 && high > low, `親密度100の伝授率が teachMax 前後でない: ${high / 3000}`);
   },
 
   "ライバルと練習：ライバルも同じ能力が少し伸びる": () => {
