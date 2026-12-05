@@ -51,6 +51,7 @@ const DEFAULT_SETTINGS = {
   sound: true, // 効果音 ON / OFF（第2弾 2f）
   pinchAuto: false, // 投手の指示モードで、ピンチも打者ごとの方針で進める（第2弾 N4）
   showDuels: true, // ライバルとの対決の実況を、週のまとめに出す（第2弾 2b）
+  peekHintSeen: false, // 選手名の長押し案内を見たか（T-035）
   lastExport: null, // 最後に書き出した日時
   firstPlayed: null,
 };

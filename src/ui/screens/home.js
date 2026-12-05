@@ -32,6 +32,7 @@ import { captainTodo } from "./captain.js";
 import { mountainCampTodo } from "./mountainCamp.js";
 import { weeksLeftInPhase } from "../../core/batch.js";
 import { partnerOf, traitDef } from "../../core/hero/family.js";
+import { peekName } from "../peek.js";
 
 const COND_CHIP = ["red", "red", "gray", "green", "gold"];
 
@@ -101,7 +102,7 @@ function campDialog(app) {
   const star = p.life.campChoice && p.life.campChoice.star;
   const starPlayer = star && G.L?.players ? G.L.players[star.id] : null;
   const desc = (x) => {
-    if (x.star) return star ? `${star.name}（${team(star.teamId)}）と。伸び ×${x.growthMul}、${Math.round(x.lessonChance * 100)}%で技や特殊能力を教わる` : "リーグの大物から誘われた年だけ";
+    if (x.star) return star ? [peekName(star.id, star.name), `（${team(star.teamId)}）と。伸び ×${x.growthMul}、${Math.round(x.lessonChance * 100)}%で技や特殊能力を教わる`] : "リーグの大物から誘われた年だけ";
     if (x.keyGain) return `伸び ×${x.growthMul}。選んだ能力が終わりに +${x.keyGain[0]}〜${x.keyGain[1]}`;
     if (x.injuryMul) return `伸び ×${x.growthMul}・ケガをしにくい`;
     return "いつもどおり";
@@ -158,7 +159,7 @@ function campDialog(app) {
   }
   const bubble = talk({
     face: starPlayer ? avatar(starPlayer, { size: 44, condition: 3 }) : personFace("manager", { teamId: p.teamId, expression: "normal", size: 44 }),
-    name: star ? star.name : "監督",
+    name: star ? (starPlayer ? peekName(starPlayer.id, star.name) : star.name) : "監督",
     lines: [
       "🏝️ 1月の自主トレ（2週）は、どこでやる？",
       "お金は決めたときに払う。決めないまま年を越すと地元でやることになるぞ。",
@@ -274,12 +275,12 @@ function showIntlRosterDialog(G, sel) {
         h("p", { class: "muted small", style: "margin:4px 0" }, `投手（${sel.pitchers.length}人）`),
         h("ul", { class: "reasons", style: "margin-bottom:8px" }, sel.pitchers.map((x) =>
           h("li", { class: x.id === p.id ? "up" : "" },
-            h("span", {}, `${x.name}${x.id === p.id ? "（あなた）" : ""}`),
+            h("span", {}, peekName(x.id, x.name), x.id === p.id ? "（あなた）" : ""),
             h("span", { class: "muted small" }, teamShort(x.teamId))))),
         h("p", { class: "muted small", style: "margin:4px 0" }, `野手（${sel.fielders.length}人）`),
         h("ul", { class: "reasons" }, sel.fielders.map((x) =>
           h("li", { class: x.id === p.id ? "up" : "" },
-            h("span", {}, `${x.name}（${x.pos}）${x.id === p.id ? "★" : ""}`),
+            h("span", {}, peekName(x.id, x.name), `（${x.pos}）${x.id === p.id ? "★" : ""}`),
             h("span", { class: "muted small" }, teamShort(x.teamId)))))),
       h("div", { class: "dialog-buttons", style: "margin-top:10px" },
         button("閉じる", () => ov.remove(), "btn small"))));
@@ -391,7 +392,7 @@ export function homeScreen(app) {
     avatar(p, { size: 64, condition: life.condition, mark: heroMark }),
     h("div", { class: "hero-main" },
       h("div", { class: "hero-name" },
-        p.name,
+        peekName(p.id, p.name),
         p.captain || life.captain ? itemIcon("captain", 20, { teamId: p.teamId, ariaLabel: "キャプテン", decorative: false }) : null,
         h("span", { class: "hero-num" }, `#${numberOf(p)}`)),
       h("div", { class: "muted small team-info-line" }, mascotIcon(p.teamId, 24), h("span", {}, `${team(p.teamId)}・${p.pos}・${p.age}歳`)),
@@ -708,7 +709,7 @@ export function actionsScreen(app) {
             avatar(c.player, { size: 44, condition: 3 }),
             h("div", { class: "mate-info" },
               h("div", { class: "mate-top" },
-                h("strong", {}, c.name),
+                h("strong", {}, peekName(c.id, c.name)),
                 c.player && (c.player.captain || c.player.life?.captain)
                   ? itemIcon("captain", 16, { teamId: c.player.teamId, ariaLabel: "キャプテン", decorative: false })
                   : null,

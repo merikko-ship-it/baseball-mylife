@@ -7,6 +7,7 @@ import { avatar } from "../avatar.js";
 import { personFace } from "../people.js";
 import { pickDialog, finish } from "./family.js";
 import { sceneView, talk, sceneTime } from "../scene.js";
+import { peekName } from "../peek.js";
 
 function dilemmaFace(G, p, d) {
   switch (d.kind) {
@@ -72,8 +73,8 @@ function dilemmaVisual(G, p, d, face, safeLabel, fast) {
       break;
     case "junior": {
       sceneId = p.level === "active" ? "managerRoom" : "farmField";
-      speaker = d.name || "若手選手";
       const y = Object.values(G.L.players).find((x) => !x.hero && x.teamId === p.teamId && x.name === d.name);
+      speaker = y ? peekName(y.id, d.name || y.name) : (d.name || "若手選手");
       people = y
         ? [
             { pos: "left", kind: "player", player: y, opts: { condition: 3 } },
@@ -98,7 +99,7 @@ function dilemmaVisual(G, p, d, face, safeLabel, fast) {
     scene: sceneView({ sceneId, time, teamId: p.teamId, people, fast, compact: true }),
     talk: talk({
       face,
-      name: `${dilemmaTitle(d)}（${speaker}）`,
+      name: [dilemmaTitle(d), "（", speaker, "）"],
       lines: [d.text, `（決めないまま週を越すと「${safeLabel}」）`],
       fast,
       compact: true,

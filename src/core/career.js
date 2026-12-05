@@ -380,18 +380,21 @@ function paInfo(G, ctx, cfg) {
     stageLabel: isIntl && G.ws.intl ? intlStageLabel(G.ws.intl.stage, G.ws.intl.gameIndex + 1) : null,
     stay, // 直前の「もう1イニング」の答え（true 通った・false 通らなかった・null 頼んでいない）
     pinch: pitching && isPinch(ctx.bases),
-    opp: pitching && bt ? { name: bt.name, line: bt.s && bt.s.ab ? `打率${f3(batAvg(bt.s))} ${bt.s.hr}本` : "", hint: batterLean(bt, p, cfg).hint } : null,
+    opp: pitching && bt ? { id: bt.id, name: bt.name, line: bt.s && bt.s.ab ? `打率${f3(batAvg(bt.s))} ${bt.s.hr}本` : "", hint: batterLean(bt, p, cfg).hint } : null,
     menu: pitching ? pitchMenu(p) : null,
     inning: ctx.inning, top: ctx.top, outs: ctx.outs,
     atStart: !!ctx.atStart, // 降板の打診が回の頭か
     bases: ctx.bases.map((x) => (x ? x.name : null)),
+    baseIds: ctx.bases.map((x) => (x ? x.id : null)),
     score: ctx.score, // [ビジター, ホーム]
     my: myTop ? 0 : 1, // score の中で主人公の球団はどちらか
     teams: [ctx.top ? ctx.batting.teamId : ctx.fielding.teamId, ctx.top ? ctx.fielding.teamId : ctx.batting.teamId], // [ビジター, ホーム]
     order: ctx.order,
+    batterId: p.id,
     batter: p.name,
+    rivalId: pitching ? (bt && bt.rivalKind === "duel" ? bt.id : null) : ctx.pitcher.rivalKind === "duel" ? ctx.pitcher.id : null,
     rival: pitching ? (bt && bt.rivalKind === "duel" ? bt.name : null) : ctx.pitcher.rivalKind === "duel" ? ctx.pitcher.name : null, // 宿命の対決
-    pitcher: { name: ctx.pitcher.name, type: pitcherType(ctx.pitcher, cfg), pitches: ["ストレート", ...sortedPitches(ctx.pitcher).map((x) => `${x.name}${x.lv}`)] },
+    pitcher: { id: ctx.pitcher.id, name: ctx.pitcher.name, type: pitcherType(ctx.pitcher, cfg), pitches: ["ストレート", ...sortedPitches(ctx.pitcher).map((x) => `${x.name}${x.lv}`)] },
     tactics: tacticsAvailable(ctx.bases, ctx.outs),
   };
 }

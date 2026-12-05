@@ -7,6 +7,7 @@ import { avg, era, innings } from "../../core/league/stats.js";
 import { heroRivals, rivalPlayer, renameRival, h2hText, catName, catValue, raceLine } from "../../core/hero/rivals.js";
 import { teamShort, f3, itemIcon } from "../format.js";
 import { avatar } from "../avatar.js";
+import { peekName, linkPlayerNames } from "../peek.js";
 
 const EV_NAME = { "1B": "ヒット", "2B": "二塁打", "3B": "三塁打", HR: "ホームラン", BB: "四球", K: "三振", OUT: "凡退", ROE: "エラーで出塁", SAC: "犠打", SF: "犠牲フライ", BUNT_HIT: "バントヒット", BUNT_FAIL: "バント失敗", DP: "併殺打", GIDP: "併殺打" };
 const family = (name) => String(name).split(" ")[0];
@@ -51,7 +52,7 @@ export function rivalsView(app, G) {
         avatar(p, { size: 52, mark: p.injured ? "sweat" : null }),
         h("div", {},
           h("div", { class: "hero-name", style: "font-size:17px" },
-            r.name,
+            peekName(p.id, r.name),
             p.captain || p.life?.captain ? itemIcon("captain", 18, { teamId: p.teamId, ariaLabel: "キャプテン", decorative: false }) : null,
             h("span", { class: "hero-num" }, `総合${overall(p)}`)),
           h("div", { class: "muted small" }, `${teamShort(p.teamId)}・${role}・${p.age}歳・${p.injured ? "🩹ケガ" : p.level === "active" ? "一軍" : "二軍"}`),
@@ -69,7 +70,7 @@ export function rivalsView(app, G) {
       if (years.length) rows.push(h("p", { class: "muted small", style: "margin:2px 0 0" }, years.map((y) => `${y}年目 ${h2hText(r.years[y])}`).join("／")));
       rows.push(h("p", { class: "muted small", style: "margin:4px 0 0" }, hero.role === "p" ? "（ライバルの打撃成績。一軍の公式戦とポストシーズン）" : "（一軍の公式戦とポストシーズン）"));
     } else if (p) {
-      rows.push(h("p", { class: "small", style: "margin:8px 0 0" }, h("strong", {}, `今季の${catName(r.cat)}：自分 ${catValue(r.cat, hero.s)} ／ ${family(r.name)} ${catValue(r.cat, p.s)}`)));
+      rows.push(h("p", { class: "small", style: "margin:8px 0 0" }, h("strong", {}, `今季の${catName(r.cat)}：自分 ${catValue(r.cat, hero.s)} ／ `, peekName(p.id, family(r.name)), ` ${catValue(r.cat, p.s)}`)));
     }
     out.push(card(head, ...rows));
   }
@@ -106,14 +107,17 @@ export function duelCard(G, duels) {
   const R = heroRivals(G);
   const r = R && R.list.find((x) => x.kind === "duel");
   const name = r ? r.name : "ライバル";
+  const hero = G?.L?.players?.[G.heroId];
+  const rp = r ? rivalPlayer(G, r) : null;
+  const contextPlayers = [hero, rp].filter(Boolean);
   const items = duels.map((d, i) => {
     const mark = d.win ? (d.big ? "◎" : "○") : "×";
     const label = `${mark} ${i + 1}打席目：${EV_NAME[d.ev] || d.ev}`;
     return h("details", { class: "duel", open: i === 0 ? true : null },
       h("summary", {}, label),
-      ...d.lines.map((t) => h("p", { class: "feed-line static" }, t)));
+      ...d.lines.map((t) => h("p", { class: "feed-line static" }, linkPlayerNames(t, G, { contextPlayers }))));
   });
-  return card(`⚔️ 宿命の対決 vs ${name}`, ...items);
+  return card(h("span", {}, "⚔️ 宿命の対決 vs ", rp ? peekName(rp.id, name) : name), ...items);
 }
 
 /** ホームの1マス：タイトル争いの差（押すと成績 › ライバル） */

@@ -23,6 +23,7 @@ import { runnersText } from "../../core/league/atbat.js";
 import { teamShort, gameLine, pitchLine } from "../format.js";
 import { sceneView } from "../scene.js";
 import { linescore, finishFlow } from "./week.js";
+import { peekName, linkPlayerNames, findPlayerById } from "../peek.js";
 
 const EV_SHORT = {
   HR: "ホームラン", "3B": "スリーベース", "2B": "ツーベース", "1B": "ヒット", BB: "四球", K: "三振",
@@ -45,8 +46,18 @@ function scoreboard(info, after) {
       h("div", { class: "board-inning" }, `${info.inning}回${info.top ? "表" : "裏"}`),
       outsDots(Math.min(outs, 3))),
     info.pitching && info.opp
-      ? h("div", { class: "board-pitcher" }, h("span", { class: "muted" }, `${info.order || ""}番`), h("div", {}, info.opp.name), h("div", { class: "small" }, info.opp.line))
-      : h("div", { class: "board-pitcher" }, h("span", { class: "muted" }, "投手"), h("div", {}, info.pitcher.name), h("div", { class: "small" }, info.pitcher.type)));
+      ? h("div", { class: "board-pitcher" }, h("span", { class: "muted" }, `${info.order || ""}番`), h("div", {}, peekName(info.opp.id, info.opp.name)), h("div", { class: "small" }, info.opp.line))
+      : h("div", { class: "board-pitcher" }, h("span", { class: "muted" }, "投手"), h("div", {}, peekName(info.pitcher?.id, info.pitcher.name)), h("div", { class: "small" }, info.pitcher.type)));
+}
+
+function liveContextPlayers(G, info) {
+  const out = [heroOf(G)];
+  const ids = [info?.opp?.id, info?.pitcher?.id, info?.rivalId, ...(info?.baseIds || [])];
+  for (const id of ids) {
+    const x = findPlayerById(G, id);
+    if (x) out.push(x);
+  }
+  return out;
 }
 
 /** 選択肢の小さな切り替え */
@@ -284,7 +295,7 @@ export function liveScreen(app) {
         intlScene,
         h("h2", {}, `試合終了　${res}　${mine}-${theirs}　vs ${teamShort(r.home === myId ? r.away : r.home)}`),
         linescore(r),
-        h("p", { class: "small", style: "margin:6px 0 0" }, `⚾ ${p.name}：${p.role === "p" ? pitchLine(out.heroLine) : gameLine(out.heroLine)}`));
+        h("p", { class: "small", style: "margin:6px 0 0" }, "⚾ ", peekName(p.id, p.name), `：${p.role === "p" ? pitchLine(out.heroLine) : gameLine(out.heroLine)}`));
       body.push(endCard);
     }
     if (endCard && lv.bigMoment && !lv.bigMoment.shown) {
@@ -304,7 +315,10 @@ export function liveScreen(app) {
   const info = lv.info;
   const after = lv.phase === "result" ? info.after : null;
   if (lv.note) body.push(h("div", { class: "banner small" }, lv.note));
-  if (info.rival) body.push(h("div", { class: "banner rival-banner" }, info.pitching ? `⚔️ 宿命の対決！ 打席にはライバルの${info.rival}` : `⚔️ 宿命の対決！ マウンドにはライバルの${info.rival}`));
+  if (info.rival) {
+    const rName = peekName(info.rivalId, info.rival);
+    body.push(h("div", { class: "banner rival-banner" }, info.pitching ? ["⚔️ 宿命の対決！ 打席にはライバルの", rName] : ["⚔️ 宿命の対決！ マウンドにはライバルの", rName]));
+  }
   const fieldBases = after ? (after.outs >= 3 ? [null, null, null] : after.bases) : info.bases;
   const fieldScore = after ? after.score : info.score;
   const homeTeamId = info.teams[1];
@@ -376,7 +390,7 @@ export function liveScreen(app) {
   if (lv.phase === "plan") {
     const pl = lv.plan;
     body.push(h("section", { class: "card" },
-      h("p", { class: "small", style: "margin:0 0 2px" }, h("strong", {}, `${info.order}番 ${info.opp.name}`), info.opp.line ? `（${info.opp.line}）` : ""),
+      h("p", { class: "small", style: "margin:0 0 2px" }, h("strong", {}, `${info.order}番 `, peekName(info.opp.id, info.opp.name)), info.opp.line ? `（${info.opp.line}）` : ""),
       h("p", { class: "muted small", style: "margin:0 0 6px" }, info.opp.hint),
       pick("配球", [["fast", "力で押す"], ["break", "変化球中心"], [null, "おまかせ"]], pl.mix, (v) => { pl.mix = v; }),
       pick("コース", [["in", "内角を攻める"], ["out", "外角中心"], [null, "おまかせ"]], pl.loc, (v) => { pl.loc = v; }),
@@ -398,7 +412,7 @@ export function liveScreen(app) {
       return b;
     }));
     body.push(h("section", { class: "card pinch-card" },
-      h("div", { class: "pinch-head" }, h("strong", {}, `⚠️ ピンチ　${info.order}番 ${info.opp.name}`), h("span", { class: "count" }, `B${st.balls} S${st.strikes}`)),
+      h("div", { class: "pinch-head" }, h("strong", {}, `⚠️ ピンチ　${info.order}番 `, peekName(info.opp.id, info.opp.name)), h("span", { class: "count" }, `B${st.balls} S${st.strikes}`)),
       h("p", { class: "muted small", style: "margin:2px 0 6px" }, info.opp.hint),
       st.log.length ? h("div", { class: "pitch-log" }, st.log.slice(-3).map((x) => h("p", {}, x.text))) : null,
       h("div", { class: "pick-row" }, h("span", { class: "pick-label" }, "球種"), pitchBtns),
@@ -410,8 +424,9 @@ export function liveScreen(app) {
 
   if (lv.phase === "result") {
     const step = fast ? 0.12 : 0.55;
+    const contextPlayers = liveContextPlayers(G, info);
     const feed = h("section", { class: "card feed" }, lv.lines.map((t, i) =>
-      h("p", { class: "feed-line", style: `animation-delay:${step * i}s` }, t)));
+      h("p", { class: "feed-line", style: `animation-delay:${step * i}s` }, linkPlayerNames(t, G, { contextPlayers }))));
     stage.append(feed);
     if (lv.bigMoment && !lv.bigMoment.shown) {
       lv.bigMoment.shown = true;
@@ -434,7 +449,7 @@ export function liveScreen(app) {
     // 指示：打席の前
     const inp = lv.input;
     body.push(h("section", { class: "card" },
-      h("p", { class: "small", style: "margin:0 0 6px" }, `${info.order}番 ${info.batter}。持ち球：${info.pitcher.pitches.join("・")}`),
+      h("p", { class: "small", style: "margin:0 0 6px" }, `${info.order}番 `, peekName(info.batterId ?? p.id, info.batter), `。持ち球：${info.pitcher.pitches.join("・")}`),
       pick("狙い球", [["fast", "直球"], ["break", "変化球"], [null, "おまかせ"]], inp.pitch, (v) => { inp.pitch = v; }),
       pick("コース", [["in", "内角"], ["out", "外角"], [null, "おまかせ"]], inp.loc, (v) => { inp.loc = v; }),
       pick("打ち方", [["aggressive", "積極的"], [null, "ふつう"], ["patient", "じっくり"]], inp.style, (v) => { inp.style = v; }),

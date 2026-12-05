@@ -10,6 +10,7 @@ import { captainBanner } from "./captain.js";
 import { mountainCampBanner } from "./mountainCamp.js";
 import { abilityName, rank, gameLine, money, appeared, isPitchStats, eraText, actionIcon, ACTION_SHORT, NEWS_ICON } from "../format.js";
 import { velocityKmh } from "../../core/hero/abilities.js";
+import { peekName, linkPlayerNames } from "../peek.js";
 
 /** 行動を選ぶ画面から：まとめて進めて、まとめの画面へ */
 export async function runBatch(app, choice, n) {
@@ -74,7 +75,7 @@ export function batchScreen(app) {
   if (res.autoRest) body.push(h("p", { class: "muted small", style: "margin:0 4px 6px" }, `疲れがたまった${res.autoRest}週は、休養にした`));
 
   // できごと（3つまで、残りは開く）
-  const banner = (n) => h("div", { class: n.type === "injury" || n.type === "danger" ? "banner red small" : "banner small" }, `${NEWS_ICON[n.type] || "📣"} ${n.text}`);
+  const banner = (n) => h("div", { class: n.type === "injury" || n.type === "danger" ? "banner red small" : "banner small" }, `${NEWS_ICON[n.type] || "📣"} `, linkPlayerNames(n.text, G, { contextPlayers: [p] }));
   const status = weeks.map((s) => s.status).filter(Boolean);
   for (const st of status) body.push(h("div", { class: "banner small" }, `📋 ${st.reason}`));
   const news = totals.news;
@@ -127,10 +128,11 @@ export function batchScreen(app) {
   const rows = weeks.map((s) => {
     const info = weekInfo(s.week);
     const shortName = p.role === "p" && s.rep.action === "special" ? "ブルペン" : (ACTION_SHORT[s.rep.action] || s.rep.action);
-    const modeNote = s.rep.mode === "hard" || (!s.rep.mode && s.rep.extra) ? "（ハード）" : s.rep.mode === "mates" ? (s.rep.mate ? `（${s.rep.mate.name}と）` : "（仲間と）") : "";
+    const modeNodes = s.rep.mode === "hard" || (!s.rep.mode && s.rep.extra) ? ["（ハード）"]
+      : s.rep.mode === "mates" ? (s.rep.mate ? ["（", peekName(s.rep.mate.id, s.rep.mate.name), "と）"] : ["（仲間と）"]) : [];
     const actNode = s.rep.forcedRest
       ? h("span", { class: "icon-label" }, "🩹 休養")
-      : h("span", { class: "icon-label" }, actionIcon(s.rep.action, 20), h("span", {}, `${shortName}${modeNote}`));
+      : h("span", { class: "icon-label" }, actionIcon(s.rep.action, 20), h("span", {}, shortName, ...modeNodes));
     return h("tr", {},
       h("td", {}, weekLabel(s.year, s.week).replace(/^\d+年目 /, "")),
       h("td", {}, h("div", { class: "batch-act-row" }, actNode, ...practiceTags(s.rep)), h("div", { class: "muted" }, perfText(s) || info.phase.name)));

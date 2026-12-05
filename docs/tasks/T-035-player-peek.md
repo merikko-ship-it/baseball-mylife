@@ -1,6 +1,6 @@
 # T-035 選手名の長押しで能力を見る（他チーム・スタメンも）
 
-- 状態：依頼中
+- 状態：完了報告あり
 - 計画の項目：テストプレイの直し（2026-12-06 ユーザーの要望）
 - 担当：Antigravity
 
@@ -34,16 +34,36 @@
 - スクロール中の指の動きで誤って開かないこと
 
 ## 完成の条件（確かめ方）
-- [ ] `npm test` がすべて通る（スタメン・ローテを出す関数を足したらそのテスト）
-- [ ] `npm run sim` が変わらない
+- [x] `npm test` がすべて通る（スタメン・ローテを出す関数を足したらそのテスト）
+- [x] `npm run sim` が変わらない
 - [ ] 375px で選手カードとチーム一覧が崩れない（確かめられなければ「375px：未確認」）
 
 ---
 
 ## 完了報告（Antigravity が書く）
 - 変えたファイル：
+  - `src/core/league/lineup.js`（読み取り専用の `teamDepthChart`・`pitcherRoleOf` を追加）
+  - `src/core/career.js`（`paInfo` に選手ID情報を追加）
+  - `src/ui/storage.js`（`DEFAULT_SETTINGS.peekHintSeen` を追加）
+  - `src/ui/peek.js`（新規：選手カードシートと長押し・クリック・右クリック委譲、文章内選手名リンク）
+  - `src/ui/screens/teamRoster.js`（新規：成績 › 球団の12球団スタメン・ローテ・一軍・二軍一覧）
+  - `src/ui/app.js`（起動時の `initPlayerPeek` と遷移時の `dismissPlayerPeek`）
+  - `src/ui/screens/tabs.js`（成績 › 球団タブ追加・初回案内・順位表リンク・ランク/先輩/新聞/設定の `data-pid`）
+  - `src/ui/screens/home.js`、`src/ui/screens/live.js`、`src/ui/screens/week.js`、`src/ui/screens/batch.js`、`src/ui/screens/rivals.js`、`src/ui/screens/dilemma.js`（各画面の選手名に `data-pid` 付与）
+  - `css/style.css`（長押しコールアウト抑止、選手カード・`.peek-sheet` `z-index: 60`、`.seg-6`、球団一覧スタイル）
+  - `index.html`（`node scripts/preload.js` で modulepreload 更新）
+  - `tests/peek.test.js`、`tests/all.js`（新規テスト追加）
 - 確かめたこと：
+  - `node scripts/preload.js --check` が最新であることを確認
+  - `npm test` が 332 件すべて成功（0 件失敗）
+  - `npm run sim`（300シーズン）が変更前と完全一致（打率.239 / 出塁.298 / 長打.384 / 得点/試合3.78 / 防御率3.47）
 - 自分で決めたこと：
+  - 既存の行動選択ボトムシートや確認ダイアログ（`.overlay`）の上からでも選手カードを重ねて開けるよう、`bottomSheet` とは別の `.peek-sheet`（`z-index: 60`）とした
+  - 主人公を長押し／クリックしたときは、タブ画面なら主人公画面（ホームまたは能力詳細）へ遷移し、試合・週のまとめ等の途中画面では進行を壊さないよう選手カードシートを表示するようにした
+  - 球団の選手一覧の行はタップ（`data-peek-tap="1"`）でも選手カードが開き、それ以外の画面ではテキスト上の左クリック／右クリック／0.45秒長押し（ボタン内は長押し／右クリック）で開くようにした
+  - 選手カードの通算成績は、`L.phase === "regular"` の間は `c + s`、ポストシーズン以降（`closeRegularSeason` で `c` へ加算済み）は `c` のみを表示し、二重計上を防いだ
 - 確認したいこと：
+  - 375px：未確認（画面なし環境のため実機・ブラウザでの見た目およびiPhone Safariの長押しコールアウト抑止は未確認）
+  - 成績タブの上部切り替えが6項目（`seg-6`）になったため、375px 幅での文字サイズや「球団」タブの配置に違和感がないかご確認をお願いします
 
 ## 確認（Claude が書く）

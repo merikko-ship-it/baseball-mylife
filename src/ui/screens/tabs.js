@@ -20,11 +20,14 @@ import { pitchChart } from "../pitchView.js";
 import { rivalsView } from "./rivals.js";
 import { statusLabel } from "../../core/hero/trust.js";
 import { canHoldMeeting, meetingPeriodLabel } from "../../core/hero/meeting.js";
+import { peekName, linkPlayerNames, findPlayerIdByName } from "../peek.js";
+import { teamRosterView } from "./teamRoster.js";
+import { heroRivals, rivalPlayer } from "../../core/hero/rivals.js";
 
 // ---------------------------------------------------------------- 成績
 
-function seg(options, current, onpick) {
-  return h("div", { class: "seg", role: "group" }, options.map(([id, label]) =>
+function seg(options, current, onpick, cls = "") {
+  return h("div", { class: "seg" + (cls ? " " + cls : ""), role: "group" }, options.map(([id, label]) =>
     h("button", { type: "button", "aria-pressed": String(id === current), onclick: () => onpick(id) }, label)));
 }
 
@@ -144,17 +147,22 @@ function yearlyStats(G) {
   return [card("年度別（一軍）", hist.length ? (pit ? pitTable : batTable)([["通算", career, true], ...hist]) : h("p", { class: "muted" }, "1年目が終わると、ここに残ります"))];
 }
 
-function standingsView(G, rec = "rec") {
+function standingsView(G, rec = "rec", onPickTeam = null) {
   const p = heroOf(G);
   return h("section", { class: "card" }, CONFIG.leagues.map((lg) => {
     const st = standings(G.L, lg.id, rec);
     return h("table", { class: "table standings" },
       h("caption", {}, leagueName(lg.id)),
       h("thead", {}, h("tr", {}, ["球団", "勝", "負", "分", "勝率", "差"].map((x) => h("th", {}, x)))),
-      h("tbody", {}, st.map((x, i) => h("tr", { class: x.teamId === p.teamId ? "me" : "" },
-        h("td", {}, h("span", { class: "team-cell" }, h("span", { class: "rank-no" }, `${i + 1}`), mascotIcon(x.teamId, 24), h("span", {}, teamShort(x.teamId)))),
-        h("td", {}, x.rec.w), h("td", {}, x.rec.l), h("td", {}, x.rec.t),
-        h("td", {}, f3(x.pct)), h("td", {}, i ? x.gb.toFixed(1) : "-")))));
+      h("tbody", {}, st.map((x, i) => {
+        const cell = h("span", { class: "team-cell" }, h("span", { class: "rank-no" }, `${i + 1}`), mascotIcon(x.teamId, 24), h("span", {}, teamShort(x.teamId)));
+        return h("tr", { class: x.teamId === p.teamId ? "me" : "" },
+          h("td", {}, onPickTeam
+            ? h("button", { type: "button", class: "team-link", onclick: () => onPickTeam(x.teamId) }, cell)
+            : cell),
+          h("td", {}, x.rec.w), h("td", {}, x.rec.l), h("td", {}, x.rec.t),
+          h("td", {}, f3(x.pct)), h("td", {}, i ? x.gb.toFixed(1) : "-"));
+      })));
   }));
 }
 
@@ -169,8 +177,24 @@ function leadersView(G, lgId, catId) {
     : `${c.name}${note}`;
   return card(head, top.length
     ? h("table", { class: "table" }, h("tbody", {}, top.map((x, i) => h("tr", { class: x.p.id === p.id ? "me" : "" },
-      h("td", {}, `${i + 1} ${x.p.name}`), h("td", { class: "muted" }, teamShort(x.p.teamId)), h("td", {}, fmt(x.value))))))
+      h("td", {}, `${i + 1} `, peekName(x.p.id, x.p.name)), h("td", { class: "muted" }, teamShort(x.p.teamId)), h("td", {}, fmt(x.value))))))
     : h("p", { class: "muted small" }, "まだありません"));
+}
+
+function peekHintBanner(app) {
+  if (!app.S.settings || app.S.settings.peekHintSeen) return null;
+  const bar = h("div", { class: "peek-hint" },
+    h("span", {}, "💡 選手名を長押しすると、能力や成績が見られます"),
+    h("button", {
+      type: "button",
+      class: "peek-hint-close",
+      "aria-label": "案内を閉じる",
+      onclick: () => {
+        app.updateSettings({ peekHintSeen: true });
+        bar.remove();
+      },
+    }, "×"));
+  return bar;
 }
 
 export function statsScreen(app, params) {
@@ -179,7 +203,9 @@ export function statsScreen(app, params) {
   const lg = params.lg ?? CONFIG.teams[heroOf(G).teamId].league;
   const cat = params.cat || (heroOf(G).role === "p" ? "era" : "avg");
   const go = (patch) => app.go("stats", { ...params, ...patch });
-  const body = [seg([["me", "自分"], ["skills", "能力"], ["standings", "順位"], ["leaders", "ランク"], ["rivals", "ライバル"]], view, (v) => go({ view: v, sub: undefined }))];
+  const body = [seg([["me", "自分"], ["skills", "能力"], ["standings", "順位"], ["leaders", "ランク"], ["team", "球団"], ["rivals", "ライバル"]], view, (v) => go({ view: v, sub: undefined, teamId: undefined }), "seg-6")];
+  const hint = peekHintBanner(app);
+  if (hint) body.push(hint);
   if (view === "me") {
     const sub = params.sub || "season";
     body.push(seg([["season", "今季"], ["years", "年度別"]], sub, (v) => go({ sub: v })));
@@ -202,7 +228,7 @@ export function statsScreen(app, params) {
       body.push(card("🎓 先輩", m
         ? [h("p", { class: "small" },
           h("span", { class: "icon-label" },
-            `${m.name}（得意：${abilityName(m.bestKey)}）`,
+            peekName(m.id, m.name), `（得意：${abilityName(m.bestKey)}）`,
             G.L?.players?.[m.id]?.captain ? itemIcon("captain", 16, { teamId: p.teamId, ariaLabel: "キャプテン", decorative: false }) : null)),
           meter("親密度", m.affinity),
           h("p", { class: "muted small", style: "margin:6px 0 0" }, "食事・自主トレ・一緒にプレーで親密度がたまり、満タンで指導を受けられる")]
@@ -217,11 +243,12 @@ export function statsScreen(app, params) {
       })));
     }
   }
+  else if (view === "team") body.push(...teamRosterView(app, G, params));
   else if (view === "rivals") body.push(...rivalsView(app, G));
   else if (view === "standings") {
     const level = params.level || "rec";
     body.push(seg([["rec", "一軍"], ["farmRec", "二軍"]], level, (v) => go({ level: v })));
-    body.push(standingsView(G, level));
+    body.push(standingsView(G, level, (tid) => go({ view: "team", teamId: tid, sub: level === "farmRec" ? "farm" : "lineup" })));
   } else {
     body.push(seg(CONFIG.leagues.map((l) => [l.id, l.name]), lg, (v) => go({ lg: v })));
     // 主人公の役割の部門を先に並べる
@@ -243,8 +270,24 @@ function shortDate(G, x) {
   return x.year === G.L.year ? `${m[2]}月第${m[3]}週` : `${m[1]}年目${m[2]}月`;
 }
 
+function paperContextPlayers(G) {
+  const p = heroOf(G);
+  const out = [p];
+  const m = p.life?.mentor && G.L?.players?.[p.life.mentor.id];
+  if (m) out.push(m);
+  const rv = heroRivals(G);
+  if (rv?.list) {
+    for (const r of rv.list) {
+      const rp = rivalPlayer(G, r);
+      if (rp) out.push(rp);
+    }
+  }
+  return out;
+}
+
 function issueFront(G, x, fast = false) {
   const p = heroOf(G);
+  const contextPlayers = paperContextPlayers(G);
   return [
     h("section", { class: "paper" },
       h("div", { class: "paper-mast" }, h("span", { class: "paper-name" }, PAPER_NAME), h("span", { class: "paper-date" }, `${weekLabel(x.year, Math.min(x.week, 40))}${x.kind === "weekly" ? "・週末号" : ""}`)),
@@ -253,17 +296,17 @@ function issueFront(G, x, fast = false) {
       (() => {
         const phrases = x.head.split(/[ 　]+/);
         const len = Math.max(...phrases.map((t) => [...t].reduce((n, c) => n + (/[\x20-\x7e]/.test(c) ? 0.6 : 1), 0)));
-        return h("h2", { class: "paper-head" + (x.pr <= 3 ? " big" : ""), style: `--head-len:${len.toFixed(1)}` }, phrases.map((t) => h("span", { class: "phrase" }, t)));
+        return h("h2", { class: "paper-head" + (x.pr <= 3 ? " big" : ""), style: `--head-len:${len.toFixed(1)}` }, phrases.map((t) => h("span", { class: "phrase" }, linkPlayerNames(t, G, { contextPlayers }))));
       })(),
       paperArtView(x, p, { fast }),
-      h("p", { class: "paper-sub" }, x.sub),
-      h("div", { class: "paper-body" }, x.body.map((t) => h("p", {}, t))),
+      h("p", { class: "paper-sub" }, linkPlayerNames(x.sub, G, { contextPlayers })),
+      h("div", { class: "paper-body" }, x.body.map((t) => h("p", {}, linkPlayerNames(t, G, { contextPlayers })))),
       (() => {
         const mEl = mascotIcon(p.teamId, 36, { pose: x.pr <= 2 ? "cheer" : "normal" });
         const mName = mascotName(p.teamId);
         return h("div", { class: mEl ? "paper-box has-mascot" : "paper-box" },
           h("div", { class: "paper-box-main" },
-            h("strong", {}, `${p.name}（${teamShort(p.teamId)}）`),
+            h("strong", {}, peekName(p.id, p.name), `（${teamShort(p.teamId)}）`),
             x.box.today ? h("div", {}, `今日：${x.box.today}`) : null,
             h("div", {}, `今季：${x.box.season}`)),
           mEl ? h("div", { class: "paper-mascot" }, mEl, mName ? h("span", { class: "paper-mascot-name" }, mName) : null) : null);
@@ -285,7 +328,11 @@ function issueInside(G, x) {
   if (x.leaders) {
     const NAME = { avg: "打率", hr: "本塁打", rbi: "打点", era: "防御率", w: "勝利", so: "奪三振" };
     out.push(card(x.leaders[0] && x.leaders[0][0] === "era" ? "📊 投手部門" : "📊 打撃部門", h("div", { class: "leaders3" }, x.leaders.map(([cat, list]) =>
-      h("div", {}, h("div", { class: "muted small" }, NAME[cat]), list.map(([name, t, v, me]) => h("div", { class: me ? "small up" : "small" }, `${String(name).split(" ")[0]} ${v}`)))))));
+      h("div", {}, h("div", { class: "muted small" }, NAME[cat]), list.map(([name, t, v, me]) => {
+        const pid = me ? p.id : findPlayerIdByName(G.L, name, t);
+        const fam = String(name).split(" ")[0];
+        return h("div", { class: me ? "small up" : "small" }, peekName(pid, fam), ` ${v}`);
+      }))))));
   }
   if (!out.length) out.push(card(null, h("p", { class: "muted small" }, "この号の中面はありません（節目の号は1面だけ残しています）")));
   return out;
@@ -318,8 +365,9 @@ export function newsScreen(app, params) {
     const PER = 8;
     const pages = Math.max(1, Math.ceil(log.length / PER));
     const page = Math.min(params.page || 0, pages - 1);
+    const contextPlayers = paperContextPlayers(G);
     body.push(card(null, log.length
-      ? log.slice(page * PER, page * PER + PER).map((n) => h("div", { class: "news-item" }, h("div", { class: "when" }, weekLabel(n.year, Math.min(n.week, 40))), `${NEWS_ICON[n.type] || ""} ${n.text}`))
+      ? log.slice(page * PER, page * PER + PER).map((n) => h("div", { class: "news-item" }, h("div", { class: "when" }, weekLabel(n.year, Math.min(n.week, 40))), `${NEWS_ICON[n.type] || ""} `, linkPlayerNames(n.text, G, { contextPlayers })))
       : h("p", { class: "muted" }, "まだ何もありません")));
     if (pages > 1) body.push(h("div", { class: "btn-row" },
       button("← 新しい", () => go({ page: page - 1 }), "btn small secondary", { disabled: page === 0 }),
@@ -413,7 +461,7 @@ export function settingsScreen(app) {
                 button("データ読み込み", () => fileInput.click(), "btn small secondary")),
             ]),
       G ? card("💾 セーブ",
-        h("p", { class: "small" }, `セーブ ${app.S.slot + 1}：${p.name}（${teamShort(p.teamId)}・${statusLabel(p)}）`),
+        h("p", { class: "small" }, `セーブ ${app.S.slot + 1}：`, peekName(p.id, p.name), `（${teamShort(p.teamId)}・${statusLabel(p)}）`),
         h("p", { class: "muted small" }, (st.lastExport ? `最後に書き出した日：${new Date(st.lastExport).toLocaleDateString("ja-JP")}` : "まだ書き出していません") + "。毎週の終わりに自動で保存されます"),
         h("div", { class: "btn-row" },
           button("書き出す", () => showExport(app, G).then(() => app.refresh()), "btn small secondary"),
