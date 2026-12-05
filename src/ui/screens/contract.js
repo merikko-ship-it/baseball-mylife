@@ -6,6 +6,7 @@ import { heroOf } from "../../core/career.js";
 import { signContract, askRaise, holdContract, refreshOldOffer } from "../../core/hero/contract.js";
 import { money } from "../format.js";
 import { avatar } from "../avatar.js";
+import { personFace } from "../people.js";
 import { tendencyList } from "../../core/league/skills.js";
 import { canHoldMeeting } from "../../core/hero/meeting.js";
 import { tendencyChip } from "../skillview.js";
@@ -35,7 +36,9 @@ export function contractScreen(app) {
     card(`📋 評価点 ${c.score}`,
       h("ul", { class: "reasons" }, c.parts.map((x) => h("li", {}, h("span", {}, x.text), h("span", { class: x.value >= 0 ? "up" : "down" }, `${x.value >= 0 ? "+" : ""}${x.value}`))))),
     h("section", { class: "card offer" },
-      h("div", { class: "muted small" }, "球団の提示額"),
+      h("div", { class: "offer-head" },
+        personFace("president", { teamId: p.teamId, expression: pct >= 10 ? "smile" : pct < 0 ? "serious" : "normal", size: 52 }),
+        h("div", { class: "muted small" }, "球団社長からの提示額")),
       h("div", { class: "offer-amount" }, money(c.offer)),
       h("div", { class: pct >= 0 ? "up" : "down" }, `今の年俸 ${money(c.before)} から ${pct >= 0 ? "+" : ""}${pct}%${c.raised ? "（増額に応じてくれた）" : ""}`),
       c.value ? h("div", { class: "muted small", style: "margin-top:4px" }, `評価に見合う年俸の目安：${money(c.value)}`) : null),

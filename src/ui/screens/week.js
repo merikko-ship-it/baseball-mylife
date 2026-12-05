@@ -5,6 +5,7 @@ import { weekLabel } from "../../core/calendar.js";
 import { heroOf, startWeek, nextGame, finishWeek, weekIsWatchable, chooseRetire } from "../../core/career.js";
 import { abilityName, statusName, conditionName, team, teamShort, gameLine, batLine, shortLine, leagueName, f3, money, appeared, isPitchStats, ACTION_ICON, CONDITION_ICON, STATUS_ICON, NEWS_ICON } from "../format.js";
 import { avatar } from "../avatar.js";
+import { personFace } from "../people.js";
 import { duelCard } from "./rivals.js";
 import { lineOps, statusLabel } from "../../core/hero/trust.js";
 import { atCap as isAtCap } from "../../core/hero/slot.js";
@@ -269,6 +270,35 @@ export function gamesScreen(app) {
 
 // ---------------------------------------------------------------- 週のまとめ
 
+function newsFace(G, p, n, year, week) {
+  const txt = n.text || "";
+  if (n.type === "coach") return personFace("coach", { teamId: p.teamId, expression: "normal", size: 40 });
+  if (n.type === "scandal") return personFace("tabloid", { seed: `scandal-${year}-${week}`, expression: "smile", size: 40 });
+  if (n.type === "goal" || n.type === "goalMiss") {
+    return personFace("manager", { teamId: p.teamId, expression: n.type === "goalMiss" ? "serious" : "smile", size: 40 });
+  }
+  if (n.type === "lesson") {
+    const mp = p.life.mentor && G.L.players[p.life.mentor.id];
+    return mp ? avatar(mp, { size: 40, condition: 3 }) : null;
+  }
+  if (n.type === "love") {
+    const target = p.life.meetOffer || p.life.partner;
+    return target ? personFace("partner", { seed: target.name, variant: target.kind, teamId: p.teamId, expression: "smile", size: 40 }) : null;
+  }
+  if (n.type === "family") {
+    return p.life.spouse ? personFace("spouse", { seed: p.life.spouse.name, variant: p.life.spouse.kind, teamId: p.teamId, expression: "smile", size: 40 }) : null;
+  }
+  if (n.type === "dilemma") {
+    if (txt.includes("密着") || txt.includes("取材")) return personFace("reporter", { seed: `rep-${year}-${week}`, expression: "smile", size: 40 });
+    if (txt.includes("監督")) return personFace("manager", { teamId: p.teamId, expression: "normal", size: 40 });
+    if (txt.includes("トレーナー")) return personFace("staff", { seed: `team-trainer-${p.teamId}`, variant: "trainer", expression: "normal", size: 40 });
+  }
+  if (txt.includes("記者") || txt.includes("取材")) {
+    return personFace("reporter", { seed: `rep-${year}-${week}`, expression: "smile", size: 40 });
+  }
+  return null;
+}
+
 export function summaryScreen(app) {
   const G = app.S.G;
   const flow = app.S.flow;
@@ -287,7 +317,13 @@ export function summaryScreen(app) {
   const ORDER = { awaken: 0, injury: 1, title: 2, lesson: 3, skill: 4, winter: 5, allStar: 6, coach: 7 };
   const news = s.news.filter((n) => n.type !== "status").sort((a, b) => (ORDER[a.type] ?? 9) - (ORDER[b.type] ?? 9));
   const room = s.status ? 2 : 3;
-  const banner = (n) => h("div", { class: n.type === "injury" ? "banner red small" : "banner small" }, `${NEWS_ICON[n.type] || "📣"} ${n.text}`);
+  const banner = (n) => {
+    const face = newsFace(G, p, n, s.year, s.week);
+    const cls = (n.type === "injury" ? "banner red" : "banner") + " small" + (face ? " banner-avatar" : "");
+    return face
+      ? h("div", { class: cls }, face, h("div", {}, `${NEWS_ICON[n.type] || "📣"} ${n.text}`))
+      : h("div", { class: cls }, `${NEWS_ICON[n.type] || "📣"} ${n.text}`);
+  };
   for (const n of news.slice(0, room)) body.push(banner(n));
   if (news.length > room) body.push(h("details", { class: "more-news" }, h("summary", {}, `ほか${news.length - room}件のできごと`), ...news.slice(room).map(banner)));
 
@@ -340,7 +376,13 @@ export function yearEndScreen(app) {
   const season = y.season;
 
   if (y.heroTitles.length) body.push(h("div", { class: "banner" }, h("strong", {}, "🏆 表彰　"), y.heroTitles.join("・")));
-  for (const n of y.news) body.push(h("div", { class: (n.type === "danger" ? "banner red" : "banner") + " small" }, `${NEWS_ICON[n.type] || "📣"} ${n.text}`));
+  for (const n of y.news) {
+    const face = newsFace(G, p, n, y.year, 40);
+    const cls = (n.type === "danger" ? "banner red" : "banner") + " small" + (face ? " banner-avatar" : "");
+    body.push(face
+      ? h("div", { class: cls }, face, h("div", {}, `${NEWS_ICON[n.type] || "📣"} ${n.text}`))
+      : h("div", { class: cls }, `${NEWS_ICON[n.type] || "📣"} ${n.text}`));
+  }
 
   // 自分の成績と、年齢による衰え
   const loss = Object.entries(y.decline || {});

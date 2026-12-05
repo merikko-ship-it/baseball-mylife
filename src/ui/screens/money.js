@@ -8,7 +8,8 @@ import {
   gearItems, canBuyGear, buyGear, canBuyCar, buyCar, spendingList, fansText, donate, socialPoints, campDef,
 } from "../../core/hero/life.js";
 import { money } from "../format.js";
-import { familyLines } from "./family.js";
+import { personFace } from "../people.js";
+import { familyView } from "./family.js";
 
 const pct = (x) => `${Math.round(x * 100)}%`;
 
@@ -28,9 +29,10 @@ function staffEffect(s) {
   return "";
 }
 
-/** 1行：名前と効き目、右に値段とボタン */
-function row(name, desc, price, action) {
+/** 1行：顔（任意）と名前・効き目、右に値段とボタン */
+function row(name, desc, price, action, icon = null) {
   return h("div", { class: "shop-row" },
+    icon,
     h("div", { class: "shop-main" }, h("div", { class: "shop-name" }, name), h("div", { class: "muted small" }, desc)),
     h("div", { class: "shop-side" }, price ? h("div", { class: "small shop-price" }, price) : null, action));
 }
@@ -69,7 +71,10 @@ export function moneyScreen(app) {
 
   // 住まい
   const cur = homeDef(life.home);
-  body.push(card(`🏠 住まい：${cur.name}`, L.homes.map((x) => {
+  const realtorTip = h("div", { class: "realtor-tip" },
+    personFace("realtor", { seed: "realtor-main", expression: "smile", size: 40 }),
+    h("div", { class: "muted small" }, "不動産屋「暮らしに合う住まいをご案内します」"));
+  body.push(card(`🏠 住まい：${cur.name}`, realtorTip, L.homes.map((x) => {
     const here = x.id === life.home;
     const c = moveCost(p, x.id);
     const price = x.price ? money(x.price) : `月${money(x.rent)}`;
@@ -85,10 +90,11 @@ export function moneyScreen(app) {
   body.push(card("👥 専属スタッフ", L.staff.map((s) => {
     const on = !!life.staff[s.id];
     const now = staffCostNow(s, G.week);
+    const face = personFace("staff", { seed: `staff-${s.id}`, variant: s.id, expression: on ? "smile" : "normal", size: 44 });
     const action = on
       ? button("やめる", act(`${s.name}との契約をやめますか？\n払った分は戻りません。`, () => dismissStaff(p, s.id)), "btn small secondary")
       : buy("雇う", canHire(p, s.id, G.week), act(`${s.name}を雇いますか？\n今年の残りの分 ${money(now)} を払います。来年の分からは、年の終わりに${money(s.perYear)}ずつ。`, () => hireStaff(p, s.id, G.week)));
-    return row(s.name + (on ? "（契約中）" : ""), staffEffect(s), `年${money(s.perYear)}`, action);
+    return row(s.name + (on ? "（契約中）" : ""), staffEffect(s), `年${money(s.perYear)}`, action, face);
   })));
 
   // 特注の道具
@@ -118,7 +124,7 @@ export function moneyScreen(app) {
     `今年の社会貢献：${Math.floor(pts * 10) / 10}点（${A.need}点で年末に社会貢献賞。寄付${A.perPoint}万円で1点、野球教室1回で1点）。これまでの寄付 ${money(g.total || 0)}`)));
 
   // 家族（L3）
-  body.push(card("👪 家族", familyLines(p).map((t) => h("p", { class: "small", style: "margin:0 0 2px" }, t))));
+  body.push(card("👪 家族", familyView(p, G.L.year)));
 
   // 決めた自主トレ先
   if (life.camp) body.push(card("🏝️ 1月の自主トレ", h("p", { class: "small", style: "margin:0" }, `${campDef(life.camp.id).name}${life.camp.star ? `（${life.camp.star.name}と）` : ""}`)));

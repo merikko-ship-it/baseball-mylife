@@ -9,6 +9,7 @@ import {
   exclusivePartner, meetingPeriodLabel, applyMeeting,
 } from "../../core/hero/meeting.js";
 import { avatar } from "../avatar.js";
+import { personFace } from "../people.js";
 import { tendencyChip } from "../skillview.js";
 
 const PHASE_TALK = {
@@ -121,7 +122,11 @@ export function meetingScreen(app, params = {}) {
           h("div", { class: "hero-name" }, "監督との面談"),
           h("div", { class: "muted small" }, `${roleLabel}の作戦の傾向（最大${max}つ）`))),
       card(null,
-        h("p", { class: "small", style: "margin:0" }, `🗣️ ${talk}`),
+        h("div", { class: "talk-row" },
+          personFace("manager", { teamId: p.teamId, expression: "normal", size: 52 }),
+          h("div", { class: "talk-body" },
+            h("div", { class: "talk-speaker" }, "監督"),
+            h("p", { class: "small", style: "margin:0" }, talk))),
         summaryBox),
       card(`📋 ${roleLabel}の作戦の傾向`,
         h("p", { class: "muted small", style: "margin-bottom:4px" }, `同時に${max}つまで選べます（0つでおまかせ）。対になる傾向は片方だけです。`),

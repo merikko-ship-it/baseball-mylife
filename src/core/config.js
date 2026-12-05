@@ -1088,6 +1088,42 @@ export const CONFIG = {
       { id: "bubblegum", label: "ガム風船", rate: 0.06 },
     ],
     marks: ["anger", "sweat", "heart", "idea", "gloom", "sparkle"],
+    people: {
+      kinds: ["manager", "coach", "reporter", "tabloid", "president", "realtor", "doctor", "staff", "partner", "spouse", "child"],
+      expressions: ["normal", "smile", "blush", "serious", "sad", "angry"],
+      outfitColors: ["#2563eb", "#0ea5e9", "#16a34a", "#f59e0b", "#ec4899", "#8b5cf6", "#334155", "#0d9488", "#e11d48", "#64748b"],
+      bgByKind: {
+        manager: "#fed7aa",
+        coach: "#ffedd5",
+        reporter: "#fef08a",
+        tabloid: "#e2e8f0",
+        president: "#cbd5e1",
+        realtor: "#dcfce7",
+        doctor: "#e0f2fe",
+        staff: "#e0f2fe",
+        partner: "#fce7f3",
+        spouse: "#fdf2f8",
+        child: "#fef9c3",
+      },
+      partnerOutfits: {
+        announcer: { outfitCategory: "formal", outfitStyle: "office-blazer", outfitColor: "#2563eb", bgColor: "#e0f2fe", wearCap: false, extras: { earrings: true } },
+        childhood: { outfitCategory: "casual", outfitStyle: "hoodie", outfitColor: "#ec709b", bgColor: "#fce7f3", wearCap: false, extras: { hairRibbon: true } },
+        shop: { outfitCategory: "work", outfitStyle: "shop-apron", outfitColor: "#d97706", bgColor: "#fef3c7", wearCap: false, extras: { headband: true } },
+        fan: { outfitCategory: "uniform", outfitStyle: "jersey-solid", outfitColor: null, bgColor: "#fef9c3", wearCap: true, extras: {} },
+        friend: { outfitCategory: "casual", outfitStyle: "cardigan", outfitColor: "#8b5cf6", bgColor: "#f3e8ff", wearCap: false, extras: { earrings: true, necklace: true } },
+      },
+      staffKinds: [
+        { id: "nutrition", outfitCategory: "work", outfitStyle: "labcoat", outfitColor: "#f8fafc", extras: { clipboard: true } },
+        { id: "trainer", outfitCategory: "casual", outfitStyle: "polo", outfitColor: "#0284c7", extras: { whistle: true } },
+        { id: "therapist", outfitCategory: "work", outfitStyle: "scrubs", outfitColor: "#0d9488", extras: {} },
+      ],
+      childStages: [
+        { id: "baby", maxAge: 2 },
+        { id: "toddler", maxAge: 6 },
+        { id: "elementary", maxAge: 12 },
+        { id: "teen", maxAge: 99 },
+      ],
+    },
   },
 };
 
