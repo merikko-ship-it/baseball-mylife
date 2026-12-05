@@ -897,3 +897,242 @@ export function pickWeekScene(G, s, p) {
 
   return null;
 }
+
+function paperArtTime(art, issue, cfg) {
+  if (typeof art.time === "string" && VALID_TIMES.has(art.time)) return art.time;
+  const sceneId = art.id || "allStar";
+  if (sceneId === "allStar" || sceneId === "tabloidCover") return "night";
+  if (sceneId === "intlStadium") return art.variant === "final" ? "night" : "day";
+  if (sceneId === "retireCeremony") return "evening";
+  if (sceneId === "clinic" || sceneId === "managerRoom") return sceneTime(issue.week, { cfg });
+  return "day";
+}
+
+/**
+ * 新聞の号（issue.art）から sceneView 用のオプションを組み立てる。
+ * 古い号などで art がなければ null を返す。
+ */
+export function paperArtSceneOpts(issue, hero, opts = {}) {
+  if (!issue || !issue.art || typeof issue.art !== "object") return null;
+  const art = issue.art;
+  const cfg = opts.cfg || CONFIG;
+  const teamId = art.teamId ?? hero?.teamId ?? 0;
+  // 過去の号は当時所属していた球団のユニフォーム・色・当時の表情で描く
+  const heroForTeam = hero ? (hero.teamId === teamId ? hero : { ...hero, teamId }) : { id: 0, teamId };
+  const isInjured = art.expr === "injured";
+  const sceneId = art.id || "allStar";
+  const seed = `paper-${issue.id ?? 0}-${issue.year ?? 1}-${issue.week ?? 0}`;
+  const time = paperArtTime(art, issue, cfg);
+
+  const base = {
+    sceneId,
+    variant: art.variant,
+    time,
+    teamId,
+    seed,
+    cfg,
+    fast: Boolean(opts.fast),
+    noAnim: Boolean(opts.noAnim),
+    className: opts.className || "paper-art",
+    ariaLabel: opts.ariaLabel || "新聞1面の挿絵",
+  };
+
+  if (art.kind === "game") {
+    return {
+      ...base,
+      pose: {
+        poseId: art.poseId || (heroForTeam.role === "p" ? "pitching" : "batting"),
+        hero: heroForTeam,
+        teamId,
+        expression: art.expr || "smile",
+        injured: isInjured,
+        pos: "center",
+      },
+    };
+  }
+
+  if (art.kind === "mascot") {
+    return {
+      ...base,
+      people: [{ pos: "center", kind: "mascot", opts: { teamId, pose: art.poseId || "cheer", seed: `${seed}-mascot`, cfg } }],
+    };
+  }
+
+  if (art.kind === "champion") {
+    return {
+      ...base,
+      people: [
+        { kind: "hero", player: heroForTeam, opts: { condition: 4, injured: false } },
+        { kind: "mascot", opts: { teamId, pose: "cheer", seed: `${seed}-mascot`, cfg } },
+      ],
+    };
+  }
+
+  if (sceneId === "intlStadium" || sceneId === "intlCeremony") {
+    const jp = cfg.intl?.japan || { color: "#1b365d", ink: "#ffffff", letter: "J" };
+    const out = { ...base, color: jp.color, ink: jp.ink, letter: jp.letter };
+    if (art.poseId) {
+      out.pose = {
+        poseId: art.poseId,
+        hero: heroForTeam,
+        color: jp.color,
+        ink: jp.ink,
+        letter: jp.letter,
+        expression: art.expr || "smile",
+        injured: isInjured,
+      };
+    }
+    return out;
+  }
+
+  if (sceneId === "clinic") {
+    return {
+      ...base,
+      people: [{ pos: "left", kind: "doctor", opts: { seed: "clinic-doctor", expression: "serious" } }],
+      pose: {
+        poseId: art.poseId || "down",
+        hero: heroForTeam,
+        teamId,
+        expression: art.expr || "injured",
+        injured: true,
+        pos: "right",
+      },
+    };
+  }
+
+  if (sceneId === "mountainCamp") {
+    const isFail = art.variant === "fail";
+    const people = [{ pos: "left", kind: "oldMaster", opts: { seed: "mountain-master", variant: "hanten", expression: isFail ? "serious" : "smile" } }];
+    if (art.poseId) {
+      return {
+        ...base,
+        people,
+        pose: {
+          poseId: art.poseId,
+          hero: heroForTeam,
+          teamId,
+          expression: art.expr || (isFail ? "injured" : "smile"),
+          injured: isInjured,
+          pos: "right",
+        },
+      };
+    }
+    people.push({ pos: "right", kind: "hero", player: heroForTeam, opts: { wearCap: false, condition: isFail ? 1 : 3, injured: false } });
+    return { ...base, people };
+  }
+
+  if (sceneId === "managerRoom") {
+    if (art.poseId === "captain") {
+      return {
+        ...base,
+        people: [{ pos: "left", kind: "manager", opts: { teamId, expression: "smile" } }],
+        pose: { poseId: "captain", hero: heroForTeam, teamId, expression: art.expr || "smile", injured: false, pos: "right" },
+      };
+    }
+    const isSad = art.actor === "managerSad";
+    return {
+      ...base,
+      people: [
+        { pos: "left", kind: "manager", opts: { teamId, expression: isSad ? "serious" : "smile" } },
+        { pos: "right", kind: "hero", player: heroForTeam, opts: { condition: isSad ? 1 : 3, injured: false } },
+      ],
+    };
+  }
+
+  if (sceneId === "tabloidCover") {
+    return {
+      ...base,
+      people: [{ kind: "tabloid", opts: { seed: `scandal-${issue.year ?? 1}-${issue.week ?? 0}`, expression: "smile" } }],
+    };
+  }
+
+  if (sceneId === "officeRoom") {
+    const pres = presidentOf(teamId);
+    return {
+      ...base,
+      people: [
+        { pos: "left", kind: "president", opts: { seed: pres.seed, teamId } },
+        { pos: "right", pose: { poseId: art.poseId || "suit", hero: heroForTeam, teamId, expression: art.expr || "normal", injured: false } },
+      ],
+    };
+  }
+
+  if (sceneId === "chapel") {
+    const spouse = heroForTeam.life?.spouse;
+    const people = spouse
+      ? [{ pos: "left", kind: "spouse", opts: { seed: spouse.name, variant: spouse.kind, teamId, expression: "smile" } }]
+      : [];
+    return {
+      ...base,
+      people,
+      pose: { poseId: art.poseId || "wedding", hero: heroForTeam, teamId, expression: art.expr || "smile", injured: false, pos: spouse ? "right" : "center" },
+    };
+  }
+
+  if (sceneId === "retireCeremony") {
+    return {
+      ...base,
+      variant: art.variant || (heroForTeam.role === "p" ? "pitcher" : "batter"),
+      pose: { poseId: art.poseId || "retire", hero: heroForTeam, teamId, expression: art.expr || "smile", injured: false, pos: "center" },
+    };
+  }
+
+  if (sceneId === "allStar") {
+    if (art.actor === "heroMascotWave") {
+      return {
+        ...base,
+        people: [
+          { kind: "hero", player: heroForTeam, opts: { condition: 4, injured: false } },
+          { kind: "mascot", opts: { teamId, pose: "wave", seed: `${seed}-mascot`, cfg } },
+        ],
+      };
+    }
+    if (art.poseId) {
+      return {
+        ...base,
+        pose: { poseId: art.poseId, hero: heroForTeam, teamId, expression: art.expr || "smile", injured: isInjured, pos: "center" },
+      };
+    }
+    return {
+      ...base,
+      people: [{ kind: "hero", player: heroForTeam, opts: { condition: 4, injured: false } }],
+    };
+  }
+
+  if (sceneId === "farmField") {
+    if (art.poseId) {
+      return {
+        ...base,
+        pose: { poseId: art.poseId, hero: heroForTeam, teamId, expression: art.expr || "normal", injured: isInjured, pos: "center" },
+      };
+    }
+    return {
+      ...base,
+      people: [{ kind: "hero", player: heroForTeam, opts: { condition: art.expr === "sad" ? 1 : 2, injured: false } }],
+    };
+  }
+
+  if (sceneId === "nursery") {
+    const people = spouseScenePeople(heroForTeam, true);
+    if (!people.length) people.push({ kind: "hero", player: heroForTeam, opts: { wearCap: false, condition: 3, injured: false } });
+    return { ...base, people };
+  }
+
+  if (art.poseId) {
+    return {
+      ...base,
+      pose: { poseId: art.poseId, hero: heroForTeam, teamId, expression: art.expr || "normal", injured: isInjured, pos: "center" },
+    };
+  }
+  return {
+    ...base,
+    people: [{ kind: "hero", player: heroForTeam, opts: { condition: art.expr === "sad" ? 1 : 3, injured: false } }],
+  };
+}
+
+/** 新聞1面の挿絵（DOM があれば要素、Node 等や asString: true なら HTML 文字列、art なしなら null） */
+export function paperArtView(issue, hero, opts = {}) {
+  const sceneOpts = paperArtSceneOpts(issue, hero, opts);
+  if (!sceneOpts) return null;
+  return sceneView(opts.asString ? { ...sceneOpts, asString: true } : sceneOpts);
+}

@@ -19,6 +19,15 @@ const P_NAME = { w: "勝", so: "奪三振", sv: "セーブ", hld: "ホールド"
 const teamShort = (id) => CONFIG.teams[id].nickname;
 const family = (name) => String(name).split(" ")[0];
 
+/** 不要な undefined キーを除いた小さな art メタ情報を組み立てる（DOM・SVG 文字列なし） */
+function compactArt(obj) {
+  const out = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (v !== undefined && v !== null) out[k] = v;
+  }
+  return out;
+}
+
 function paper(G) {
   if (!G.paper) G.paper = { seq: 0, issues: [], archive: [] };
   return G.paper;
@@ -119,11 +128,12 @@ export function gameIssue(G, game) {
   const won = mine > theirs, tie = mine === theirs;
   const nm = family(p.name);
   const score = `${mine}-${theirs}`;
-  let pr = 9, head, sub, body;
+  let pr = 9, head, sub, body, art;
 
   if (f.pitched) {
     ({ pr, head, sub, body } = pitchStory(rng, p, line, f, { nm, my, opp, score, won, tie }));
     if (pr !== 8 && f.milestones && f.milestones.length) body.push(`この日、${f.milestones.join("・")}に到達した。`);
+    art = compactArt({ kind: "game", id: "allStar", poseId: "pitching", teamId: p.teamId, expr: line.l && line.r >= 5 ? "sad" : undefined });
   } else if (f.walkoff) {
     pr = 2;
     head = f.walkoffHr ? `${nm} サヨナラ弾！` : pick(rng, [`${nm} サヨナラ打！`, `${nm} 劇的サヨナラ！`]);
@@ -131,36 +141,44 @@ export function gameIssue(G, game) {
     body = [`${my}は${r.innings}回裏、${nm}が試合を決めた。`,
       f.walkoffHr ? "打球はそのままスタンドへ。ダイヤモンドを回る間、ベンチの仲間が本塁で待ち構えた。" : pick(rng, ["打球が外野を転がる間に走者がかえり、ベンチから仲間が飛び出した。", "スタンドが総立ちになる一打だった。"]),
       `${nm}「みんなが回してくれた打席。打つしかなかった」`];
+    art = compactArt({ kind: "game", id: "allStar", poseId: f.walkoffHr ? "homerun" : "batting", teamId: p.teamId });
   } else if (f.firstHr || f.firstHit) {
     pr = 3;
     head = f.firstHr ? `${nm} プロ初アーチ！` : `${nm} プロ初安打！`;
     sub = f.firstHr ? `記念の一発で${won ? "チームの勝利に貢献" : "存在感"}` : `${won ? "チームも" + score + "で勝利" : "苦しい試合で光った一本"}`;
     body = [`${nm}が待望の${f.firstHr ? "プロ初本塁打" : "プロ初安打"}を記録した。`, `ボールは${pick(rng, ["ベンチに届けられ", "記念にもらい受け"])}、「一生の宝物です」と笑顔を見せた。`, `チームは${opp}に${score}で${won ? "勝利" : tie ? "引き分け" : "敗れた"}。`];
+    art = compactArt({ kind: "game", id: "allStar", poseId: f.firstHr ? "homerun" : "batting", teamId: p.teamId });
   } else if (line.h >= 3 || line.hr >= 2) {
     pr = 5;
     head = line.hr >= 2 ? `${nm} ${line.hr}発！ 止まらない` : `${nm} ${line.h}安打 猛打賞`;
     sub = won ? (mine - theirs >= 3 ? `${my}、${opp}に${score}で快勝` : `${my}、${opp}との接戦を${score}で制す`) : `${my}は${score}で${tie ? "引き分け" : "惜敗"}`;
     body = [`${nm}が${line.ab}打数${line.h}安打${line.rbi ? `${line.rbi}打点` : ""}と大当たり。`, pick(rng, ["「ボールがよく見えている」と手ごたえを口にした。", "首脳陣も「今は何を投げられても打つ」と舌を巻いた。"]), `チームは${opp}に${score}で${won ? "勝利" : tie ? "引き分け" : "敗れた"}。`];
+    art = compactArt({ kind: "game", id: "allStar", poseId: line.hr >= 2 ? "homerun" : "batting", teamId: p.teamId });
   } else if (f.goAhead && won) {
     pr = 6;
     head = pick(rng, [`${nm} 決勝打`, `${nm}の一打で勝ち越し`]);
     sub = `${my}、${opp}に${score}`;
     body = [`同点の場面で${nm}が勝ち越しの一打を放った。`, "このリードを投手陣が守り切った。", `${nm}「つなぐ気持ちで打席に入った」`];
+    art = compactArt({ kind: "game", id: "allStar", poseId: "batting", teamId: p.teamId });
   } else if (f.milestones && f.milestones.length) {
     pr = 8;
     head = `${nm} ${f.milestones[0]}`;
     sub = `節目の記録に到達`;
     body = [`${nm}が${f.milestones[0]}に到達した。`, "「通過点。もっと積み上げたい」と前を向いた。", `チームは${opp}に${score}で${won ? "勝利" : tie ? "引き分け" : "敗れた"}。`];
+    art = compactArt({ kind: "game", id: "allStar", poseId: String(f.milestones[0]).includes("本塁打") ? "homerun" : "batting", teamId: p.teamId });
   } else {
     head = won ? pick(rng, [`${my} ${opp}を下す`, `${my}、${score}で白星`]) : tie ? `${my} ${opp}と引き分け` : pick(rng, [`${my} ${opp}に敗れる`, `${my}、あと一本が出ず`]);
     sub = `${nm}は${line.pa ? `${line.ab}打数${line.h}安打` : "出番なし"}`;
     body = [`${my}は${opp}と対戦し、${score}で${won ? "勝利" : tie ? "引き分け" : "敗れた"}。`, line.pa ? `${nm}は${line.ab}打数${line.h}安打${line.rbi ? `${line.rbi}打点` : ""}。` : `${nm}に出番はなかった。`];
+    art = !line || !line.pa
+      ? compactArt({ kind: "mascot", id: "allStar", teamId: p.teamId })
+      : compactArt({ kind: "game", id: "allStar", poseId: line.hr > 0 ? "homerun" : "batting", teamId: p.teamId });
   }
   // 記録は見出しにならなくても記事に添える
   if (!f.pitched && pr !== 8 && f.milestones && f.milestones.length) body.push(`この日、${f.milestones.join("・")}に到達した。`);
 
   const issue = {
-    id, kind: "game", year: L.year, week: G.week, pr, head, sub, body,
+    id, kind: "game", year: L.year, week: G.week, pr, head, sub, body, art,
     box: heroBox(p, line),
     scores: (game.dayScores || []).map((x) => [x.away, x.as, x.home, x.hs]),
     standings: compactStandings(L, CONFIG.teams[p.teamId].league),
@@ -190,7 +208,7 @@ export function weeklyIssue(G, sum) {
   const rng = seeded(id + L.year * 1000);
   const nm = family(p.name), my = teamShort(p.teamId);
   const lg = CONFIG.teams[p.teamId].league;
-  let pr = 9, head, sub, body;
+  let pr = 9, head, sub, body, art;
   const st = sum.status;
   const news = sum.news || [];
   const champ = L.post && L.post.done && L.post.champion !== null && sum.week >= 35 ? L.post.champion : null;
@@ -212,21 +230,27 @@ export function weeklyIssue(G, sum) {
     head = `${nm} ${teamShort(trade.to)}へ電撃移籍`;
     sub = `${teamShort(trade.from)}から新天地へ`;
     body = [`${teamShort(trade.from)}の${nm}が、トレードで${teamShort(trade.to)}に移籍することが決まった。`, pick(rng, ["「チャンスをくれた球団に、結果で応えたい」と決意を語った。", `「${teamShort(trade.from)}のファンには感謝しかない」と別れを惜しんだ。`])];
+    art = compactArt({ kind: "scene", id: "draft", poseId: "suit", teamId: trade.to });
   } else if (myTitles.length) {
     pr = 3;
     head = myTitles.length > 1 ? `${nm} ${myTitles[0]}など${myTitles.length}冠` : `${nm} ${myTitles[0]}`;
     sub = `日本一は${teamShort(champ)}`;
     body = [`今季の表彰で、${nm}は${myTitles.join("・")}に輝いた。`, `日本シリーズは${teamShort(champ)}が制した。${my}は来季の巻き返しを誓う。`];
+    art = compactArt({ kind: "scene", id: "allStar", poseId: "suit", teamId: p.teamId });
   } else if (champ !== null && sum.week === 35) {
     pr = 1;
     head = champ === p.teamId ? `${my}、歓喜の日本一！` : `${teamShort(champ)}が日本一`;
     sub = champ === p.teamId ? `${nm}も歓喜の輪に` : `${my}の挑戦は来季へ`;
     body = champ === p.teamId ? [`${my}が日本シリーズを制し、日本一に輝いた。`, `${nm}は「このチームで勝てて本当によかった」と声を震わせた。`] : [`日本シリーズは${teamShort(champ)}が制した。`, `${my}は来季の巻き返しを誓う。`];
+    art = champ === p.teamId
+      ? compactArt({ kind: "champion", id: "allStar", teamId: p.teamId })
+      : compactArt({ kind: "mascot", id: "allStar", teamId: champ });
   } else if (title) {
     pr = 3;
     head = `${nm} ${title.text.replace("を獲得！", "")}獲得！`;
     sub = "シーズンの表彰が決まる";
     body = [`今季の表彰が発表され、${nm}が${title.text.replace("を獲得！", "")}に輝いた。`, "「支えてくれた人たちに感謝したい」と喜びを語った。"];
+    art = compactArt({ kind: "scene", id: "allStar", poseId: "suit", teamId: p.teamId });
   } else if (intl || intlNews) {
     const sel = intl ? intl.heroSelected : Boolean(intlNews && intlNews.selected);
     const pl = intl ? intl.placement : (intlNews && intlNews.placement) || "group";
@@ -234,6 +258,8 @@ export function weeklyIssue(G, sum) {
     const recStr = intl ? `${intl.wins}勝${intl.losses}敗${intl.ties ? `${intl.ties}分` : ""}` : "";
     if (sel) {
       pr = pl === "champion" ? 2 : 3;
+      const isFinal = pl === "champion" || pl === "runnerUp";
+      art = compactArt({ kind: "scene", id: isFinal ? "intlStadium" : "intlCeremony", variant: isFinal ? "final" : undefined, poseId: "nationalTeam", teamId: p.teamId });
       if (pl === "champion") {
         head = `侍 ${nm} 世界一に貢献！`;
         sub = `日本代表が国際大会を制覇${recStr ? `（${recStr}）` : ""}`;
@@ -252,12 +278,14 @@ export function weeklyIssue(G, sum) {
       head = pl === "champion" ? "日本代表が国際大会で世界一！" : `日本代表は${plLabel}`;
       sub = `${nm}は選出外「次は選ばれる選手に」`;
       body = [`4年に一度の国際大会が行われ、日本代表は${plLabel}${recStr ? `（${recStr}）` : ""}で大会を終えた。`, `${nm}は「悔しさをバネにシーズンで結果を出したい」と前を向いた。`];
+      art = compactArt({ kind: "scene", id: "intlStadium", variant: "group", teamId: p.teamId });
     }
   } else if (awaken) {
     pr = 4;
     head = `${nm} 覚醒`;
     sub = "首脳陣も驚く変身ぶり";
     body = [`${nm}の動きが見違えるように変わった。`, awaken.text.replace("覚醒！ ", "") + "。", "コーチ「何かをつかんだようだ」"];
+    art = compactArt({ kind: "scene", id: "allStar", poseId: "awaken", teamId: p.teamId });
   } else if (cap) {
     const appointed = cap.action === "appointed";
     pr = appointed ? 4 : 5;
@@ -266,12 +294,16 @@ export function weeklyIssue(G, sum) {
     body = appointed
       ? [`${my}の新キャプテンに${nm}が就任した。`, "「チームを引っ張るつもりで戦いたい」と力を込めた。"]
       : [`${nm}が${my}のキャプテンから外れることになった。`, cap.nextName ? `後任は${cap.nextName}が務める。` : "「自分のプレーに集中して貢献したい」と語った。"];
+    art = appointed
+      ? compactArt({ kind: "scene", id: "managerRoom", poseId: "captain", teamId: p.teamId })
+      : compactArt({ kind: "scene", id: "managerRoom", teamId: p.teamId, actor: "managerSad" });
   } else if (scandal) {
     pr = 6;
     const what = scandal.text.match(/「(.+?)」/)[1];
     head = `${nm} ${what}報道`;
     sub = "球団は事実関係を確認中";
     body = [`${my}の${nm}について、一部週刊誌が「${what}」を報じた。`, pick(rng, ["球団関係者は「本人から話を聞く」とコメントした。", "チーム内からは「今は野球に集中してほしい」との声も。"])];
+    art = compactArt({ kind: "scene", id: "tabloidCover", teamId: p.teamId });
   } else if (st && up) {
     pr = 4;
     const rp = p.role === "p" && p.life.pitchRole === "rp";
@@ -280,11 +312,15 @@ export function weeklyIssue(G, sum) {
         : st.to === "core" ? (p.role !== "p" ? `${nm} 中軸に座る` : rp ? `${nm} 守護神に指名` : `${nm} エースの座へ`) : `${nm} 支配下登録`;
     sub = st.reason;
     body = [`${nm}が${st.reason.replace("！", "")}。`, pick(rng, ["「ここからが勝負」と表情を引き締めた。", "首脳陣は「結果を出し続ければ使う」と期待を込めた。"])];
+    art = compactArt({ kind: "game", id: "allStar", poseId: p.role === "p" ? "pitching" : "batting", teamId: p.teamId });
   } else if (injury || (st && !up)) {
     pr = 7;
     head = injury ? `${nm} 無念の離脱` : `${nm} 二軍で再調整`;
     sub = injury ? injury.text : st.reason;
     body = injury ? [`${nm}が${injury.text.replace("ケガ", "けが")}で離脱することになった。`, "「早く戻れるように、できることをやる」と前を向いた。"] : [`${nm}が${st.reason}。`, "「もう一度、はい上がる」と巻き返しを誓った。"];
+    art = injury
+      ? compactArt({ kind: "scene", id: "clinic", poseId: "down", teamId: p.teamId, expr: "injured" })
+      : compactArt({ kind: "scene", id: "farmField", teamId: p.teamId, expr: "sad" });
   } else {
     if (rival) return rivalIssue(G, P, id, rng, sum, rival, nm, my, lg);
     // 球団・リーグの話題
@@ -300,10 +336,19 @@ export function weeklyIssue(G, sum) {
       sub = sum.week < 9 ? "キャンプ・オープン戦で競争" : "オフも汗を流す";
       body = [`${my}の選手たちが${sum.week < 9 ? "開幕に向けて" : "来季に向けて"}汗を流している。`, `${nm}も「やることをやるだけ」と練習に打ち込んだ。`];
     }
+    if (news.some((n) => n.type === "allStar")) {
+      art = compactArt({ kind: "scene", id: "allStar", teamId: p.teamId, actor: "heroMascotWave" });
+    } else if (news.some((n) => n.type === "contract")) {
+      art = compactArt({ kind: "scene", id: "officeRoom", poseId: "suit", teamId: p.teamId });
+    } else if (news.some((n) => n.type === "family" && String(n.text || "").includes("生まれた"))) {
+      art = compactArt({ kind: "scene", id: "nursery", teamId: p.teamId });
+    } else {
+      art = compactArt({ kind: "mascot", id: sum.week >= 9 && sum.week <= 33 ? "allStar" : "farmField", teamId: p.teamId });
+    }
   }
 
   const issue = {
-    id, kind: "weekly", year: L.year, week: sum.week, pr, head, sub, body,
+    id, kind: "weekly", year: L.year, week: sum.week, pr, head, sub, body, art,
     box: heroBox(p, null),
     standings: compactStandings(L, lg),
     leaders: leaderBox(L, lg, p),
@@ -318,30 +363,35 @@ function rivalIssue(G, P, id, rng, sum, n, nm, my, lg) {
   const R = p.life.rivals, d = R && R.list.find((x) => x.kind === "duel");
   const rv = n.big === "series" ? (n.text.match(/ライバルの(.+?)の/) || [])[1] || "ライバル" : d ? d.name : "ライバル";
   const rf = family(rv);
-  let head, sub, body;
+  let head, sub, body, art;
   if (n.big === "hr") {
     head = `宿命の対決 ${nm}、${rf}から一発`;
     sub = "同期のライバルを打ち砕く";
     body = [`${nm}が、同じ年にプロ入りした${rv}からホームランを放った。`, pick(rng, ["「あいつの球だけは打ちたかった」と笑みを見せた。", "「次も打つ。向こうもそう思ってるはず」と火花を散らした。"])];
+    art = compactArt({ kind: "game", id: "allStar", poseId: "homerun", teamId: p.teamId });
   } else if (n.big === "pk") {
     head = `宿命の対決 ${nm}、${rf}を三振に`;
     sub = "同期のライバルをねじ伏せる";
     body = [`${nm}が、同じ年にプロ入りした${rv}から三振を奪った。`, pick(rng, ["「あいつにだけは打たれたくない」と言い切った。", "マウンドで小さくガッツポーズを見せた。"])];
+    art = compactArt({ kind: "game", id: "allStar", poseId: "pitching", teamId: p.teamId });
   } else if (n.big === "phr") {
     head = `${nm}、${rf}に痛恨の一発`;
     sub = "宿命の対決は完敗";
     body = [`${nm}が、同じ年にプロ入りした${rv}に本塁打を浴びた。`, "「あの1球だけは悔やんでも悔やみきれない」と唇をかんだ。"];
+    art = compactArt({ kind: "game", id: "allStar", poseId: "pitching", teamId: p.teamId, expr: "sad" });
   } else if (n.big === "k") {
     head = `${nm}、${rf}に${n.streak}打席連続三振`;
     sub = "宿命の対決は完敗";
     body = [`${nm}が${rv}の前に${n.streak}打席連続で三振に倒れた。`, "「完全にやられた。このままでは終われない」と唇をかんだ。"];
+    art = compactArt({ kind: "game", id: "allStar", poseId: "batting", teamId: p.teamId, expr: "sad" });
   } else {
     head = `${nm}と${rf}、宿命の対決へ`;
     sub = n.text.replace(/！$/, "");
     body = [`${n.text.replace("！", "。")}`, "同じ年にプロ入りした2人が、大舞台でぶつかる。"];
+    art = compactArt({ kind: "game", id: "allStar", poseId: p.role === "p" ? "pitching" : "batting", teamId: p.teamId });
   }
   const issue = {
-    id, kind: "weekly", year: L.year, week: sum.week, pr: 5, head, sub, body,
+    id, kind: "weekly", year: L.year, week: sum.week, pr: 5, head, sub, body, art,
     box: heroBox(p, null),
     standings: compactStandings(L, lg),
     leaders: leaderBox(L, lg, p),
@@ -369,8 +419,12 @@ export function captainIssue(G, opts = {}) {
     ? [`${my}は${nm}を今季のキャプテンに指名した。`, `${nm}「任されたからには、勝利のために先頭に立つ」`]
     : [`${my}の${nm}がキャプテンを外れた。`, opts.nextName ? `新しいキャプテンには${opts.nextName}が就任する。` : "チームは新たな体制でシーズンに臨む。"];
 
+  const art = appointed
+    ? compactArt({ kind: "scene", id: "managerRoom", poseId: "captain", teamId: tId })
+    : compactArt({ kind: "scene", id: "managerRoom", teamId: tId, actor: "managerSad" });
+
   const issue = {
-    id, kind: "captain", year: L.year, week: G.week, pr, head, sub, body,
+    id, kind: "captain", year: L.year, week: G.week, pr, head, sub, body, art,
     box: heroBox(p, null),
     standings: compactStandings(L, lg),
     leaders: leaderBox(L, lg, p),
@@ -430,8 +484,14 @@ export function mountainCampIssue(G, res) {
     ];
   }
 
+  const art = res.success
+    ? compactArt({ kind: "scene", id: "mountainCamp", variant: "success", teamId: p.teamId })
+    : res.penalty === "injury"
+      ? compactArt({ kind: "scene", id: "mountainCamp", variant: "fail", poseId: "down", teamId: p.teamId, expr: "injured" })
+      : compactArt({ kind: "scene", id: "mountainCamp", variant: "fail", teamId: p.teamId, expr: "sad" });
+
   const issue = {
-    id, kind: "mountainCamp", year: L.year, week: G.week, pr, head, sub, body,
+    id, kind: "mountainCamp", year: L.year, week: G.week, pr, head, sub, body, art,
     box: heroBox(p, null),
     standings: compactStandings(L, lg),
     leaders: leaderBox(L, lg, p),

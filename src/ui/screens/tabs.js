@@ -15,6 +15,7 @@ import { showExport, importDialog } from "./title.js";
 import { skillTable, tendencyTable } from "../skillview.js";
 import { PAPER_NAME, issueList } from "../../core/newspaper.js";
 import { potentialCard } from "./home.js";
+import { paperArtView } from "../scene.js";
 import { pitchChart } from "../pitchView.js";
 import { rivalsView } from "./rivals.js";
 import { statusLabel } from "../../core/hero/trust.js";
@@ -242,7 +243,7 @@ function shortDate(G, x) {
   return x.year === G.L.year ? `${m[2]}月第${m[3]}週` : `${m[1]}年目${m[2]}月`;
 }
 
-function issueFront(G, x) {
+function issueFront(G, x, fast = false) {
   const p = heroOf(G);
   return [
     h("section", { class: "paper" },
@@ -254,6 +255,7 @@ function issueFront(G, x) {
         const len = Math.max(...phrases.map((t) => [...t].reduce((n, c) => n + (/[\x20-\x7e]/.test(c) ? 0.6 : 1), 0)));
         return h("h2", { class: "paper-head" + (x.pr <= 3 ? " big" : ""), style: `--head-len:${len.toFixed(1)}` }, phrases.map((t) => h("span", { class: "phrase" }, t)));
       })(),
+      paperArtView(x, p, { fast }),
       h("p", { class: "paper-sub" }, x.sub),
       h("div", { class: "paper-body" }, x.body.map((t) => h("p", {}, t))),
       (() => {
@@ -298,7 +300,7 @@ export function newsScreen(app, params) {
   const body = [seg([["front", "1面"], ["inside", "中面"], ["back", "過去の号"], ["log", "できごと"]], view, (v) => go({ view: v, page: 0 }))];
   if (view === "front" || view === "inside") {
     if (!cur) body.push(card(null, h("p", { class: "muted" }, "まだ新聞は出ていません。一軍の試合に出た日と、毎週末に発行されます。")));
-    else body.push(...(view === "front" ? issueFront(G, cur) : issueInside(G, cur)));
+    else body.push(...(view === "front" ? issueFront(G, cur, app.S?.settings?.speed === "fast") : issueInside(G, cur)));
   } else if (view === "back") {
     // 7号ずつ
     const PER = 7;
