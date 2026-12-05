@@ -7,6 +7,7 @@ import { heroKeys, abilityLabel } from "./abilities.js";
 import { teachFrom, eventRaise } from "./events.js";
 import { isCaptain } from "./captain.js";
 import { ensureIntl } from "./intl.js";
+import { ensureItems } from "./items.js";
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const round10 = (v) => Math.round(v / 10) * 10;
@@ -23,7 +24,7 @@ export function ensureLife(p, cfg = CONFIG) {
   if (!Array.isArray(life.gear)) life.gear = [];
   if (!Array.isArray(life.cars)) life.cars = [];
   if (!life.mates || typeof life.mates !== "object") life.mates = {};
-  if (life.legendNote == null) life.legendNote = false;
+  ensureItems(p);
   if (life.multiYear === undefined) life.multiYear = null;
   if (!life.encounters || typeof life.encounters !== "object") life.encounters = {};
   if (life.encounterPending === undefined) life.encounterPending = null;

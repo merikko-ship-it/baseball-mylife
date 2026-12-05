@@ -1313,6 +1313,38 @@ export const CONFIG = {
       ],
     },
   },
+  items: {
+    maxStack: 5,
+    maxUsesPerWeek: 1,
+    gift: { minFans: 5000, chance: 0.03, pool: ["drink", "protein"] },
+    keyItems: [
+      { id: "legendNote", name: "伝説の練習ノート", svgId: "legendNote", emoji: "📓", desc: "秘境の特訓で使うと成功率が95%になる（使うとなくなる・1冊まで）", source: "先輩の最後の教え・ウインターリーグの大活躍", consumable: true, effect: { mountainCampSuccess: true } },
+      { id: "captainBand", name: "主将の腕章", svgId: "captain", emoji: "🎖️", desc: "監督の信頼度が下がるときの幅 ×0.8", source: "キャプテンに任命されたとき", effect: { trustLossMul: 0.8 } },
+      { id: "intlMedal", name: "代表の金メダル", svgId: "intl-goldMedal", emoji: "🥇", desc: "やる気が下がる速さ ×0.8", source: "国際大会で優勝したとき", effect: { motivationDropMul: 0.8 } },
+      { id: "championRing", name: "日本一のリング", svgId: null, emoji: "💍", desc: "練習の伸び ×1.02", source: "ポストシーズンで優勝したとき（1つ目だけ）", effect: { growthMul: 1.02 } },
+      { id: "rookieBall", name: "初ヒットのボール", svgId: "milestoneBall", svgNumber: 1, emoji: "⚾", desc: "一軍で初安打（投手は初勝利か初セーブ）を記念した思い出の品", source: "一軍で初安打（投手は初勝利か初セーブ）のとき", effect: {} },
+    ],
+    consumables: [
+      { id: "drink", name: "栄養ドリンク", emoji: "🥤", price: 30, desc: "使った週：疲労 −20", effect: { fatigue: -20 } },
+      { id: "protein", name: "プロテイン", emoji: "🥛", price: 50, desc: "使った週：練習の伸び ×1.2", effect: { growthMul: 1.2 } },
+      { id: "massage", name: "マッサージ券", emoji: "💆", price: 80, desc: "使った週：疲労 −40、体調が1段上がる確率 30%", effect: { fatigue: -40, conditionUpChance: 0.3 } },
+      { id: "charm", name: "必勝祈願のお守り", emoji: "🧧", price: 100, desc: "使ってから4週：ケガのしやすさ ×0.7", effect: { injuryMul: 0.7, durationWeeks: 4 } },
+    ],
+    shelf: {
+      collapseAt: 8,
+      milestones: {
+        f: [
+          { key: "h", label: "安打", list: [500, 1000, 1500, 2000, 2500, 3000] },
+          { key: "hr", label: "本塁打", list: [100, 200, 300, 400, 500, 600, 700, 800] },
+        ],
+        p: [
+          { key: "w", label: "勝", list: [50, 100, 150, 200] },
+          { key: "so", label: "奪三振", list: [500, 1000, 1500, 2000, 2500, 3000] },
+          { key: "sv", label: "セーブ", list: [100, 200, 250, 300] },
+        ],
+      },
+    },
+  },
 };
 
 /** 球団の正式名（例：札幌オーロラーズ） */

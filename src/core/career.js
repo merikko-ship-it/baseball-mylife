@@ -34,6 +34,7 @@ import { ensureAllCaptains, reviewSpringCampCaptains, expireCaptainOffer, checkC
 import { isIntlWeek, intlStageLabel, createIntlTournament, playIntlSingleGameIter, finalizeIntlTournament } from "./hero/intl.js";
 import { ensureRivals, noteDuel, rivalSide, trackRivalStarts, weeklyRivals, rivalsYearEnd, rivalsAfterOff } from "./hero/rivals.js";
 import { monthlyCosts, checkRent, renewStaff, weeklyFans, yearEndFans, yearEndLife, openCampChoice, settleCamp, finishCamp, socialAward } from "./hero/life.js";
+import { giveKeyItem, weeklyFanGift } from "./hero/items.js";
 
 const EXHIBITION_GAMES = 4; // オープン戦の週の試合数
 
@@ -483,6 +484,10 @@ function* gameGen(G, interactive, live, cfg) {
         games.push({ home: g.home, away: g.away, stage: g.series.stage, ...summarize(g.res), heroLine: per });
       }
     }
+    if (L.post.done && L.post.champion === p.teamId) {
+      const ringNews = giveKeyItem(G, "championRing", { from: `${L.year}年日本一` }, cfg);
+      if (ringNews) ws.news.push(ringNews);
+    }
     out = { kind, level: "post", games, result: null };
   }
 
@@ -517,7 +522,16 @@ function* gameGen(G, interactive, live, cfg) {
   delete line.leadBy;
   delete line.lastPA;
   out.heroLine = line;
-  if (out.facts) gameIssue(G, out);
+  if (out.facts) {
+    gameIssue(G, out);
+    if (!pitcher && out.facts.firstHit) {
+      const ballNews = giveKeyItem(G, "rookieBall", { from: "一軍初安打" }, cfg);
+      if (ballNews) ws.news.push(ballNews);
+    } else if (pitcher && (out.facts.firstWin || out.facts.firstSave)) {
+      const ballNews = giveKeyItem(G, "rookieBall", { from: out.facts.firstWin ? "一軍初勝利" : "一軍初セーブ" }, cfg);
+      if (ballNews) ws.news.push(ballNews);
+    }
+  }
   ws.gamesLeft--;
   ws.games.push(out);
   return out;
@@ -608,6 +622,7 @@ export function finishWeek(G, cfg = CONFIG) {
   let activeG = 0, farmG = 0;
   for (const g of ws.games) { if (g.level === "active" || g.level === "post") activeG += g.heroLine ? g.heroLine.games || 0 : 0; else if (g.level === "farm") farmG += g.heroLine ? g.heroLine.games || 0 : 0; }
   news.push(...weeklyFans(p, activeG, farmG, cfg));
+  news.push(...weeklyFanGift(G, null, cfg, { year: L.year, week: G.week }));
   const money = payMonth(G, info, cfg, news);
   const summary = { year: L.year, week: G.week, rep, perf: ws.perf, games: ws.games, trust, status, news, money, awakening: ev.awakening, yearEnd: null, duels: ws.duels || [] };
   if (intlSummaryData) summary.intl = intlSummaryData;

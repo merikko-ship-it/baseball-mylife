@@ -33,6 +33,9 @@ import { mountainCampTodo } from "./mountainCamp.js";
 import { encounterTodo } from "./encounter.js";
 import { weeksLeftInPhase } from "../../core/batch.js";
 import { partnerOf, traitDef, dateOptions } from "../../core/hero/family.js";
+import {
+  consumableDefs, consumableCount, canUseConsumable, hasUsableConsumable, useConsumable, activeEffects,
+} from "../../core/hero/items.js";
 import { peekName } from "../peek.js";
 
 const COND_CHIP = ["red", "red", "gray", "green", "gold"];
@@ -518,6 +521,49 @@ function actionEffect(a, p) {
   return Object.keys(a.grows).map((k) => abilityName(k)).join("・") + "が伸びる" + (a.injuryMul ? "。ケガをしやすい" : "");
 }
 
+function openItemUseSheet(app) {
+  const G = app.S.G;
+  const p = heroOf(G);
+  const owned = consumableDefs().filter((d) => consumableCount(p, d.id) > 0);
+  if (!owned.length) return;
+
+  let sheet;
+  const rows = h("div", { class: "item-use-list" }, owned.map((d) => {
+    const cnt = consumableCount(p, d.id);
+    const check = canUseConsumable(G, d.id);
+    const btn = button(check.ok ? "使う" : check.reason, async () => {
+      let res;
+      try { res = useConsumable(G, d.id); } catch (e) { await alertDialog(String(e.message)); return; }
+      await app.save();
+      sheet.close({ silent: true });
+      await alertDialog(res.text);
+      app.refresh();
+    }, "btn small", { disabled: !check.ok });
+    return h("div", { class: "shop-row" },
+      h("span", { class: "item-emoji-badge", "aria-hidden": "true" }, d.emoji || "🎒"),
+      h("div", { class: "shop-main" },
+        h("div", { class: "shop-name" }, `${d.name}（残 ${cnt}個）`),
+        h("div", { class: "muted small" }, d.desc)),
+      h("div", { class: "shop-side" }, btn));
+  }));
+
+  sheet = bottomSheet({
+    title: "🎒 持ち物を使う",
+    body: [rows, h("p", { class: "muted small", style: "margin:8px 0 0" }, "1週につき1種類1個まで、使った週の行動に効きます")],
+    actions: button("とじる", () => sheet.close(), "btn secondary"),
+    ariaLabel: "持ち物を使う",
+    noAnim: app.S.settings.speed === "fast" || prefersReducedMotion(),
+  });
+}
+
+function formatActiveEffectChip(ef) {
+  const d = ef.def || {};
+  const emoji = d.emoji || "🎒";
+  if (d.effect?.growthMul) return `${emoji} ${d.name}（伸び×${d.effect.growthMul}）`;
+  if (d.effect?.injuryMul) return `${emoji} ${d.name}（あと${ef.left}週）`;
+  return `${emoji} ${d.name}`;
+}
+
 export function actionsScreen(app) {
   const G = app.S.G;
   const p = heroOf(G);
@@ -850,6 +896,15 @@ export function actionsScreen(app) {
   if (onlyOk.length === 1) setTimeout(() => { if (onlyOk[0].isConnected) onlyOk[0].click(); }, 0);
 
   const fat = Math.round(life.fatigue);
+  const usable = hasUsableConsumable(G);
+  const effects = activeEffects(G);
+  const itemBar = usable || effects.length
+    ? h("div", { class: "item-bar" },
+      usable ? button("🎒 持ち物", () => openItemUseSheet(app), "btn small secondary item-bag-btn") : null,
+      effects.length
+        ? h("div", { class: "item-active-chips" }, effects.map((ef) => h("span", { class: "chip green" }, formatActiveEffectChip(ef))))
+        : null)
+    : null;
   return {
     title: "今週の行動",
     sub: weekLabel(G.L.year, G.week),
@@ -861,6 +916,7 @@ export function actionsScreen(app) {
             h("span", {}, `${CONDITION_ICON[life.condition]} ${conditionName(life.condition)}`),
             h("span", { class: "muted small" }, weekGamesText(G, plan, p))),
           meter("疲労", fat, 100, { cls: fat > 70 ? "bad" : fat > 50 ? "warn" : "", text: `${fat}（${fatigueWord(fat)}）` }))),
+      itemBar,
       tiles,
       h("div", { class: "actions-back" }, button("もどる", () => app.go("home"), "btn secondary")),
     ],

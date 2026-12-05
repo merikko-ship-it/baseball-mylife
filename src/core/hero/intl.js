@@ -10,6 +10,7 @@ import { summarize, valueScore } from "../league/season.js";
 import { gameIter } from "../league/game.js";
 import { blankLine, blankPitchLine, decidePitchRole } from "./trust.js";
 import { addFans } from "./life.js";
+import { giveKeyItem } from "./items.js";
 
 const PLACEMENT_LABELS = {
   champion: "優勝",
@@ -629,6 +630,10 @@ export function finalizeIntlTournament(G, intl, cfg = CONFIG) {
     for (const m of fanMilestones) {
       const mTxt = m >= 10000 ? `${Math.floor(m / 1000) / 10}万人` : `${m.toLocaleString("ja-JP")}人`;
       news.push({ type: "fans", text: `ファンが${mTxt}を超えた！` });
+    }
+    if (placement === "champion") {
+      const medalNews = giveKeyItem(G, "intlMedal", { year: intl.year, week: G.week ?? null, from: "国際大会優勝" }, cfg);
+      if (medalNews) news.push(medalNews);
     }
   } else {
     news.push({

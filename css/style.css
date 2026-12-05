@@ -2054,3 +2054,125 @@ body.sheet-open {
 @media (prefers-reduced-motion: reduce) {
   .enc-msg { animation: none !important; }
 }
+
+/* ---- 持ち物・記念品の棚（T-040） ---- */
+.item-subhead {
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+.key-item-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.key-item-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px 6px;
+  border: 1px solid var(--line, #e5e5e5);
+  border-radius: 10px;
+  background: var(--card, #fff);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: center;
+  min-width: 0;
+}
+.key-item-name {
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  word-break: break-word;
+}
+.item-emoji {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  font-size: 24px;
+  line-height: 1;
+}
+.item-emoji-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--bg-soft, #f4f6f9);
+  font-size: 22px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.item-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.item-bag-btn {
+  width: auto;
+  min-height: 36px;
+  padding: 4px 12px;
+  margin: 0;
+  font-size: 13px;
+}
+.item-active-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.trophy-years {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-bottom: 8px;
+}
+.trophy-year-chip {
+  background: var(--bg-soft, #f4f6f9);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 11.5px;
+}
+.trophy-shelf {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 6px;
+  padding: 8px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #faf7f0 0%, #f1ece0 100%);
+  border: 1px solid var(--line, #e5e5e5);
+}
+.trophy-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  text-align: center;
+  min-width: 0;
+}
+.trophy-label {
+  font-size: 11px;
+  line-height: 1.2;
+  word-break: break-word;
+}
+.trophy-year {
+  font-size: 10px;
+  line-height: 1.1;
+}
+.trophy-more {
+  margin-top: 8px;
+}
+.trophy-more summary {
+  color: var(--navy);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 4px 0;
+}

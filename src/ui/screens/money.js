@@ -7,7 +7,9 @@ import {
   homeDef, canMove, moveCost, moveHome, canHire, hireStaff, dismissStaff, staffCostNow,
   gearItems, canBuyGear, buyGear, canBuyCar, buyCar, spendingList, fansText, donate, socialPoints, campDef,
 } from "../../core/hero/life.js";
-import { hasLegendNote } from "../../core/hero/mountainCamp.js";
+import {
+  ownedKeyItems, consumableDefs, consumableCount, canBuyConsumable, buyConsumable, buildTrophyShelf,
+} from "../../core/hero/items.js";
 import { money, itemIcon } from "../format.js";
 import { personFace } from "../people.js";
 import { carItemId, gearItemId } from "../svgBridge.js";
@@ -271,18 +273,73 @@ export function moneyScreen(app) {
         itemIcon(carItemId(c), 40, { teamId: p.teamId }));
     })));
 
-  // 持ち物：伝説の練習ノート（T-031）
-  const hasNote = hasLegendNote(p);
+  // 持ち物（大切な持ち物・消耗品）（T-040）
+  const keyItems = ownedKeyItems(p);
+  const keySection = keyItems.length
+    ? h("div", { class: "key-item-grid" }, keyItems.map(({ def, meta }) => {
+      const iconEl = def.svgId
+        ? itemIcon(def.svgId, 34, { teamId: p.teamId, number: def.svgNumber })
+        : h("span", { class: "item-emoji", "aria-hidden": "true" }, def.emoji || "🎒");
+      const metaParts = [];
+      if (Number.isFinite(meta.year)) metaParts.push(`${meta.year}年目`);
+      if (meta.from) metaParts.push(meta.from);
+      const sourceText = metaParts.length ? `\n入手：${metaParts.join("・")}` : def.source ? `\n入手：${def.source}` : "";
+      return h("button", {
+        class: "key-item-btn",
+        type: "button",
+        onclick: () => alertDialog(`${def.name}\n\n${def.desc}${sourceText}`),
+      }, iconEl, h("span", { class: "key-item-name" }, def.name));
+    }))
+    : h("p", { class: "muted small", style: "margin:0 0 8px" }, "まだ大切な持ち物はない（キャプテン就任・優勝・出会いなどで手に入ることがある）");
+
+  const maxStack = CONFIG.items?.maxStack ?? 5;
+  const bagRows = consumableDefs().map((d) => {
+    const cnt = consumableCount(p, d.id);
+    return row(
+      `${d.name}（${cnt}/${maxStack}）`,
+      d.desc,
+      money(d.price),
+      buy("買う", canBuyConsumable(p, d.id), act(`${d.name}を${money(d.price)}で買いますか？\n${d.desc}`, () => buyConsumable(p, d.id))),
+      h("span", { class: "item-emoji-badge", "aria-hidden": "true" }, d.emoji || "🎒"),
+    );
+  });
+
   body.push(card(
-    h("span", { class: "icon-label" }, itemIcon("legendNote", 22, { teamId: p.teamId }), h("span", {}, "大切な持ち物")),
-    row(
-      "伝説の練習ノート",
-      hasNote
-        ? "秘境の特訓で使うと成功率が95%になる（使うとなくなる・1冊まで）"
-        : "先輩の最後の教えやウインターリーグでの大活躍で手に入ることがある",
-      null,
-      hasNote ? chip("所持中（1冊）") : h("span", { class: "muted small" }, "未所持"),
-      itemIcon("legendNote", 40, { teamId: p.teamId }))));
+    "🎒 持ち物",
+    h("div", { class: "item-subhead small muted" }, "大切な持ち物（タップで説明）"),
+    keySection,
+    h("div", { class: "item-subhead small muted", style: "margin-top:10px" }, `消耗品（各${maxStack}個まで）`),
+    bagRows,
+    h("p", { class: "muted small", style: "margin:6px 0 0" }, "週の行動を選ぶ画面の「🎒 持ち物」から使える（1種類1週1個まで）")));
+
+  // 記念品の棚（T-040：保存せず記録から毎回作る）
+  const shelf = buildTrophyShelf(p);
+  const renderShelfCell = (it) => h("div", { class: "trophy-cell" },
+    itemIcon(it.svgId, 34, { teamId: p.teamId, number: it.number }),
+    h("span", { class: "trophy-label" }, it.label),
+    Number.isFinite(it.year) ? h("span", { class: "trophy-year muted" }, `${it.year}年目`) : null);
+  const collapseAt = CONFIG.items?.shelf?.collapseAt ?? 8;
+  const shelfHead = shelf.total
+    ? h("span", {}, `🏆 記念品の棚（${shelf.total}個）`)
+    : "🏆 記念品の棚";
+  if (!shelf.total) {
+    body.push(card(shelfHead, h("p", { class: "muted small", style: "margin:0" }, "まだ記念品はない（タイトル・表彰・節目の記録・国際大会優勝で棚に並ぶ）")));
+  } else {
+    const headItems = shelf.items.slice(0, collapseAt);
+    const restItems = shelf.items.slice(collapseAt);
+    const yearSummary = shelf.byYear.length
+      ? h("div", { class: "trophy-years muted small" }, shelf.byYear.map((y) => h("span", { class: "trophy-year-chip" }, `${y.year}年目 ${y.count}個`)))
+      : null;
+    body.push(card(
+      shelfHead,
+      yearSummary,
+      h("div", { class: "trophy-shelf" }, headItems.map(renderShelfCell)),
+      restItems.length
+        ? h("details", { class: "trophy-more" },
+          h("summary", {}, `ほか ${restItems.length}個をすべて見る`),
+          h("div", { class: "trophy-shelf", style: "margin-top:6px" }, restItems.map(renderShelfCell)))
+        : null));
+  }
 
   // 寄付（L2）
   const A = L.socialAward;

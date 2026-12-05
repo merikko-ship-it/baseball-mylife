@@ -8,6 +8,7 @@ import { teamPlayers } from "../league/season.js";
 import { battingRating, fieldingRating, pitchingRating } from "../league/player.js";
 import { trustBonus } from "../league/skills.js";
 import { isCaptain } from "./captain.js";
+import { itemTrustLossMul } from "./items.js";
 
 export const statusIndex = (id, cfg = CONFIG) => cfg.statuses.findIndex((s) => s.id === id);
 export const statusName = (id, cfg = CONFIG) => cfg.statuses.find((s) => s.id === id).name;
@@ -127,6 +128,16 @@ export function weeklyTrust(p, perf, rep, info, cfg = CONFIG, L = null) {
     if (extra > 0) {
       reasons.push({ text: `キャプテン（×${mul}）`, value: extra });
       delta += extra;
+    }
+  } else if (delta < 0) {
+    const lossMul = itemTrustLossMul(p, cfg);
+    if (lossMul < 1) {
+      const mitigated = Math.round(delta * lossMul * 10) / 10;
+      const saved = Math.round((mitigated - delta) * 10) / 10;
+      if (saved > 0) {
+        reasons.push({ text: `主将の腕章（×${lossMul}）`, value: saved });
+        delta = mitigated;
+      }
     }
   }
   p.life.trust = clamp(p.life.trust + delta, T.min, T.max);

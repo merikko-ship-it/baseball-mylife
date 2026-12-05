@@ -7,10 +7,11 @@ import { heroKeys, abilityLabel, addAbility, forteGrowthMul } from "./abilities.
 import { breakWall } from "./slot.js";
 import { mountainCampIssue } from "../newspaper.js";
 import { pickOldMasterResultLine } from "../encounters/oldMaster.js";
+import { hasKeyItem, giveKeyItem, removeKeyItem } from "./items.js";
 
 /** 伝説の練習ノートを持っているか */
 export function hasLegendNote(p) {
-  return Boolean(p?.life?.legendNote);
+  return hasKeyItem(p, "legendNote");
 }
 
 /**
@@ -20,12 +21,14 @@ export function hasLegendNote(p) {
  */
 export function grantLegendNote(p, source, meta = {}) {
   if (!p?.life || hasLegendNote(p)) return null;
-  p.life.legendNote = true;
   const text = source === "lastLesson"
     ? (meta.mentorName
       ? `先輩・${meta.mentorName}から「伝説の練習ノート」を託された！`
       : "先輩から「伝説の練習ノート」を託された！")
     : "ウインターリーグでの大活躍が認められ、「伝説の練習ノート」を手に入れた！";
+  const from = source === "lastLesson" ? (meta.mentorName ? `先輩・${meta.mentorName}` : "先輩") : "ウインターリーグ";
+  const given = giveKeyItem(p, "legendNote", { year: meta.year ?? null, week: meta.week ?? null, from, text });
+  if (!given) return null;
   return { type: "mountainCamp", action: "note", source, text };
 }
 
@@ -279,7 +282,7 @@ export function answerMountainCamp(GOrP, choiceOrOpts, rng = null, cfg = CONFIG)
   if (useNote && !hasLegendNote(p)) throw new Error("伝説の練習ノートを持っていない");
 
   const M = cfg.mountainCamp;
-  if (useNote) p.life.legendNote = false;
+  if (useNote) removeKeyItem(p, "legendNote");
   p.life.mountainCampOffer = null;
   markEncounterDone();
 

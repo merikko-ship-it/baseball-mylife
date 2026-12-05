@@ -6,6 +6,7 @@ import { randomName } from "../league/names.js";
 import { abilityLabel, addAbility } from "./abilities.js";
 import { ENCOUNTERS, getEncounterDef } from "../encounters/index.js";
 import { maybeOfferMountainCamp, pendingMountainCamp } from "./mountainCamp.js";
+import { giveKeyItem, keyItemDef } from "./items.js";
 
 const DEFAULT_STATE = () => ({
   met: false,
@@ -194,7 +195,7 @@ export function buildEncounterConversation(G, pending, cfg = CONFIG, defs = ENCO
   };
 }
 
-function applyEncounterEffect(p, eff, cfg) {
+function applyEncounterEffect(p, eff, cfg, ctx = {}) {
   if (!eff || !p?.life) return [];
   const notes = [];
   if (typeof eff.money === "number" && eff.money !== 0) {
@@ -232,6 +233,15 @@ function applyEncounterEffect(p, eff, cfg) {
     p.injured = true;
     p.life.injuries = (p.life.injuries || 0) + 1;
     notes.push(`離脱（${eff.injury.weeks}週）`);
+  }
+  if (eff.keyItem) {
+    const kId = typeof eff.keyItem === "string" ? eff.keyItem : eff.keyItem.id;
+    const itemNews = giveKeyItem(ctx.G || p, kId, { year: ctx.year ?? null, week: ctx.week ?? null, from: ctx.from || "" }, cfg);
+    if (itemNews) {
+      const name = keyItemDef(kId, cfg)?.name || kId;
+      notes.push(`大切な持ち物「${name}」を獲得`);
+      if (Array.isArray(ctx.news)) ctx.news.push(itemNews);
+    }
   }
   return notes;
 }
@@ -415,7 +425,7 @@ export function answerEncounter(G, choiceId, rng = null, cfg = CONFIG, defs = EN
     st.lastChatYear = year;
     st.lastWeek = week;
     if (def.repeatable) st.done = false;
-    const earlyNotes = pending.earlyGain ? applyEncounterEffect(p, pending.earlyGain.effect, cfg) : [];
+    const earlyNotes = pending.earlyGain ? applyEncounterEffect(p, pending.earlyGain.effect, cfg, { G, year, week, from: profile.name, news }) : [];
     for (const r of choice.reply || []) reply.push(normalizeBubble(r, profile));
     outcome = { kind: "chat", chats: st.chats, regard: st.regard, regardDelta: choice.regardDelta || 0, earlyNotes };
     news.push({
@@ -460,9 +470,20 @@ export function answerEncounter(G, choiceId, rng = null, cfg = CONFIG, defs = EN
         spec = stageSpec.badResult;
         kind = "badResult";
       }
-      const effectNotes = applyEncounterEffect(p, spec?.effect, cfg);
+      const effectNotes = applyEncounterEffect(p, spec?.effect, cfg, { G, year, week, from: profile.name, news });
+      const reward = spec?.reward || (kind === "goodSuccess" ? def.reward : null);
+      let grantedKeyItem = null;
+      if (reward?.keyItem) {
+        const itemNews = giveKeyItem(G, reward.keyItem, { year, week, from: profile.name, ...(reward.name ? { name: reward.name } : {}) }, cfg);
+        if (itemNews) {
+          const itemName = keyItemDef(reward.keyItem, cfg)?.name || reward.name || reward.keyItem;
+          effectNotes.push(`大切な持ち物「${itemName}」を獲得`);
+          news.push(itemNews);
+        }
+        grantedKeyItem = reward.keyItem;
+      }
       for (const r of (spec?.reply || choice.reply || [])) reply.push(normalizeBubble(r, profile));
-      outcome = { kind, good: profile.good, effectNotes };
+      outcome = { kind, good: profile.good, effectNotes, ...(grantedKeyItem ? { keyItem: grantedKeyItem } : {}) };
       news.push({
         type: "encounter",
         encounterId: def.id,

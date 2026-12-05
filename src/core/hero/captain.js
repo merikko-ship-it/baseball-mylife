@@ -4,6 +4,7 @@ import { Rng } from "../rng.js";
 import { overall, clamp } from "../league/player.js";
 import { teamPlayers } from "../league/season.js";
 import { captainIssue } from "../newspaper.js";
+import { giveKeyItem } from "./items.js";
 
 /** その選手がキャプテンか */
 export function isCaptain(p) {
@@ -209,6 +210,8 @@ export function answerCaptainOffer(G, choice, cfg = CONFIG) {
     prevName: prev ? prev.name : null,
     text: `${teamShort}のキャプテンに就任した！`,
   }];
+  const bandNews = giveKeyItem(G, "captainBand", { from: `${teamShort}キャプテン就任` }, cfg);
+  if (bandNews) news.push(bandNews);
   captainIssue(G, { action: "appointed", prevName: prev ? prev.name : null });
   return {
     choice: "accept",

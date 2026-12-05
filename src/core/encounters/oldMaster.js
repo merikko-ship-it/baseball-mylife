@@ -181,7 +181,7 @@ export function buildOldMasterOfferLines(p, offer, cfg) {
   const M = cfg.mountainCamp || {};
   const st = p?.life?.encounters?.oldMaster;
   const firstMeetYear = st && offer && st.metYear === offer.year;
-  const hasNote = Boolean(p?.life?.legendNote);
+  const hasNote = Boolean(p?.life?.items?.key?.legendNote || p?.life?.legendNote);
   const regard = Math.max(0, st?.regard || 0);
   const bonus = Math.min(M.regardMaxBonus ?? 0.06, regard * (M.regardBonusPerPoint ?? 0.01));
   const basePct = Math.round(((M.baseSuccessChance ?? 0.3) + bonus) * 100);

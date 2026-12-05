@@ -10,6 +10,7 @@ import { restMul, playBonus, keepMotivationMul, lifeInjuryMul, lifeGrowthMul, li
 import { partnerOf, isMarried, dateOptions, goOnDate, familyRestBonus, familyKeepMul } from "./family.js";
 import { goGamble } from "./scandal.js";
 import { mateBestKey, mateMatch, addMateAffinity, tryTeachSkill, isMateRival, applyRivalPracticeGain } from "./mates.js";
+import { itemGrowthMul, itemInjuryMul, itemMotivationDropMul, tickItemEffects } from "./items.js";
 
 export function actionById(id, cfg = CONFIG) {
   const a = cfg.actions.find((x) => x.id === id);
@@ -94,7 +95,7 @@ function practiceParams(p, week, a, o, cfg) {
     modeGrowthMul = !mate && o && o.mateMul != null ? o.mateMul : mateInfo.mul;
     fatigueMul = mateInfo.fatigueMul;
   }
-  const mul = info.growth * modeGrowthMul * (a.growthMul || 1) * lifeGrowthMul(p, cfg) * campGrowthMul(p, week, cfg);
+  const mul = info.growth * modeGrowthMul * (a.growthMul || 1) * lifeGrowthMul(p, cfg) * campGrowthMul(p, week, cfg) * itemGrowthMul(p, cfg);
   return { info, mode, modeCfg, grows, keys, luck, probs, gChance, baseVal, mul, fatigueMul, mateInfo };
 }
 
@@ -275,7 +276,7 @@ export function finishHeroWeek(p, rng, rep, games, cfg = CONFIG) {
     const I = cfg.injury;
     if (life.fatigue > I.threshold) {
       const modeInj = rep.practiced && rep.mode && cfg.practice.modes[rep.mode] ? (cfg.practice.modes[rep.mode].injuryMul || 1) : 1;
-      const chance = (I.base + (life.fatigue - I.threshold) * I.perFatigue) * (a.injuryMul || 1) * modeInj * injuryMul(p, cfg) * lifeInjuryMul(p, cfg) * campInjuryMul(p, rep.week, cfg);
+      const chance = (I.base + (life.fatigue - I.threshold) * I.perFatigue) * (a.injuryMul || 1) * modeInj * injuryMul(p, cfg) * lifeInjuryMul(p, cfg) * campInjuryMul(p, rep.week, cfg) * itemInjuryMul(p, cfg);
       if (rng.chance(chance)) rep.injury = injure(p, rng, cfg);
     }
   }
@@ -288,10 +289,11 @@ export function finishHeroWeek(p, rng, rep, games, cfg = CONFIG) {
   updateCondition(p, rng, a, cfg);
   const M = cfg.motivation;
   // 住まいによっては、やる気が高いときに下がりにくい
-  life.motivation += (M.center - life.motivation) * M.drift * (life.motivation > M.center ? keepMotivationMul(p, cfg) * familyKeepMul(p, cfg) : 1);
+  life.motivation += (M.center - life.motivation) * M.drift * (life.motivation > M.center ? keepMotivationMul(p, cfg) * familyKeepMul(p, cfg) * itemMotivationDropMul(p, cfg) : 1);
   life.motivation = clamp(life.motivation, M.min, M.max);
 
   if (life.winter && life.winter.weeksLeft > 0) life.winter.weeksLeft--; // ケガで休んだ週も1週と数える
+  tickItemEffects(p);
   rep.fatigue = life.fatigue;
   rep.condition = life.condition;
   rep.motivation = life.motivation;

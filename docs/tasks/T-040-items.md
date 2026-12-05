@@ -1,6 +1,6 @@
 # T-040 アイテムの仕組み：大切な持ち物・消耗品・記念品の棚
 
-- 状態：依頼中
+- 状態：完了報告あり
 - 計画の項目：テストプレイの直し（2026-12-06 ユーザーの要望・決定）
 - 担当：Antigravity
 
@@ -59,16 +59,32 @@
 - 古いセーブ（`items` がない・`legendNote: true`）で落ちない
 
 ## 完成の条件（確かめ方）
-- [ ] `npm test` がすべて通る。足すテスト：ノートの移しかえ／大切な持ち物の受け取りとお知らせ／消耗品の購入・上限5個・1週1個・効果（疲労・伸び・ケガ率・期間）／差し入れ／記念品の棚が記録から作られる／出会いイベントのごほうびで大切な持ち物が渡る
-- [ ] `npm run sim` が変わらない
+- [x] `npm test` がすべて通る。足すテスト：ノートの移しかえ／大切な持ち物の受け取りとお知らせ／消耗品の購入・上限5個・1週1個・効果（疲労・伸び・ケガ率・期間）／差し入れ／記念品の棚が記録から作られる／出会いイベントのごほうびで大切な持ち物が渡る
+- [x] `npm run sim` が変わらない
 - [ ] 375px で持ち物と記念品の棚が崩れない（確かめられなければ「375px：未確認」）
 
 ---
 
 ## 完了報告（Antigravity が書く）
 - 変えたファイル：
+  - `src/core/config.js`（`CONFIG.items` 追加）
+  - `src/core/hero/items.js`（新規：持ち物・消耗品・差し入れ・記念品の棚）
+  - `src/core/hero/life.js`、`src/core/hero/mountainCamp.js`、`src/core/encounters/oldMaster.js`（`legendNote` を `items.key.legendNote` へ移行）
+  - `src/core/hero/encounters.js`（`reward.keyItem` / `effect.keyItem` 対応）
+  - `src/core/hero/captain.js`、`src/core/hero/intl.js`、`src/core/hero/trust.js`、`src/core/hero/week.js`、`src/core/career.js`（大切な持ち物 4種の取得・効果、消耗品効果の適用・経過、ファンからの差し入れ）
+  - `src/ui/format.js`、`src/ui/screens/money.js`、`src/ui/screens/home.js`、`css/style.css`（お金と暮らしの「🎒 持ち物」「🏆 記念品の棚」、行動画面の「🎒 持ち物」ボタンと発動中チップ）
+  - `index.html`（`node scripts/preload.js` で `modulepreload` 更新）
+  - `tests/items.test.js`、`tests/all.js`、`docs/tasks/T-040-items.md`
 - 確かめたこと：
+  - `npm test`：363 件成功 / 0 件失敗（`tests/items.test.js` 8件と `index.html` の `modulepreload` 最新チェック含む）
+  - `npm run sim`：300シーズン全体の平均 打率.240・得点/試合3.80・本塁打/球団151・盗塁/球団70・防御率3.49（変更前と同一、全OK）
+  - `375px：未確認`（画面のない自動実行のため実ブラウザ表示は未確認）
 - 自分で決めたこと：
+  - `p.life.items` に `usedWeek: { abs, ids }` を持たせ、1週1種類1個の制限を管理し `tickItemEffects` で週終了時にリセットするようにした
+  - 記念品の棚は `CONFIG.items.shelf.collapseAt`（8個）以上を `<details>` で折りたたみ、4列グリッドで並べる形にした
+  - 「日本一のリング」は `itemSvg` に指輪アイコンがないため絵文字 `💍` 表示とし、他4種は `itemSvg` を使う形にした
 - 確認したいこと：
+  - 375px 実画面で「お金と暮らし」の持ち物・記念品の棚と、「今週の行動」の持ち物シートの見た目・余白に問題がないか
+  - 「日本一のリング」や消耗品4種の絵文字を今後 SVG ジェネレーターに足すタイミングがあるか
 
 ## 確認（Claude が書く）
