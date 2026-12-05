@@ -8,6 +8,8 @@ import { personFace } from "../people.js";
 import { pickDialog, finish } from "./family.js";
 import { sceneView, talk, sceneTime } from "../scene.js";
 import { peekName } from "../peek.js";
+import { createInjuryFxOverlay, prefersReducedMotion } from "../fx.js";
+import { playSfx } from "../sfx.js";
 
 function dilemmaFace(G, p, d) {
   switch (d.kind) {
@@ -128,6 +130,20 @@ export function dilemmaDialog(app) {
       try { news = answerDilemma(G, choice); } catch (e) { await alertDialog(String(e.message)); return; }
       G.log = G.log || [];
       for (const n of news) G.log.push({ year: G.L.year, week: G.week, ...n });
+      const injNews = news.find((n) => n.type === "injury");
+      if (injNews && typeof document !== "undefined" && document.body) {
+        await new Promise((resolve) => {
+          const ov = createInjuryFxOverlay(p.life.injury || injNews, {
+            fast,
+            reducedMotion: prefersReducedMotion(),
+            onShow: () => playSfx("strikeout"),
+            onDone: resolve,
+            onCancel: resolve,
+          });
+          if (ov) document.body.append(ov);
+          else resolve();
+        });
+      }
       await finish(app, news.map((n) => n.text).join("\n"));
     }, "あとで", null, face, visual);
 }

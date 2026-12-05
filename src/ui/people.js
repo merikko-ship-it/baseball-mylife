@@ -3,9 +3,43 @@ import { CONFIG } from "../core/config.js";
 import { generatePersonFromSeed } from "../core/look.js";
 import { renderMangaMark } from "./avatar.js";
 import { personSvg as apiPersonSvg } from "./svg/index.js";
-import { teamArt, toStaffVariant, toPartnerVariant, finalizeFaceSvg } from "./svgBridge.js";
+import { teamArt, toStaffVariant, toPartnerVariant, toSvgLook, finalizeFaceSvg } from "./svgBridge.js";
 
 export { generatePersonFromSeed };
+
+/** 交際相手・配偶者のシードから顔アイコンと全身ポーズで共通の SVG 用 look を組み立てる */
+export function partnerSvgLook(opts = {}) {
+  const kind = opts.kind === "spouse" ? "spouse" : "partner";
+  const seed = opts.seed ?? "partner-0";
+  const variant = opts.variant || opts.meetKind;
+  const generated = generatePersonFromSeed(kind, {
+    seed,
+    variant,
+    teamId: opts.teamId,
+    skinTone: opts.skinTone,
+    hairColor: opts.hairColor,
+  });
+  const base = toSvgLook(generated);
+  const extras = {
+    ...base.look.extras,
+    earrings: Boolean(generated.extras?.earrings),
+    hairRibbon: Boolean(generated.extras?.hairRibbon),
+    necklace: Boolean(generated.extras?.necklace),
+  };
+  return {
+    gender: base.gender,
+    skinTone: base.skinTone,
+    hairColor: base.hairColor,
+    look: {
+      ...base.look,
+      gender: base.gender,
+      skinTone: base.skinTone,
+      hairColor: base.hairColor,
+      extras,
+    },
+    generated,
+  };
+}
 
 const KIND_LABELS = {
   manager: "監督",
@@ -80,6 +114,20 @@ export function personSvg(kind, opts = {}) {
     apiOpts.color = color;
     apiOpts.ink = ink;
     apiOpts.letter = letter;
+  }
+  if (resolvedKind === "partner" || resolvedKind === "spouse") {
+    const pl = partnerSvgLook({
+      kind: resolvedKind,
+      seed,
+      variant: opts.variant || opts.meetKind,
+      teamId: opts.teamId,
+      skinTone: opts.skinTone,
+      hairColor: opts.hairColor,
+    });
+    apiOpts.gender = pl.gender;
+    apiOpts.skinTone = pl.skinTone;
+    apiOpts.hairColor = pl.hairColor;
+    apiOpts.look = pl.look;
   }
   if (variant) apiOpts.variant = variant;
   if (gender) apiOpts.gender = gender;

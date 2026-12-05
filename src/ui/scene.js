@@ -7,7 +7,7 @@ import { presidentOf } from "../core/hero/president.js";
 import { sceneSvg, poseSvg } from "./svg/index.js";
 import { teamArt, toSvgLook, expressionOf, renderMascotSvg } from "./svgBridge.js";
 import { avatarSvg, numberOf } from "./avatar.js";
-import { personSvg } from "./people.js";
+import { personSvg, partnerSvgLook } from "./people.js";
 import { appeared } from "./format.js";
 import { prefersReducedMotion } from "./fx.js";
 import { h, setChildren } from "./dom.js";
@@ -75,6 +75,33 @@ export function heroPoseSvg(hero, poseId, opts = {}) {
   return poseSvg(poseId || "standing", apiOpts);
 }
 
+/** 交際相手・配偶者のポーズ SVG 文字列（viewBox 0 0 240 240）を返す。顔アイコンと同じ外見を使用 */
+export function partnerPoseSvg(partner, poseId = "wedding", opts = {}) {
+  const pObj = typeof partner === "string" ? { name: partner } : (partner || {});
+  const seed = opts.seed ?? pObj.name ?? "partner-0";
+  const variant = opts.variant ?? pObj.kind;
+  const kind = opts.kind === "spouse" || opts.isSpouse ? "spouse" : "partner";
+  const pl = partnerSvgLook({
+    kind,
+    seed,
+    variant,
+    teamId: opts.teamId,
+    skinTone: opts.skinTone,
+    hairColor: opts.hairColor,
+  });
+  const art = teamArt(opts.teamId);
+  return poseSvg(poseId || "wedding", {
+    gender: pl.gender,
+    skinTone: pl.skinTone,
+    hairColor: pl.hairColor,
+    look: pl.look,
+    color: opts.color || art.color,
+    ink: opts.ink || art.ink,
+    letter: typeof opts.letter === "string" ? opts.letter : art.letter,
+    expression: opts.expression || "smile",
+  });
+}
+
 /** 主人公のポーズ要素（<span class="hero-pose">）を返す */
 export function heroPose(hero, poseId, opts = {}) {
   const wrap = document.createElement("span");
@@ -125,14 +152,20 @@ function normalizeSlots(people, pose, hero, teamId, mascot = null, defaultCfg = 
   if (Array.isArray(people)) {
     for (const item of people) pushItem(item);
   }
-  if (pose) {
-    if (typeof pose === "string") {
-      mainList.push({ poseId: pose, hero });
-    } else if (typeof Node !== "undefined" && pose instanceof Node) {
-      mainList.push({ el: pose, isPose: true });
-    } else if (typeof pose === "object") {
-      mainList.push({ ...pose, poseId: pose.poseId || pose.id || "standing", hero: pose.hero || hero });
+  const pushPoseSpec = (p) => {
+    if (!p) return;
+    if (typeof p === "string") {
+      mainList.push({ poseId: p, hero });
+    } else if (typeof Node !== "undefined" && p instanceof Node) {
+      mainList.push({ el: p, isPose: true });
+    } else if (typeof p === "object") {
+      mainList.push({ ...p, poseId: p.poseId || p.id || "standing", hero: p.hero || hero });
     }
+  };
+  if (Array.isArray(pose)) {
+    for (const p of pose) pushPoseSpec(p);
+  } else if (pose) {
+    pushPoseSpec(pose);
   }
   if (mascot) {
     const mSpec = typeof mascot === "object" ? mascot : { pose: typeof mascot === "string" ? mascot : "normal" };
@@ -158,6 +191,11 @@ function normalizeSlots(people, pose, hero, teamId, mascot = null, defaultCfg = 
     if (item.poseId || item.pose) {
       const pSpec = typeof item.pose === "object" ? item.pose : item;
       const pid = pSpec.poseId || pSpec.id || (typeof item.pose === "string" ? item.pose : "standing");
+      const partnerTarget = pSpec.partner || item.partner;
+      if (partnerTarget || pSpec.kind === "partner" || pSpec.kind === "spouse" || item.kind === "partner" || item.kind === "spouse") {
+        const pKind = pSpec.kind === "spouse" || item.kind === "spouse" ? "spouse" : "partner";
+        return { pos, svg: partnerPoseSvg(partnerTarget, pid, { teamId, ...pSpec, kind: pKind }), isPose: true, isMascot: false };
+      }
       const hObj = pSpec.hero || item.hero || hero;
       return { pos, svg: heroPoseSvg(hObj, pid, { teamId, ...pSpec }), isPose: true, isMascot: false };
     }
@@ -1069,14 +1107,23 @@ export function paperArtSceneOpts(issue, hero, opts = {}) {
   }
 
   if (sceneId === "chapel") {
-    const spouse = heroForTeam.life?.spouse;
-    const people = spouse
-      ? [{ pos: "left", kind: "spouse", opts: { seed: spouse.name, variant: spouse.kind, teamId, expression: "smile" } }]
-      : [];
+    const spouse = heroForTeam.life?.spouse || heroForTeam.life?.partner;
+    const heroPose = {
+      poseId: art.poseId || "wedding",
+      hero: heroForTeam,
+      teamId,
+      expression: art.expr || "smile",
+      injured: false,
+      pos: spouse ? "left" : "center",
+    };
     return {
       ...base,
-      people,
-      pose: { poseId: art.poseId || "wedding", hero: heroForTeam, teamId, expression: art.expr || "smile", injured: false, pos: spouse ? "right" : "center" },
+      pose: spouse
+        ? [
+            heroPose,
+            { poseId: "wedding", partner: spouse, kind: heroForTeam.life?.spouse ? "spouse" : "partner", teamId, expression: "smile", pos: "right" },
+          ]
+        : heroPose,
     };
   }
 

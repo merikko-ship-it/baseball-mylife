@@ -461,4 +461,20 @@ export const tests = {
     const css = readFileSync(new URL("../css/style.css", import.meta.url), "utf8");
     ok(css.includes(".scene-stage.paper-art"), "css/style.css に .scene-stage.paper-art がない");
   },
+
+  "新聞1面のchapel挿絵で配偶者ありのとき主人公左・相手右の両方が花嫁/礼装ポーズになる": () => {
+    const G = newCareer("paper-chapel-bride", HERO);
+    const p = heroOf(G);
+    p.life.spouse = { name: "佐藤 花", kind: "announcer", year: 2 };
+    const iss = { id: 99, year: 2, week: 20, art: { kind: "scene", id: "chapel", variant: "normal", teamId: p.teamId } };
+    const opts = paperArtSceneOpts(iss, p);
+    ok(Array.isArray(opts.pose) && opts.pose.length === 2, "配偶者ありchapelのposeが2人配列でない");
+    equal(opts.pose[0].pos, "left");
+    equal(opts.pose[1].pos, "right");
+    equal(opts.pose[1].poseId, "wedding");
+
+    const html = paperArtView(iss, p, { asString: true, fast: true });
+    ok(html.includes("pos-left is-pose") && html.includes("pos-right is-pose"), "新聞1面chapelで両者がポーズ表示になっていない");
+    ok(!html.includes("is-face"), "新聞1面chapelに顔アイコンが残っている");
+  },
 };

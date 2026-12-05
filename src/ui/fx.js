@@ -13,6 +13,22 @@ export const FX_TIMING = {
   flashSubtleFastMs: 160,
   clashNormalMs: 1350,
   practiceCutinMs: 1150,
+  awakenDimMs: 800,
+  awakenShakeMs: 1200,
+  awakenBurstMs: 1000,
+  awakenTitleMs: 1400,
+  awakenFastDimMs: 300,
+  awakenFastShakeMs: 450,
+  awakenFastBurstMs: 450,
+  awakenFastTitleMs: 650,
+  awakenReducedMs: 900,
+  awakenRowRollMs: 420,
+  awakenRowGapMs: 180,
+  awakenRowFastRollMs: 180,
+  awakenRowFastGapMs: 80,
+  injuryNormalMs: 1050,
+  injuryFastMs: 800,
+  injuryReducedMs: 650,
 };
 
 const shakeTimers = new WeakMap();
@@ -509,5 +525,282 @@ export function createPracticeCutinOverlay(items, opts = {}) {
   ov.addEventListener("click", advance);
   doc.addEventListener("keydown", onKey);
   show(0);
+  return ov;
+}
+
+// ---------------------------------------------------------------- 覚醒前演出・能力ロール・ケガ演出
+
+/** 覚醒前演出のタイムライン計画を返す（DOM 不使用） */
+export function planAwakenIntro({ fast = false, reducedMotion = false } = {}) {
+  if (reducedMotion) {
+    return {
+      reducedMotion: true,
+      fast: !!fast,
+      useDim: false,
+      useShake: false,
+      useRays: false,
+      useFlash: false,
+      flashOffsetMs: 0,
+      totalMs: FX_TIMING.awakenReducedMs,
+      steps: [{ id: "title", startMs: 0, durationMs: FX_TIMING.awakenReducedMs }],
+    };
+  }
+  const dimMs = fast ? FX_TIMING.awakenFastDimMs : FX_TIMING.awakenDimMs;
+  const shakeMs = fast ? FX_TIMING.awakenFastShakeMs : FX_TIMING.awakenShakeMs;
+  const burstMs = fast ? FX_TIMING.awakenFastBurstMs : FX_TIMING.awakenBurstMs;
+  const titleMs = fast ? FX_TIMING.awakenFastTitleMs : FX_TIMING.awakenTitleMs;
+  const steps = [
+    { id: "dim", startMs: 0, durationMs: dimMs },
+    { id: "shake", startMs: dimMs, durationMs: shakeMs },
+    { id: "burst", startMs: dimMs + shakeMs, durationMs: burstMs },
+    { id: "title", startMs: dimMs + shakeMs + burstMs, durationMs: titleMs },
+  ];
+  return {
+    reducedMotion: false,
+    fast: !!fast,
+    useDim: true,
+    useShake: true,
+    useRays: true,
+    useFlash: true,
+    flashOffsetMs: Math.round(burstMs * 0.6),
+    totalMs: dimMs + shakeMs + burstMs + titleMs,
+    steps,
+  };
+}
+
+/** 覚醒前演出の HTML マークアップを返す（SVG 不使用） */
+export function renderAwakenIntroMarkup({ reducedMotion = false } = {}) {
+  if (reducedMotion) {
+    return `<div class="fx-awaken-reduced-card">
+  <div class="fx-awaken-title">覚醒！</div>
+</div>
+<div class="fx-clash-hint">タップで飛ばす</div>`;
+  }
+  return `<div class="fx-awaken-bg" aria-hidden="true"></div>
+<div class="fx-awaken-stage">
+  <div class="fx-awaken-bubble" aria-hidden="true">…？</div>
+  <div class="fx-awaken-rays" aria-hidden="true">
+    <span class="fx-awaken-ray r1"></span>
+    <span class="fx-awaken-ray r2"></span>
+    <span class="fx-awaken-ray r3"></span>
+    <span class="fx-awaken-ray r4"></span>
+    <span class="fx-awaken-ray r5"></span>
+    <span class="fx-awaken-ray r6"></span>
+    <span class="fx-awaken-ray r7"></span>
+    <span class="fx-awaken-ray r8"></span>
+    <span class="fx-awaken-core"></span>
+  </div>
+  <div class="fx-awaken-title">覚醒！</div>
+</div>
+<div class="fx-clash-hint">タップで飛ばす</div>`;
+}
+
+/** 覚醒画面で上がった能力を1つずつ順に回して止めるタイミング計画を返す（DOM 不使用） */
+export function planAwakenStatRoll(items, { fast = false, reducedMotion = false } = {}) {
+  const list = Array.isArray(items) ? items : [];
+  if (reducedMotion) {
+    return list.map((_, index) => ({ index, startMs: 0, rollMs: 0, endMs: 0 }));
+  }
+  const initialDelay = fast ? 100 : 220;
+  const rollMs = fast ? FX_TIMING.awakenRowFastRollMs : FX_TIMING.awakenRowRollMs;
+  const gapMs = fast ? FX_TIMING.awakenRowFastGapMs : FX_TIMING.awakenRowGapMs;
+  return list.map((_, index) => {
+    const startMs = initialDelay + index * (rollMs + gapMs);
+    return { index, startMs, rollMs, endMs: startMs + rollMs };
+  });
+}
+
+/** ケガの種類・名称に応じた擬音を返す */
+export function injurySoundWord(injury) {
+  if (!injury) return "";
+  const name = typeof injury === "string" ? injury : String(injury.name || injury.text || "");
+  const id = typeof injury === "object" ? String(injury.id || "") : "";
+  if (name.includes("張り") || name.includes("炎症")) return "ピキッ！";
+  if (id === "minor") return "ズキッ！";
+  return "グキッ！";
+}
+
+/** ケガ演出の計画を返す（DOM 不使用） */
+export function planInjuryFx(injury, { fast = false, reducedMotion = false } = {}) {
+  if (!injury) {
+    return { trigger: false, word: "", shake: false, flash: false, durationMs: 0 };
+  }
+  const word = injurySoundWord(injury);
+  if (reducedMotion) {
+    return {
+      trigger: true,
+      word,
+      shake: false,
+      flash: false,
+      durationMs: FX_TIMING.injuryReducedMs,
+    };
+  }
+  return {
+    trigger: true,
+    word,
+    shake: true,
+    flash: true,
+    durationMs: fast ? FX_TIMING.injuryFastMs : FX_TIMING.injuryNormalMs,
+  };
+}
+
+/** ケガ演出の HTML マークアップを返す（SVG 内に日本語文字を含めない） */
+export function renderInjuryFxMarkup({ word = "グキッ！", reducedMotion = false } = {}) {
+  const flashHtml = reducedMotion ? "" : `<div class="fx-injury-flash" aria-hidden="true"></div>\n`;
+  const burstSvg = `<svg class="fx-injury-burst-svg" viewBox="0 0 360 260" aria-hidden="true">
+  <polygon points="180,8 214,52 272,22 268,78 342,76 296,124 352,162 288,184 322,238 250,214 232,254 180,216 128,254 110,214 38,238 72,184 8,162 64,124 18,76 92,78 88,22 146,52" fill="#dc2626" stroke="#1e293b" stroke-width="5" stroke-linejoin="round" />
+  <polygon points="180,24 208,62 258,36 254,84 318,84 278,124 326,156 272,174 300,220 240,200 224,234 180,202 136,234 120,200 60,220 88,174 34,156 82,124 42,84 106,84 102,36 152,62" fill="#ffffff" stroke="#1e293b" stroke-width="4" stroke-linejoin="round" />
+</svg>`;
+  return `${flashHtml}<div class="fx-injury-stage">
+  ${burstSvg}
+  <div class="fx-injury-word">${escHtml(word || "グキッ！")}</div>
+</div>
+<div class="fx-clash-hint">タップで飛ばす</div>`;
+}
+
+/** 覚醒前演出オーバーレイを作って返す（自動進行・タップでスキップ可能） */
+export function createAwakenIntroOverlay({ fast = false, reducedMotion = false, onPhase, onDone, onCancel } = {}) {
+  dismissActiveClash();
+  const doc = typeof document !== "undefined" ? document : null;
+  if (!doc) return null;
+
+  const plan = planAwakenIntro({ fast, reducedMotion });
+  const ov = doc.createElement("div");
+  ov.className = "fx-awaken-overlay" + (plan.reducedMotion ? " is-reduced" : "");
+  ov.setAttribute("role", "button");
+  ov.setAttribute("tabindex", "0");
+  ov.setAttribute("aria-label", "覚醒の演出。タップで飛ばす");
+
+  if (!plan.reducedMotion) {
+    const [dimStep, shakeStep, burstStep, titleStep] = plan.steps;
+    ov.style.setProperty("--fx-awaken-dim-ms", `${dimStep.durationMs}ms`);
+    ov.style.setProperty("--fx-awaken-shake-ms", `${shakeStep.durationMs}ms`);
+    ov.style.setProperty("--fx-awaken-burst-ms", `${burstStep.durationMs}ms`);
+    ov.style.setProperty("--fx-awaken-title-ms", `${titleStep.durationMs}ms`);
+  } else {
+    ov.style.setProperty("--fx-awaken-title-ms", `${plan.totalMs}ms`);
+  }
+  ov.innerHTML = renderAwakenIntroMarkup({ reducedMotion: plan.reducedMotion });
+
+  const timers = [];
+  const screenEl = typeof doc.getElementById === "function" ? doc.getElementById("screen") : null;
+  let finished = false;
+
+  const clearTimers = () => {
+    while (timers.length) clearTimeout(timers.pop());
+  };
+  const cleanupOnly = () => {
+    if (finished) return;
+    finished = true;
+    clearTimers();
+    if (screenEl) screenEl.classList.remove("anim-awaken-screen-shake");
+    doc.removeEventListener("keydown", onKey);
+    ov.remove();
+    if (activeClashCleanup === cleanupOnly) activeClashCleanup = null;
+    if (typeof onCancel === "function") onCancel();
+  };
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    clearTimers();
+    if (screenEl) screenEl.classList.remove("anim-awaken-screen-shake");
+    doc.removeEventListener("keydown", onKey);
+    ov.remove();
+    if (activeClashCleanup === cleanupOnly) activeClashCleanup = null;
+    if (typeof onDone === "function") onDone();
+  };
+  const onKey = (e) => {
+    if (e.key === "Escape" || e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      finish();
+    }
+  };
+
+  const enterPhase = (step) => {
+    if (finished) return;
+    ov.dataset.phase = step.id;
+    if (screenEl) {
+      if (step.id === "shake" && plan.useShake) screenEl.classList.add("anim-awaken-screen-shake");
+      else screenEl.classList.remove("anim-awaken-screen-shake");
+    }
+    if (step.id === "burst" && plan.useFlash) {
+      timers.push(setTimeout(() => {
+        if (!finished) {
+          whiteFlash(ov, { durationMs: Math.round(step.durationMs * 0.55), reducedMotion: false });
+        }
+      }, plan.flashOffsetMs));
+    }
+    if (typeof onPhase === "function") onPhase(step.id, plan);
+  };
+
+  activeClashCleanup = cleanupOnly;
+  ov.addEventListener("click", finish);
+  doc.addEventListener("keydown", onKey);
+
+  for (const step of plan.steps) {
+    if (step.startMs === 0) enterPhase(step);
+    else timers.push(setTimeout(() => enterPhase(step), step.startMs));
+  }
+  timers.push(setTimeout(finish, plan.totalMs + 40));
+  return ov;
+}
+
+/** ケガ演出オーバーレイを作って返す（約1秒・タップでスキップ可能） */
+export function createInjuryFxOverlay(injury, { fast = false, reducedMotion = false, onShow, onDone, onCancel } = {}) {
+  const plan = planInjuryFx(injury, { fast, reducedMotion });
+  if (!plan.trigger) return null;
+
+  dismissActiveClash();
+  const doc = typeof document !== "undefined" ? document : null;
+  if (!doc) return null;
+
+  const ov = doc.createElement("div");
+  ov.className = "fx-injury-overlay" + (reducedMotion ? " is-reduced" : "");
+  ov.setAttribute("role", "button");
+  ov.setAttribute("tabindex", "0");
+  ov.setAttribute("aria-label", `${plan.word} ケガの演出。タップで飛ばす`);
+  ov.style.setProperty("--fx-injury-ms", `${plan.durationMs}ms`);
+  ov.innerHTML = renderInjuryFxMarkup({ word: plan.word, reducedMotion });
+
+  const screenEl = typeof doc.getElementById === "function" ? doc.getElementById("screen") : null;
+  if (plan.shake && screenEl) {
+    cardShake(screenEl, { durationMs: Math.min(plan.durationMs, FX_TIMING.shakeMs), reducedMotion });
+  }
+
+  let finished = false;
+  let timer = null;
+
+  const cleanupOnly = () => {
+    if (finished) return;
+    finished = true;
+    clearTimeout(timer);
+    if (screenEl) screenEl.classList.remove("anim-card-shake");
+    doc.removeEventListener("keydown", onKey);
+    ov.remove();
+    if (activeClashCleanup === cleanupOnly) activeClashCleanup = null;
+    if (typeof onCancel === "function") onCancel();
+  };
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    clearTimeout(timer);
+    if (screenEl) screenEl.classList.remove("anim-card-shake");
+    doc.removeEventListener("keydown", onKey);
+    ov.remove();
+    if (activeClashCleanup === cleanupOnly) activeClashCleanup = null;
+    if (typeof onDone === "function") onDone();
+  };
+  const onKey = (e) => {
+    if (e.key === "Escape" || e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      finish();
+    }
+  };
+
+  activeClashCleanup = cleanupOnly;
+  ov.addEventListener("click", finish);
+  doc.addEventListener("keydown", onKey);
+  if (typeof onShow === "function") onShow(plan);
+  timer = setTimeout(finish, plan.durationMs + 50);
   return ov;
 }

@@ -139,8 +139,10 @@ export function weddingDialog(app) {
     variant: weddingChapelVariant(weddingId),
     time: "day",
     teamId: p.teamId,
-    people: [{ pos: "right", kind: "partner", opts: { seed: x.name, variant: x.kind, teamId: p.teamId, expression: "smile", mark: "heart" } }],
-    pose: { poseId: "wedding", hero: p, teamId: p.teamId, pos: "left" },
+    pose: [
+      { poseId: "wedding", hero: p, teamId: p.teamId, expression: "smile", pos: "left" },
+      { poseId: "wedding", partner: x, kind: "partner", teamId: p.teamId, expression: "smile", pos: "right" },
+    ],
     fast,
     compact: true,
   });

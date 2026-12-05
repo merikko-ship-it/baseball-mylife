@@ -705,6 +705,8 @@ body.dark .sticky-cta { background: none; }
 .aw-line { opacity: 0; animation: feedIn 0.8s ease-out forwards; color: #cbd5e1; }
 .aw-line.big { font-size: 22px; font-weight: 900; color: #fde68a; letter-spacing: 0.08em; }
 .aw-row { display: flex; justify-content: space-between; max-width: 240px; margin: 10px auto; font-size: 20px; font-weight: 800; opacity: 0; animation: feedIn 0.5s ease-out forwards; }
+.aw-row.is-hidden { opacity: 0; transform: translateY(6px); animation: none; }
+.aw-row.is-shown { opacity: 1; transform: none; animation: feedIn 0.3s ease-out both; }
 .aw-num { font-variant-numeric: tabular-nums; color: #fff; }
 .aw-num.done { color: #fde68a; text-shadow: 0 0 12px rgba(253, 230, 138, 0.9); }
 
@@ -851,7 +853,15 @@ details.duel summary { font-size: 14px; font-weight: 600; cursor: pointer; }
   .anim-white-flash,
   .anim-clash-left,
   .anim-clash-right,
-  .fx-practice-card {
+  .fx-practice-card,
+  .anim-awaken-screen-shake,
+  .fx-awaken-bubble,
+  .fx-awaken-rays,
+  .fx-awaken-ray,
+  .fx-awaken-core,
+  .fx-awaken-title,
+  .fx-injury-stage,
+  .fx-injury-flash {
     animation: none;
   }
   .sheet-overlay,
@@ -859,6 +869,7 @@ details.duel summary { font-size: 14px; font-weight: 600; cursor: pointer; }
     animation: none;
   }
   .fx-flash-overlay { display: none; }
+  .fx-injury-flash { display: none; }
 }
 
 /* ---- 選手作成：外見選択（375px 幅対応） ---- */
@@ -1654,4 +1665,263 @@ body.sheet-open {
   background: #f3f4f6;
   color: #475569;
   border: 1px solid #cbd5e1;
+}
+
+/* ---- 覚醒前演出・ケガ演出（T-038） ---- */
+@keyframes awakenScreenShake {
+  0%, 100% { transform: translate(0, 0); }
+  12% { transform: translate(-2px, 1px); }
+  25% { transform: translate(2px, -2px); }
+  38% { transform: translate(-4px, 2px) rotate(-0.4deg); }
+  52% { transform: translate(5px, -3px) rotate(0.4deg); }
+  68% { transform: translate(-7px, 4px) rotate(-0.7deg); }
+  84% { transform: translate(7px, -4px) rotate(0.7deg); }
+}
+.anim-awaken-screen-shake {
+  animation: awakenScreenShake 0.28s linear infinite;
+}
+
+@keyframes awakenStageShake {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-5px, 3px); }
+  40% { transform: translate(5px, -3px); }
+  60% { transform: translate(-7px, -2px); }
+  80% { transform: translate(6px, 4px); }
+}
+@keyframes awakenBubblePop {
+  0% { opacity: 0; transform: scale(0.8); }
+  25% { opacity: 1; transform: scale(1.04); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes awakenRaysConverge {
+  0% { opacity: 0; transform: scale(2.2) rotate(0deg); }
+  65% { opacity: 0.95; transform: scale(0.72) rotate(26deg); }
+  100% { opacity: 1; transform: scale(0.32) rotate(45deg); }
+}
+@keyframes awakenCorePulse {
+  0% { opacity: 0.25; transform: scale(0.4); }
+  70% { opacity: 0.95; transform: scale(1.25); }
+  100% { opacity: 1; transform: scale(1.7); }
+}
+@keyframes awakenTitleSlam {
+  0% { opacity: 0; transform: scale(1.55); }
+  26% { opacity: 1; transform: scale(0.95) translate(-3px, 2px); }
+  42% { transform: scale(1.04) translate(3px, -2px); }
+  58% { transform: scale(0.99) translate(-2px, 1px); }
+  74% { transform: scale(1.01) translate(1px, -1px); }
+  100% { opacity: 1; transform: scale(1) translate(0, 0); }
+}
+
+.fx-awaken-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 16px;
+  cursor: pointer;
+  overflow: hidden;
+  user-select: none;
+}
+.fx-awaken-bg {
+  position: absolute;
+  inset: 0;
+  background: #04060c;
+  opacity: 0;
+  transition: opacity var(--fx-awaken-dim-ms, 800ms) ease-in;
+}
+.fx-awaken-overlay[data-phase="dim"] .fx-awaken-bg,
+.fx-awaken-overlay[data-phase="shake"] .fx-awaken-bg,
+.fx-awaken-overlay[data-phase="burst"] .fx-awaken-bg,
+.fx-awaken-overlay[data-phase="title"] .fx-awaken-bg {
+  opacity: 0.94;
+}
+.fx-awaken-stage {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 340px;
+  min-height: 180px;
+  display: grid;
+  place-items: center;
+}
+.fx-awaken-overlay[data-phase="shake"] .fx-awaken-stage {
+  animation: awakenStageShake 0.24s linear infinite;
+}
+.fx-awaken-bubble {
+  display: none;
+  position: relative;
+  padding: 14px 28px;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #0f172a;
+  border: 3px solid #1e293b;
+  font-size: 26px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+}
+.fx-awaken-bubble::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -12px;
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  border-left: 10px solid transparent;
+  border-right: 10px solid transparent;
+  border-top: 12px solid #ffffff;
+}
+.fx-awaken-overlay[data-phase="shake"] .fx-awaken-bubble {
+  display: block;
+  animation: awakenBubblePop 0.35s ease-out forwards;
+}
+.fx-awaken-rays {
+  display: none;
+  position: relative;
+  width: 240px;
+  height: 240px;
+  align-items: center;
+  justify-content: center;
+}
+.fx-awaken-overlay[data-phase="burst"] .fx-awaken-rays {
+  display: flex;
+  animation: awakenRaysConverge var(--fx-awaken-burst-ms, 1000ms) cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+}
+.fx-awaken-ray {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 118px;
+  margin-left: -3px;
+  margin-top: -118px;
+  transform-origin: 50% 100%;
+  border-radius: 999px;
+  background: linear-gradient(to bottom, rgba(253, 230, 138, 0), rgba(253, 230, 138, 0.95) 65%, #ffffff);
+  box-shadow: 0 0 14px rgba(253, 224, 71, 0.85);
+}
+.fx-awaken-ray.r1 { transform: rotate(0deg); }
+.fx-awaken-ray.r2 { transform: rotate(45deg); }
+.fx-awaken-ray.r3 { transform: rotate(90deg); }
+.fx-awaken-ray.r4 { transform: rotate(135deg); }
+.fx-awaken-ray.r5 { transform: rotate(180deg); }
+.fx-awaken-ray.r6 { transform: rotate(225deg); }
+.fx-awaken-ray.r7 { transform: rotate(270deg); }
+.fx-awaken-ray.r8 { transform: rotate(315deg); }
+.fx-awaken-core {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffffff 20%, #fde047 65%, rgba(253, 224, 71, 0) 100%);
+  animation: awakenCorePulse var(--fx-awaken-burst-ms, 1000ms) ease-out forwards;
+}
+.fx-awaken-title {
+  display: none;
+  font-size: clamp(44px, 14vw, 64px);
+  font-weight: 900;
+  color: #fde68a;
+  letter-spacing: 0.14em;
+  text-shadow: 0 4px 0 #92400e, 0 0 28px rgba(250, 204, 21, 0.95);
+  text-align: center;
+  line-height: 1.15;
+}
+.fx-awaken-overlay[data-phase="title"] .fx-awaken-title {
+  display: block;
+  animation: awakenTitleSlam 0.62s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.fx-awaken-overlay .fx-clash-hint {
+  position: relative;
+  z-index: 2;
+}
+.fx-awaken-overlay.is-reduced {
+  background: rgba(15, 23, 42, 0.72);
+}
+.fx-awaken-reduced-card {
+  padding: 20px 32px;
+  border-radius: 16px;
+  background: #0f172a;
+  border: 2.5px solid #fde68a;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+}
+.fx-awaken-overlay.is-reduced .fx-awaken-title {
+  display: block;
+  animation: none;
+  font-size: 36px;
+}
+
+@keyframes injuryFlash {
+  0% { opacity: 0.58; }
+  35% { opacity: 0.28; }
+  100% { opacity: 0; }
+}
+@keyframes injuryBurstPop {
+  0% { opacity: 0; transform: scale(0.72) rotate(-3deg); }
+  18% { opacity: 1; transform: scale(1.06) rotate(1.5deg); }
+  32% { transform: scale(0.98) rotate(-1deg); }
+  85% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(0.96); }
+}
+.fx-injury-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 72;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px;
+  background: rgba(15, 23, 42, 0.52);
+  cursor: pointer;
+  overflow: hidden;
+  user-select: none;
+}
+.fx-injury-flash {
+  position: absolute;
+  inset: 0;
+  background: #dc2626;
+  pointer-events: none;
+  animation: injuryFlash var(--fx-injury-ms, 1050ms) ease-out forwards;
+}
+.fx-injury-stage {
+  position: relative;
+  z-index: 2;
+  width: min(340px, 92vw);
+  aspect-ratio: 360 / 260;
+  display: grid;
+  place-items: center;
+  animation: injuryBurstPop var(--fx-injury-ms, 1050ms) cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.fx-injury-burst-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.42));
+}
+.fx-injury-word {
+  position: relative;
+  z-index: 2;
+  font-size: clamp(34px, 11vw, 52px);
+  font-weight: 900;
+  color: #dc2626;
+  letter-spacing: 0.06em;
+  text-shadow: -2px -2px 0 #1e293b, 2px -2px 0 #1e293b, -2px 2px 0 #1e293b, 2px 2px 0 #1e293b;
+  transform: rotate(-5deg);
+  line-height: 1.1;
+  text-align: center;
+  padding: 0 24px;
+}
+.fx-injury-overlay .fx-clash-hint {
+  position: relative;
+  z-index: 2;
+}
+.fx-injury-overlay.is-reduced .fx-injury-stage {
+  animation: none;
 }

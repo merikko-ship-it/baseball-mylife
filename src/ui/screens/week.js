@@ -1,6 +1,6 @@
 // 週の流れ：練習（確定） → 試合（おまかせ／実況／指示） → 週のまとめ → （年の終わりなら）シーズンのまとめ
 import { h, button, card, alertDialog } from "../dom.js";
-import { playPracticeSfx } from "../sfx.js";
+import { playPracticeSfx, playSfx } from "../sfx.js";
 import {
   prefersReducedMotion,
   planSummaryHrFlash,
@@ -8,6 +8,9 @@ import {
   collectPracticeCutins,
   shouldShowPracticeCutin,
   createPracticeCutinOverlay,
+  planAwakenStatRoll,
+  createAwakenIntroOverlay,
+  createInjuryFxOverlay,
 } from "../fx.js";
 import { CONFIG } from "../../core/config.js";
 import { weekLabel } from "../../core/calendar.js";
@@ -54,6 +57,41 @@ function afterPractice(app) {
   } else finishFlow(app);
 }
 
+/** 覚醒前の溜め演出を挟んで覚醒画面へ遷移する */
+export function enterAwaken(app) {
+  const flow = app.S.flow;
+  if (!flow || flow.awakenIntroDone || typeof document === "undefined" || !document.body) {
+    app.go("awaken");
+    return;
+  }
+  if (flow.awakenIntroPending) return;
+  const fast = app.S.settings.speed === "fast";
+  const reduced = prefersReducedMotion();
+  flow.awakenIntroPending = true;
+  const ov = createAwakenIntroOverlay({
+    fast,
+    reducedMotion: reduced,
+    onPhase: (phase) => {
+      if (phase === "burst") playSfx("clash");
+      else if (phase === "title") playSfx(reduced ? "coin" : "homerun");
+    },
+    onDone: () => {
+      flow.awakenIntroPending = false;
+      flow.awakenIntroDone = true;
+      app.go("awaken");
+    },
+    onCancel: () => {
+      flow.awakenIntroPending = false;
+    },
+  });
+  if (ov) document.body.append(ov);
+  else {
+    flow.awakenIntroPending = false;
+    flow.awakenIntroDone = true;
+    app.go("awaken");
+  }
+}
+
 export async function finishFlow(app) {
   const G = app.S.G;
   app.S.flow.summary = finishWeek(G);
@@ -62,7 +100,8 @@ export async function finishFlow(app) {
   } catch (e) {
     app.S.flow.saveError = e.message;
   }
-  app.go(app.S.flow.summary.awakening ? "awaken" : "summary");
+  if (app.S.flow.summary.awakening) enterAwaken(app);
+  else app.go("summary");
 }
 
 // ---------------------------------------------------------------- 練習結果の見せ方
@@ -565,20 +604,37 @@ export function summaryScreen(app) {
         ? `${teamShort(p.teamId)}のファン感謝デー！マスコットの${mName}と一緒にファンとふれあった。`
         : `${teamShort(p.teamId)}のファン感謝デー！ファンとふれあった。`)));
   }
-  if (!flow.practiceCutinShown) {
+  const runPracticeCutin = () => {
+    if (flow.practiceCutinShown) return;
     const cutins = collectPracticeCutins(rep, G);
-    if (cutins.length) {
-      flow.practiceCutinShown = true;
-      if (shouldShowPracticeCutin(rep, { fast: app.S.settings.speed === "fast", G })) {
-        const ov = createPracticeCutinOverlay(cutins, {
-          reducedMotion: prefersReducedMotion(),
-          onItem: (item) => playPracticeSfx(item.kind),
-        });
-        if (ov && typeof document !== "undefined" && document.body) document.body.append(ov);
-      } else {
-        playPracticeSfx(cutins[0].kind);
-      }
+    if (!cutins.length) return;
+    flow.practiceCutinShown = true;
+    if (shouldShowPracticeCutin(rep, { fast: app.S.settings.speed === "fast", G })) {
+      const ov = createPracticeCutinOverlay(cutins, {
+        reducedMotion: prefersReducedMotion(),
+        onItem: (item) => playPracticeSfx(item.kind),
+      });
+      if (ov && typeof document !== "undefined" && document.body) document.body.append(ov);
+    } else {
+      playPracticeSfx(cutins[0].kind);
     }
+  };
+  const injuryEv = rep.injury || s.news.find((n) => n.type === "injury") || null;
+  if (!flow.injuryFxShown && injuryEv) {
+    flow.injuryFxShown = true;
+    const injOv = createInjuryFxOverlay(injuryEv, {
+      fast,
+      reducedMotion: prefersReducedMotion(),
+      onShow: () => playSfx("strikeout"),
+      onDone: runPracticeCutin,
+    });
+    if (injOv && typeof document !== "undefined" && document.body) {
+      document.body.append(injOv);
+    } else {
+      runPracticeCutin();
+    }
+  } else {
+    runPracticeCutin();
   }
   if (!flow.summaryHrFlashed) {
     const plan = planSummaryHrFlash(s, p, {
@@ -773,45 +829,171 @@ function opsNote(l) {
 export function awakenScreen(app) {
   const G = app.S.G;
   const p = heroOf(G);
-  const a = app.S.flow.summary.awakening || [];
+  const flow = app.S.flow || {};
+  const a = flow.summary?.awakening || [];
   const fast = app.S.settings.speed === "fast";
+  const reduced = prefersReducedMotion();
+  const timings = planAwakenStatRoll(a, { fast, reducedMotion: reduced });
+
+  const timers = [];
+  const intervals = [];
+  let skipped = reduced;
+  let sectionEl = null;
+
+  const stopAllTimers = () => {
+    while (timers.length) clearTimeout(timers.pop());
+    while (intervals.length) clearInterval(intervals.pop());
+  };
+
+  const finalizers = [];
   const rows = a.map((c, i) => {
-    if (c.pitch) return h("div", { class: "aw-row", style: `animation-delay:${(fast ? 0.3 : 1.4) + i * (fast ? 0.15 : 0.5)}s` }, h("span", {}, "新球種"), h("span", { class: "aw-num done" }, `${c.pitch} ${Math.round(c.lv)}`));
+    const t = timings[i] || { startMs: 0, rollMs: 0, endMs: 0 };
+    if (c.pitch) {
+      const valEl = h("span", { class: "aw-num" + (reduced ? " done" : "") }, `${c.pitch} ${Math.round(c.lv)}`);
+      const row = h("div", { class: "aw-row" + (reduced ? " is-shown" : " is-hidden") }, h("span", {}, "新球種"), valEl);
+      const finalize = (playSound = false) => {
+        row.classList.remove("is-hidden");
+        row.classList.add("is-shown");
+        valEl.classList.add("done");
+        if (playSound) playSfx("coin");
+      };
+      finalizers.push(finalize);
+      if (!reduced) {
+        timers.push(setTimeout(() => {
+          if (skipped || (sectionEl && !sectionEl.isConnected)) return;
+          row.classList.remove("is-hidden");
+          row.classList.add("is-shown");
+          timers.push(setTimeout(() => {
+            if (!skipped && (!sectionEl || sectionEl.isConnected)) finalize(true);
+          }, t.rollMs));
+        }, t.startMs));
+      }
+      return row;
+    }
+
     if (p.role === "p" && c.key === "breaking") {
       const rB = rank(c.before), rA = rank(c.after);
-      return h("div", { class: "aw-row", style: `animation-delay:${(fast ? 0.3 : 1.4) + i * (fast ? 0.15 : 0.5)}s` },
+      const valEl = h("span", { class: "aw-num" + (reduced ? " done" : "") }, rA !== rB ? rA : `${rA} ↑`);
+      const row = h("div", { class: "aw-row" + (reduced ? " is-shown" : " is-hidden") },
         h("span", {}, c.name),
-        h("span", {}, rA !== rB ? [h("span", { class: "aw-before" }, `${rB} →`), h("span", { class: "aw-num done" }, rA)] : h("span", { class: "aw-num done" }, `${rA} ↑`)));
+        h("span", {}, rA !== rB ? [h("span", { class: "aw-before" }, `${rB} →`), valEl] : valEl));
+      const finalize = (playSound = false) => {
+        row.classList.remove("is-hidden");
+        row.classList.add("is-shown");
+        valEl.classList.add("done");
+        if (playSound) playSfx("coin");
+      };
+      finalizers.push(finalize);
+      if (!reduced) {
+        timers.push(setTimeout(() => {
+          if (skipped || (sectionEl && !sectionEl.isConnected)) return;
+          row.classList.remove("is-hidden");
+          row.classList.add("is-shown");
+          timers.push(setTimeout(() => {
+            if (!skipped && (!sectionEl || sectionEl.isConnected)) finalize(true);
+          }, t.rollMs));
+        }, t.startMs));
+      }
+      return row;
     }
-    if (p.role === "p" && c.key === "velocity") {
-      const from = velocityKmh(c.before), to = velocityKmh(c.after);
-      const num = h("span", { class: "aw-num" }, `${from}km/h`);
-      setTimeout(() => {
-        if (from >= to) { num.textContent = `${to}km/h`; num.classList.add("done"); return; }
-        let v = from;
-        const t = setInterval(() => { v++; num.textContent = `${v}km/h`; if (v >= to) { clearInterval(t); num.classList.add("done"); } }, fast ? 20 : 60);
-      }, (fast ? 400 : 1800) + i * (fast ? 200 : 700));
-      return h("div", { class: "aw-row", style: `animation-delay:${(fast ? 0.3 : 1.4) + i * (fast ? 0.15 : 0.5)}s` }, h("span", {}, c.name), h("span", {}, h("span", { class: "aw-before" }, `${from}km/h →`), num));
+
+    const isVel = p.role === "p" && c.key === "velocity";
+    const from = isVel ? velocityKmh(c.before) : Math.floor(c.before);
+    const to = isVel ? velocityKmh(c.after) : Math.floor(c.after);
+    const fmt = (v) => (isVel ? `${v}km/h` : String(v));
+    const num = h("span", { class: "aw-num" + (reduced ? " done" : "") }, fmt(reduced ? to : from));
+    const row = h("div", { class: "aw-row" + (reduced ? " is-shown" : " is-hidden") },
+      h("span", {}, c.name),
+      h("span", {}, h("span", { class: "aw-before" }, `${fmt(from)} →`), num));
+
+    const finalize = (playSound = false) => {
+      row.classList.remove("is-hidden");
+      row.classList.add("is-shown");
+      num.textContent = fmt(to);
+      num.classList.add("done");
+      if (playSound) playSfx("coin");
+    };
+    finalizers.push(finalize);
+
+    if (!reduced) {
+      timers.push(setTimeout(() => {
+        if (skipped || (sectionEl && !sectionEl.isConnected)) return;
+        row.classList.remove("is-hidden");
+        row.classList.add("is-shown");
+        if (from >= to) {
+          finalize(true);
+          return;
+        }
+        const totalDiff = to - from;
+        const stepCount = Math.max(1, Math.min(totalDiff, Math.floor(t.rollMs / 40)));
+        const stepMs = Math.max(20, Math.floor(t.rollMs / stepCount));
+        let step = 0;
+        const iv = setInterval(() => {
+          if (skipped || (sectionEl && !sectionEl.isConnected)) {
+            clearInterval(iv);
+            return;
+          }
+          step++;
+          const cur = step >= stepCount ? to : from + Math.round((totalDiff * step) / stepCount);
+          num.textContent = fmt(cur);
+          if (step >= stepCount) {
+            clearInterval(iv);
+            finalize(true);
+          }
+        }, stepMs);
+        intervals.push(iv);
+      }, t.startMs));
     }
-    const num = h("span", { class: "aw-num" }, Math.floor(c.before));
-    // 数字をくるくる上げる
-    setTimeout(() => {
-      const from = Math.floor(c.before), to = Math.floor(c.after);
-      let v = from;
-      const t = setInterval(() => { v++; num.textContent = v; if (v >= to) { clearInterval(t); num.classList.add("done"); } }, fast ? 20 : 60);
-    }, (fast ? 400 : 1800) + i * (fast ? 200 : 700));
-    return h("div", { class: "aw-row", style: `animation-delay:${(fast ? 0.3 : 1.4) + i * (fast ? 0.15 : 0.5)}s` }, h("span", {}, c.name), h("span", {}, h("span", { class: "aw-before" }, `${Math.floor(c.before)} →`), num));
+    return row;
   });
-  const next = button("週のまとめへ", () => app.go("summary"));
+
+  const finishRollNow = () => {
+    if (skipped) return;
+    skipped = true;
+    stopAllTimers();
+    for (const fn of finalizers) fn(false);
+  };
+
+  // enterAwaken を経ずに直接 app.go("awaken") された場合のフォールバック
+  if (!flow.awakenIntroDone && !flow.awakenIntroPending && typeof document !== "undefined" && document.body) {
+    flow.awakenIntroPending = true;
+    const ov = createAwakenIntroOverlay({
+      fast,
+      reducedMotion: reduced,
+      onPhase: (phase) => {
+        if (phase === "burst") playSfx("clash");
+        else if (phase === "title") playSfx(reduced ? "coin" : "homerun");
+      },
+      onDone: () => {
+        flow.awakenIntroPending = false;
+        flow.awakenIntroDone = true;
+      },
+      onCancel: () => {
+        flow.awakenIntroPending = false;
+      },
+    });
+    if (ov) document.body.append(ov);
+    else {
+      flow.awakenIntroPending = false;
+      flow.awakenIntroDone = true;
+    }
+  }
+
+  sectionEl = h("section", { class: "awaken", onclick: finishRollNow },
+    heroPose(p, "awaken", { expression: "smile", size: 168 }),
+    h("p", { class: "aw-line", style: reduced ? "" : "animation-delay:0.1s" }, "……"),
+    h("p", { class: "aw-line big", style: reduced ? "" : `animation-delay:${fast ? 0.1 : 0.25}s` }, "何かが、目覚めた。"),
+    rows);
+
+  const next = button("週のまとめへ", () => {
+    stopAllTimers();
+    app.go("summary");
+  });
   return {
     title: "覚醒",
     sub: weekLabel(G.L.year, G.week - 1 < 0 ? 0 : G.week - 1),
     body: [
-      h("section", { class: "awaken" },
-        heroPose(p, "awaken", { expression: "smile", size: 168 }),
-        h("p", { class: "aw-line", style: "animation-delay:0.2s" }, "……"),
-        h("p", { class: "aw-line big", style: `animation-delay:${fast ? 0.2 : 0.8}s` }, "何かが、目覚めた。"),
-        rows),
+      sectionEl,
       h("div", { class: "sticky-cta" }, next),
     ],
   };

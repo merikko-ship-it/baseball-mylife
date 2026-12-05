@@ -21,6 +21,15 @@ import {
   collectPracticeCutins,
   shouldShowPracticeCutin,
   renderPracticeCutinMarkup,
+  planAwakenIntro,
+  renderAwakenIntroMarkup,
+  planAwakenStatRoll,
+  injurySoundWord,
+  planInjuryFx,
+  renderInjuryFxMarkup,
+  createAwakenIntroOverlay,
+  createInjuryFxOverlay,
+  dismissActiveClash,
 } from "../src/ui/fx.js";
 import { ok, equal } from "./assert.js";
 
@@ -320,6 +329,206 @@ export const tests = {
       const text = readFileSync(file, "utf8");
       ok(!text.includes("スロット"), `${file} に「スロット」が残っている`);
       ok(!text.includes("虹"), `${file} に「虹」が残っている`);
+    }
+  },
+
+  "planAwakenIntro・planAwakenStatRoll・renderAwakenIntroMarkupが段階演出とreducedMotionを正しく計画する": () => {
+    const norm = planAwakenIntro({ fast: false, reducedMotion: false });
+    equal(norm.reducedMotion, false);
+    equal(norm.useDim, true);
+    equal(norm.useShake, true);
+    equal(norm.useRays, true);
+    equal(norm.useFlash, true);
+    ok(norm.totalMs >= 4000 && norm.totalMs <= 5000, `通常覚醒演出の合計時間(${norm.totalMs}ms)が4〜5秒でない`);
+    equal(norm.steps.map((s) => s.id).join(","), "dim,shake,burst,title");
+    equal(norm.steps[0].durationMs, 800);
+    equal(norm.steps[1].durationMs, 1200);
+
+    const fastPlan = planAwakenIntro({ fast: true, reducedMotion: false });
+    ok(fastPlan.totalMs > 1000 && fastPlan.totalMs < norm.totalMs, "fast設定で短縮されていない");
+    equal(fastPlan.steps.length, 4);
+
+    const redPlan = planAwakenIntro({ fast: false, reducedMotion: true });
+    equal(redPlan.reducedMotion, true);
+    equal(redPlan.useDim, false);
+    equal(redPlan.useShake, false);
+    equal(redPlan.useRays, false);
+    equal(redPlan.useFlash, false);
+    equal(redPlan.steps.length, 1);
+    equal(redPlan.steps[0].id, "title");
+    ok(redPlan.totalMs <= 1200);
+
+    const normHtml = renderAwakenIntroMarkup({ reducedMotion: false });
+    ok(normHtml.includes("…？"), "吹き出し「…？」がない");
+    ok(normHtml.includes("覚醒！"), "大文字「覚醒！」がない");
+    ok(normHtml.includes("fx-awaken-rays"), "光の筋がない");
+    ok(normHtml.includes("タップで飛ばす"));
+
+    const redHtml = renderAwakenIntroMarkup({ reducedMotion: true });
+    ok(!redHtml.includes("fx-awaken-bg"), "reducedMotion時に暗転膜が含まれている");
+    ok(!redHtml.includes("fx-awaken-rays"), "reducedMotion時に光の筋が含まれている");
+    ok(redHtml.includes("覚醒！") && redHtml.includes("タップで飛ばす"));
+
+    const rollNorm = planAwakenStatRoll(["a", "b", "c"], { fast: false, reducedMotion: false });
+    equal(rollNorm.length, 3);
+    ok(rollNorm[0].endMs < rollNorm[1].startMs && rollNorm[1].endMs < rollNorm[2].startMs, "能力カウントアップが1つずつ重ならず並んでいない");
+    const rollRed = planAwakenStatRoll(["a", "b"], { reducedMotion: true });
+    equal(rollRed[0].startMs, 0);
+    equal(rollRed[1].endMs, 0);
+  },
+
+  "injurySoundWord・planInjuryFx・renderInjuryFxMarkupがケガ種別・約1秒・reducedMotionとSVG禁則を守る": () => {
+    equal(injurySoundWord({ id: "major", name: "重傷" }), "グキッ！");
+    equal(injurySoundWord({ id: "minor", name: "軽傷" }), "ズキッ！");
+    equal(injurySoundWord({ id: "minor", name: "肩の張り" }), "ピキッ！");
+    equal(injurySoundWord({ id: "moderate", name: "ひじの炎症" }), "ピキッ！");
+    equal(injurySoundWord(null), "");
+
+    equal(planInjuryFx(null).trigger, false);
+    const norm = planInjuryFx({ id: "moderate", name: "中程度" }, { fast: false, reducedMotion: false });
+    equal(norm.trigger, true);
+    equal(norm.word, "グキッ！");
+    equal(norm.shake, true);
+    equal(norm.flash, true);
+    ok(norm.durationMs >= 800 && norm.durationMs <= 1300, `ケガ演出時間(${norm.durationMs}ms)が約1秒でない`);
+
+    const red = planInjuryFx({ id: "minor", name: "肩の張り" }, { reducedMotion: true });
+    equal(red.trigger, true);
+    equal(red.word, "ピキッ！");
+    equal(red.shake, false);
+    equal(red.flash, false);
+
+    const html = renderInjuryFxMarkup({ word: "ピキッ！", reducedMotion: false });
+    ok(html.includes("fx-injury-flash"), "通常時に赤フラッシュ層がない");
+    ok(html.includes("ピキッ！") && html.includes("タップで飛ばす"));
+    const burstSvg = (html.match(/<svg[\s\S]*?<\/svg>/) || [])[0] || "";
+    assertCleanSvg(burstSvg);
+    ok(!/[ぁ-んァ-ヶ一-龠]/.test(burstSvg), "トゲトゲ吹き出しSVG内に日本語文字が混入している");
+
+    const esc = renderInjuryFxMarkup({ word: "<危険>", reducedMotion: true });
+    ok(!esc.includes("fx-injury-flash"), "reducedMotion時に赤フラッシュ層が出ている");
+    ok(esc.includes("&lt;危険&gt;"), "HTMLエスケープが効いていない");
+  },
+
+  "createAwakenIntroOverlayとcreateInjuryFxOverlayがタップで飛び、画面遷移中断時に#screenの揺れを残さない": () => {
+    const prevDoc = globalThis.document;
+    const makeEl = (tag) => {
+      const classes = new Set();
+      const listeners = new Map();
+      const el = {
+        tagName: tag.toUpperCase(),
+        dataset: {},
+        attrs: {},
+        children: [],
+        removed: false,
+        _innerHTML: "",
+        style: { props: {}, setProperty(k, v) { this.props[k] = String(v); } },
+        classList: {
+          add(...xs) { for (const x of xs) if (x) classes.add(x); },
+          remove(...xs) { for (const x of xs) classes.delete(x); },
+          contains(x) { return classes.has(x); },
+        },
+        set className(v) {
+          classes.clear();
+          for (const x of String(v || "").split(/\s+/).filter(Boolean)) classes.add(x);
+        },
+        get className() { return [...classes].join(" "); },
+        set innerHTML(v) { this._innerHTML = String(v || ""); },
+        get innerHTML() { return this._innerHTML; },
+        setAttribute(k, v) { this.attrs[k] = String(v); },
+        addEventListener(t, fn) {
+          if (!listeners.has(t)) listeners.set(t, new Set());
+          listeners.get(t).add(fn);
+        },
+        removeEventListener(t, fn) { listeners.get(t)?.delete(fn); },
+        append(...nodes) { this.children.push(...nodes); },
+        querySelectorAll() { return []; },
+        remove() { this.removed = true; },
+        click() {
+          for (const fn of [...(listeners.get("click") || [])]) fn({ target: this });
+        },
+      };
+      return el;
+    };
+    const screenEl = makeEl("main");
+    const docListeners = new Map();
+    const mockDoc = {
+      createElement: makeEl,
+      getElementById: (id) => (id === "screen" ? screenEl : null),
+      addEventListener(t, fn) {
+        if (!docListeners.has(t)) docListeners.set(t, new Set());
+        docListeners.get(t).add(fn);
+      },
+      removeEventListener(t, fn) { docListeners.get(t)?.delete(fn); },
+    };
+    globalThis.document = mockDoc;
+
+    try {
+      let doneCount = 0;
+      let cancelCount = 0;
+      const awOv = createAwakenIntroOverlay({
+        fast: false,
+        reducedMotion: false,
+        onDone: () => { doneCount++; },
+        onCancel: () => { cancelCount++; },
+      });
+      equal(awOv.dataset.phase, "dim");
+      awOv.click();
+      awOv.click();
+      equal(doneCount, 1, "タップ飛ばしでonDoneが1回だけ呼ばれるべき");
+      equal(cancelCount, 0);
+      equal(awOv.removed, true);
+      equal(screenEl.classList.contains("anim-awaken-screen-shake"), false);
+
+      // 中断（dismissActiveClash）時は onDone を呼ばず onCancel のみ呼ばれる
+      let done2 = 0;
+      let cancel2 = 0;
+      const awOv2 = createAwakenIntroOverlay({
+        fast: false,
+        reducedMotion: false,
+        onDone: () => { done2++; },
+        onCancel: () => { cancel2++; },
+      });
+      screenEl.classList.add("anim-awaken-screen-shake");
+      dismissActiveClash();
+      equal(done2, 0);
+      equal(cancel2, 1);
+      equal(awOv2.removed, true);
+      equal(screenEl.classList.contains("anim-awaken-screen-shake"), false);
+
+      // ケガ演出のタップ飛ばしと中断
+      let injDone = 0;
+      let injShow = 0;
+      const injOv = createInjuryFxOverlay({ id: "major", name: "重傷" }, {
+        fast: false,
+        reducedMotion: false,
+        onShow: () => { injShow++; },
+        onDone: () => { injDone++; },
+      });
+      equal(injShow, 1);
+      equal(screenEl.classList.contains("anim-card-shake"), true);
+      injOv.click();
+      equal(injDone, 1);
+      equal(injOv.removed, true);
+      equal(screenEl.classList.contains("anim-card-shake"), false);
+    } finally {
+      dismissActiveClash();
+      if (prevDoc === undefined) delete globalThis.document;
+      else globalThis.document = prevDoc;
+    }
+
+    const css = readFileSync(new URL("../css/style.css", import.meta.url), "utf8");
+    for (const token of [
+      ".fx-awaken-overlay",
+      ".fx-awaken-rays",
+      ".anim-awaken-screen-shake",
+      "@keyframes awakenRaysConverge",
+      ".fx-injury-overlay",
+      ".fx-injury-flash",
+      ".fx-injury-word",
+      "@keyframes injuryBurstPop",
+    ]) {
+      ok(css.includes(token), `css/style.css に ${token} がない`);
     }
   },
 };

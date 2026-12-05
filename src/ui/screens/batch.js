@@ -11,6 +11,9 @@ import { mountainCampBanner } from "./mountainCamp.js";
 import { abilityName, rank, gameLine, money, appeared, isPitchStats, eraText, actionIcon, ACTION_SHORT, NEWS_ICON } from "../format.js";
 import { velocityKmh } from "../../core/hero/abilities.js";
 import { peekName, linkPlayerNames } from "../peek.js";
+import { enterAwaken } from "./week.js";
+import { createInjuryFxOverlay, prefersReducedMotion } from "../fx.js";
+import { playSfx } from "../sfx.js";
 
 /** 行動を選ぶ画面から：まとめて進めて、まとめの画面へ */
 export async function runBatch(app, choice, n) {
@@ -140,7 +143,16 @@ export function batchScreen(app) {
   body.push(card("🗓️ 週ごと", h("table", { class: "batch-weeks" }, h("tbody", {}, rows))));
 
   const last = weeks[weeks.length - 1];
-  const cta = last && last.awakening ? button("覚醒を見る", () => app.go("awaken"))
+  if (last && last.rep?.injury && app.S.flow && !app.S.flow.injuryFxShown && typeof document !== "undefined" && document.body) {
+    app.S.flow.injuryFxShown = true;
+    const ov = createInjuryFxOverlay(last.rep.injury, {
+      fast: app.S.settings.speed === "fast",
+      reducedMotion: prefersReducedMotion(),
+      onShow: () => playSfx("strikeout"),
+    });
+    if (ov) document.body.append(ov);
+  }
+  const cta = last && last.awakening ? button("覚醒を見る", () => enterAwaken(app))
     : last && last.yearEnd ? button("シーズンのまとめへ", () => app.go("yearEnd"))
     : button("ホームへ", () => { app.S.flow = null; app.go("home"); });
   body.push(h("div", { class: "sticky-cta" }, cta));

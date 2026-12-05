@@ -5,6 +5,7 @@ import { weeksPerYear } from "../src/core/config.js";
 import {
   sceneTime,
   heroPoseSvg,
+  partnerPoseSvg,
   heroPose,
   sceneView,
   sceneViewHtml,
@@ -15,7 +16,8 @@ import {
   dateSceneId,
   pickWeekScene,
 } from "../src/ui/scene.js";
-import { personSvg } from "../src/ui/people.js";
+import { personSvg, partnerSvgLook } from "../src/ui/people.js";
+import { SKIN_TONES, HAIR_COLORS } from "../src/ui/svg/index.js";
 import { ok, equal } from "./assert.js";
 
 function createMockDom() {
@@ -503,5 +505,46 @@ export const tests = {
     equal(sOnsen.sceneOpts.sceneId, "onsen");
     equal(sOnsen.sceneOpts.people[0].opts.expression, "sad");
     equal(sOnsen.sceneOpts.people[0].opts.mark, "sweat");
+  },
+
+  "結婚式で相手も花嫁姿になり、同じseedの顔アイコンと肌色・髪色が一致し2人ポーズで並ぶ": () => {
+    const partner = { name: "佐藤 花", kind: "announcer" };
+    const pl = partnerSvgLook({ kind: "partner", seed: partner.name, variant: partner.kind, teamId: 2 });
+    const faceSvg = personSvg("partner", { seed: partner.name, variant: partner.kind, teamId: 2, expression: "smile", bg: false });
+    const brideSvg = partnerPoseSvg(partner, "wedding", { teamId: 2, expression: "smile" });
+
+    ok(brideSvg.startsWith("<svg") && brideSvg.includes('viewBox="0 0 240 240"') && brideSvg.endsWith("</svg>"));
+    ok(!brideSvg.includes("NaN") && !brideSvg.includes("undefined") && !brideSvg.includes("null"));
+    ok(brideSvg.includes("#ffffff") && brideSvg.includes("#f9a8d4"), "花嫁の白いドレス・ブーケ色が描かれていない");
+
+    const skinHex = SKIN_TONES[pl.skinTone]?.base || SKIN_TONES[pl.skinTone];
+    if (skinHex) {
+      ok(faceSvg.includes(skinHex) && brideSvg.includes(skinHex), `顔アイコンと花嫁ポーズで肌色(${skinHex})が一致しない`);
+    }
+    const hairDef = HAIR_COLORS[pl.hairColor];
+    const hairHex = hairDef?.hex || hairDef?.base || hairDef;
+    if (hairHex) {
+      ok(faceSvg.includes(hairHex) && brideSvg.includes(hairHex), `顔アイコンと花嫁ポーズで髪色(${hairHex})が一致しない`);
+    }
+
+    const chapelHtml = sceneViewHtml({
+      sceneId: "chapel",
+      variant: "gorgeous",
+      time: "day",
+      teamId: 2,
+      pose: [
+        { poseId: "wedding", hero: SAMPLE_HERO, teamId: 2, expression: "smile", pos: "left" },
+        { poseId: "wedding", partner, kind: "partner", teamId: 2, expression: "smile", pos: "right" },
+      ],
+    });
+    ok(chapelHtml.includes("pos-left is-pose"), "主人公の花嫁/タキシードが左に配置されていない");
+    ok(chapelHtml.includes("pos-right is-pose"), "相手の花嫁ポーズが右に配置されていない");
+    ok(!chapelHtml.includes("is-face"), "結婚式に相手が顔アイコンのまま残っている");
+
+    const ids = [...chapelHtml.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
+    equal(new Set(ids).size, ids.length, "2人ポーズのchapelでSVGのidが重複している");
+    for (const t of CONFIG.teams) {
+      ok(!chapelHtml.includes(t.city) && !chapelHtml.includes(t.nickname), `chapel SVGに球団名(${t.nickname})が混入`);
+    }
   },
 };
