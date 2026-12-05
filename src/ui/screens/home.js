@@ -209,8 +209,9 @@ export function homeScreen(app) {
   if (todo.length || life.winter) body.push(h("div", { class: "banner banner-action" }, left ? h("span", {}, left) : null, todo.length ? h("div", { class: "todo" }, todo) : null));
 
   // 選手カード：アイコン・名前・立場・体調
+  const heroMark = life.injury ? "sweat" : life.condition === 0 ? "gloom" : life.condition === 4 ? "sparkle" : null;
   body.push(h("section", { class: "card hero-card" },
-    avatar(p, { size: 64, condition: life.condition }),
+    avatar(p, { size: 64, condition: life.condition, mark: heroMark }),
     h("div", { class: "hero-main" },
       h("div", { class: "hero-name" }, p.name, h("span", { class: "hero-num" }, `#${numberOf(p)}`)),
       h("div", { class: "muted small" }, `${team(p.teamId)}・${p.pos}・${p.age}歳`),
@@ -387,7 +388,7 @@ export function actionsScreen(app) {
     sub: weekLabel(G.L.year, G.week),
     body: [
       h("div", { class: "card status-strip" },
-        avatar(p, { size: 44, condition: life.condition }),
+        avatar(p, { size: 44, condition: life.condition, mark: life.injury ? "sweat" : life.condition === 0 ? "gloom" : null }),
         h("div", { class: "strip-main" },
           h("div", { class: "strip-row" },
             h("span", {}, `${CONDITION_ICON[life.condition]} ${conditionName(life.condition)}`),

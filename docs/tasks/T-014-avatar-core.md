@@ -1,6 +1,6 @@
 # T-014 外見の計算と、選手の顔アイコンの入れかえ
 
-- 状態：依頼中
+- 状態：完了報告あり
 - 計画の項目：plan-phase2.md 2f V1（一括実行 `docs/tasks/BATCH-visual1.md`）
 - 担当：Antigravity
 
@@ -15,17 +15,17 @@
 - `docs/tasks/BATCH-visual1.md`（共通の決まりと参考の行番号）・`docs/spec-phase2.md` の「2f ビジュアルと演出」
 
 ## 完成の条件（確かめ方）
-- [ ] `npm test` がすべて通る（この枚のテストを足す）
-- [ ] `npm run sim` の結果を報告
+- [x] `npm test` がすべて通る（この枚のテストを足す）
+- [x] `npm run sim` の結果を報告
 - [ ] 画面を変えたら 375px で崩れない（確かめられなければ「375px：未確認」）
 
 ---
 
 ## 完了報告（Antigravity が書く）
-- 変えたファイル：
-- 確かめたこと：
-- 自分で決めたこと：
-- 確認したいこと：
-- 一括：
+- 変えたファイル：`src/core/config.js`、`src/core/look.js`（新規）、`src/ui/avatar.js`、`css/style.css`、`src/ui/screens/week.js`、`src/ui/screens/home.js`、`src/ui/screens/rivals.js`、`index.html`（modulepreload 更新）、`tests/look.test.js`（新規）、`tests/all.js`
+- 確かめたこと：`npm test` 212件成功 / 0件失敗（`look.test.js` 7件＋`modulepreload` チェック含む）。`npm run sim`（300シーズン）：打率.239 / 得点3.78 / 盗塁68 / 本塁打149 / 防御率3.47（OK）。375px：未確認（40〜96pxでの表示崩れも未確認）
+- 自分で決めたこと：`CONFIG.look` に体型・肌色・髪色・髪型・目・眉・ヒゲ・メガネ・ギアの重みと `rookieAge: 21` / `veteranAge: 32` / `blinkMinSize: 56` を集約。帽子のエンブレムは球団名文字を入れず `t.ink` / `t.color` の円形エンブレムにした。ユニフォーム胸の V ネックトリム線の下縦線を省いて背番号を見やすくし、キャプテン「C」は右胸に配置。まばたきは `condition === 4`（閉じ笑い目）および `narrow` 系の目では付けないようにした。`summaryScreen`（昇格/降格バナー）・`homeScreen`（ケガ/絶不調/絶好調）・`actionsScreen`（ケガ/絶不調）・`rivalsView`（ケガ）にも漫符を接続
+- 確認したいこと：なし
+- 一括：続ける
 
 ## 確認（Claude が書く）

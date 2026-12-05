@@ -48,7 +48,7 @@ export function rivalsView(app, G) {
     const rows = [];
     if (p) {
       rows.push(h("div", { class: "rival-head" },
-        avatar(p, { size: 52 }),
+        avatar(p, { size: 52, mark: p.injured ? "sweat" : null }),
         h("div", {},
           h("div", { class: "hero-name", style: "font-size:17px" }, r.name, h("span", { class: "hero-num" }, `総合${overall(p)}`)),
           h("div", { class: "muted small" }, `${teamShort(p.teamId)}・${role}・${p.age}歳・${p.injured ? "🩹ケガ" : p.level === "active" ? "一軍" : "二軍"}`),

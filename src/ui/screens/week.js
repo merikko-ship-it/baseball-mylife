@@ -280,7 +280,7 @@ export function summaryScreen(app) {
   if (flow.saveError) body.push(h("div", { class: "banner red" }, flow.saveError));
   if (s.status) {
     const up = CONFIG.statuses.findIndex((x) => x.id === s.status.to) > CONFIG.statuses.findIndex((x) => x.id === s.status.from);
-    body.push(h("div", { class: (up ? "banner" : "banner red") + " banner-avatar" }, avatar(p, { size: 48, condition: p.life.condition }),
+    body.push(h("div", { class: (up ? "banner" : "banner red") + " banner-avatar" }, avatar(p, { size: 48, condition: p.life.condition, mark: up ? "sparkle" : "gloom" }),
       h("div", {}, h("strong", {}, `${up ? "🎉 " : ""}${s.status.reason}`), h("br"), `${STATUS_ICON[s.status.from]} ${statusLabel(p, CONFIG, s.status.from)} → ${STATUS_ICON[s.status.to]} ${statusLabel(p, CONFIG, s.status.to)}`)));
   }
   // お知らせは大事な順に3つまで。残りは「ほか○件」を押すとその場で開く（新聞 › できごと にも残る）
@@ -427,7 +427,7 @@ export function awakenScreen(app) {
     sub: weekLabel(G.L.year, G.week - 1 < 0 ? 0 : G.week - 1),
     body: [
       h("section", { class: "awaken" },
-        avatar(p, { size: 96, condition: 4 }),
+        avatar(p, { size: 96, condition: 4, mark: "sparkle" }),
         h("p", { class: "aw-line", style: "animation-delay:0.2s" }, "……"),
         h("p", { class: "aw-line big", style: `animation-delay:${fast ? 0.2 : 0.8}s` }, "何かが、目覚めた。"),
         rows),

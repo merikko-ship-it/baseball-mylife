@@ -309,7 +309,7 @@ textarea.input { min-height: 120px; font-size: 13px; font-family: ui-monospace, 
 .strip-row .muted { font-weight: 400; text-align: right; }
 .status-strip .meter { margin: 4px 0 0; }
 .avatar { display: inline-flex; flex: none; }
-.avatar svg { display: block; border-radius: 50%; }
+.avatar svg { display: block; overflow: visible; }
 
 /* ---- スロット ---- */
 .slot-machine { text-align: center; padding: 18px 16px 20px; }
@@ -640,3 +640,55 @@ details.duel summary { font-size: 14px; font-weight: 600; cursor: pointer; }
 .pitch-log { background: #f6f4ee; border-radius: 8px; padding: 4px 8px; margin-bottom: 6px; }
 .pitch-log p { margin: 2px 0; font-size: 13px; }
 .pinch-card .pick-row { margin-top: 4px; }
+
+/* ---- 顔アイコンのまばたき・漫符アニメーション ---- */
+@keyframes eyeBlink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.1); }
+}
+.svg-eyes-blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: eyeBlink 4.2s infinite;
+}
+
+@keyframes mangaPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.22); }
+}
+.anim-manga-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mangaPulse 0.7s ease-in-out infinite;
+}
+
+@keyframes mangaDrip {
+  0% { transform: translateY(-3px); opacity: 0.9; }
+  70% { transform: translateY(5px); opacity: 1; }
+  100% { transform: translateY(8px); opacity: 0; }
+}
+.anim-manga-drip { animation: mangaDrip 1.2s ease-in infinite; }
+
+@keyframes mangaFloat {
+  0% { transform: translateY(4px) scale(0.85); opacity: 0; }
+  30% { opacity: 1; }
+  100% { transform: translateY(-10px) scale(1.1); opacity: 0; }
+}
+.anim-manga-float { animation: mangaFloat 1.4s ease-out infinite; }
+
+@keyframes mangaTremble {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-1.8px); }
+  75% { transform: translateX(1.8px); }
+}
+.anim-manga-tremble { animation: mangaTremble 0.2s linear infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .svg-eyes-blink,
+  .anim-manga-pulse,
+  .anim-manga-drip,
+  .anim-manga-float,
+  .anim-manga-tremble {
+    animation: none;
+  }
+}
