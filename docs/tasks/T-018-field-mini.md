@@ -1,6 +1,6 @@
 # T-018 ミニ球場と打球の軌道
 
-- 状態：完了報告あり
+- 状態：確認済み
 - 計画の項目：plan-phase2.md 2f V2（一括実行 `docs/tasks/BATCH-visual2.md`）
 - 担当：Antigravity
 
@@ -29,3 +29,4 @@
 - 一括：続ける
 
 ## 確認（Claude が書く）
+- 2026-12-05 Claude：375px で確認。2点を直した ①結果のバッジ（`anim-badge-pop`・`anim-burst`）が CSS の transform で SVG の translate を上書きし、左上に出ていた → 外側の `<g transform>` で包む形に ②打球の方向が実況の文章と食い違う（「センターへ」なのにレフト線）→ `sideOf` で実況の最後の行から方向を読み、合う軌道から選ぶ

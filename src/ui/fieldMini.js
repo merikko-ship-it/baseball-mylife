@@ -151,12 +151,33 @@ export function classifyPlay(ev, opts = {}) {
 }
 
 /** 打球種別とシード・打席番号から軌道プリセットを決定的に選ぶ */
-export function pickTrajectory(playType, seed = "", paNo = 0) {
+export function pickTrajectory(playType, seed = "", paNo = 0, hint = "") {
   if (!PLAY_TYPES.includes(playType)) return null;
   const list = TRAJECTORIES[playType];
   const rng = Rng.fromSeed(`field-traj:${playType}:${paNo}:${seed}`);
-  const dirIndex = rng.int(0, list.length - 1);
+  // 実況の文章に方向が書いてあれば、それに合う軌道から選ぶ（文章と絵を合わせる）
+  const want = sideOf(hint);
+  const idx = list.map((_, i) => i).filter((i) => want && sideOf(list[i].dirName) === want);
+  const dirIndex = idx.length ? idx[rng.int(0, idx.length - 1)] : rng.int(0, list.length - 1);
   return { playType, dirIndex, ...list[dirIndex] };
+}
+
+/** 文章から打球の方向（left / leftCenter / center / rightCenter / right）を読む。なければ null */
+export function sideOf(text) {
+  const t = String(text || "");
+  // いちばん先に出てくる方向の言葉を使う（「ライト前ヒット、一塁走者は三塁へ」はライト）
+  const words = [
+    ["leftCenter", /左中間/], ["rightCenter", /右中間/], ["left", /三遊間/], ["right", /一二塁間/],
+    ["center", /センター|中堅|バックスクリーン|二塁ベース|ピッチャー|投手/],
+    ["left", /レフト|左翼|サード|三塁|ショート|遊撃/],
+    ["right", /ライト|右翼|ファースト|一塁|セカンド|二塁/],
+  ];
+  let best = null, at = Infinity;
+  for (const [side, re] of words) {
+    const m = re.exec(t);
+    if (m && m.index < at) { best = side; at = m.index; }
+  }
+  return best;
 }
 
 function resolveTeam(teamId, teams) {
@@ -196,10 +217,10 @@ function renderPlayEffect(traj) {
         <path d="M${HOME_X},${HOME_Y} L${traj.x},${traj.y}" fill="none" stroke="rgba(0,0,0,0.28)" stroke-width="3" stroke-dasharray="4 4"/>
         <path d="M${HOME_X},${HOME_Y} Q${traj.cx},${traj.cy} ${traj.x},${traj.y}" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" class="anim-draw-arc"/>`,
       burstSVG: `
-        <g class="anim-burst" transform="translate(${traj.x}, ${traj.y})">
+        <g transform="translate(${traj.x}, ${traj.y})"><g class="anim-burst">
           <circle cx="0" cy="0" r="11" fill="none" stroke="#fde047" stroke-width="3"/>
           <circle cx="0" cy="0" r="5.5" fill="#ffffff" stroke="${OUTLINE}" stroke-width="1.8"/>
-        </g>`,
+        </g></g>`,
     };
   }
 
@@ -209,10 +230,10 @@ function renderPlayEffect(traj) {
         <path d="M${HOME_X},${HOME_Y} Q${traj.cx},${Math.round((HOME_Y + traj.y) / 2)} ${traj.x},${traj.y}" fill="none" stroke="rgba(0,0,0,0.28)" stroke-width="3" stroke-dasharray="4 4"/>
         <path d="M${HOME_X},${HOME_Y} Q${traj.cx},${traj.cy} ${traj.x},${traj.y}" fill="none" stroke="#38bdf8" stroke-width="4.5" stroke-linecap="round" class="anim-draw-arc"/>`,
       burstSVG: `
-        <g class="anim-burst" transform="translate(${traj.x}, ${traj.y})">
+        <g transform="translate(${traj.x}, ${traj.y})"><g class="anim-burst">
           <circle cx="0" cy="0" r="14" fill="none" stroke="#38bdf8" stroke-width="3.5"/>
           <circle cx="0" cy="0" r="6" fill="#ffffff" stroke="${OUTLINE}" stroke-width="1.8"/>
-        </g>`,
+        </g></g>`,
     };
   }
 
@@ -222,30 +243,30 @@ function renderPlayEffect(traj) {
         <path d="M${HOME_X},${HOME_Y} Q${traj.cx},${Math.round((HOME_Y + traj.hitY) / 2)} ${traj.hitX},${traj.hitY} L${traj.endX},${traj.endY}" fill="none" stroke="rgba(0,0,0,0.28)" stroke-width="3" stroke-dasharray="4 4"/>
         <path d="M${HOME_X},${HOME_Y} Q${traj.cx},${traj.cy} ${traj.hitX},${traj.hitY} L${traj.endX},${traj.endY}" fill="none" stroke="#34d399" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round" class="anim-draw-arc"/>`,
       burstSVG: `
-        <g class="anim-burst" transform="translate(${traj.endX}, ${traj.endY})">
+        <g transform="translate(${traj.endX}, ${traj.endY})"><g class="anim-burst">
           <circle cx="0" cy="0" r="15" fill="none" stroke="#34d399" stroke-width="3.5"/>
           <circle cx="0" cy="0" r="6" fill="#ffffff" stroke="${OUTLINE}" stroke-width="1.8"/>
-        </g>`,
+        </g></g>`,
     };
   }
 
   if (p === "homerun") {
     const fw = traj.fw
       .map(([fx, fy], i) => `
-        <g class="anim-burst" transform="translate(${fx}, ${fy})" stroke="${i === 0 ? "#fb7185" : "#38bdf8"}" stroke-width="2.2" stroke-linecap="round">
+        <g transform="translate(${fx}, ${fy})"><g class="anim-burst" stroke="${i === 0 ? "#fb7185" : "#38bdf8"}" stroke-width="2.2" stroke-linecap="round">
           <line x1="0" y1="-12" x2="0" y2="12"/><line x1="-12" y1="0" x2="12" y2="0"/>
           <line x1="-8.5" y1="-8.5" x2="8.5" y2="8.5"/><line x1="8.5" y1="-8.5" x2="-8.5" y2="8.5"/>
-        </g>`)
+        </g></g>`)
       .join("");
     return {
       arcSVG: `
         <path d="M${HOME_X},${HOME_Y} Q${traj.cx},${Math.round((HOME_Y + traj.y) / 2) + 12} ${traj.x},${traj.y + 20}" fill="none" stroke="rgba(0,0,0,0.28)" stroke-width="3" stroke-dasharray="5 5"/>
         <path d="M${HOME_X},${HOME_Y} Q${traj.cx},${traj.cy} ${traj.x},${traj.y}" fill="none" stroke="#facc15" stroke-width="5.2" stroke-dasharray="10 6" stroke-linecap="round" class="anim-draw-arc"/>`,
       burstSVG: `
-        <g class="anim-burst" transform="translate(${traj.x}, ${traj.y})">
+        <g transform="translate(${traj.x}, ${traj.y})"><g class="anim-burst">
           <polygon points="0,-20 5,-6 19,-7 8,3 13,17 0,9 -13,17 -8,3 -19,-7 -5,-6" fill="#facc15" stroke="#ef4444" stroke-width="2.2"/>
           <circle cx="0" cy="0" r="5" fill="#ffffff" stroke="${OUTLINE}" stroke-width="1.6"/>
-        </g>${fw}`,
+        </g></g>${fw}`,
     };
   }
 
@@ -260,10 +281,10 @@ function renderPlayEffect(traj) {
         <path d="${groundPath}" fill="none" stroke="#fb923c" stroke-width="3.6" stroke-linecap="round" class="anim-draw-arc"/>
         ${throwPath}`,
       burstSVG: `
-        <g class="anim-badge-pop" transform="translate(234, 152)">
+        <g transform="translate(234, 152)"><g class="anim-badge-pop">
           <circle cx="0" cy="0" r="9" fill="${OUTLINE}" stroke="#ffffff" stroke-width="1.6"/>
           <path d="M-3.5,-3.5 L3.5,3.5 M3.5,-3.5 L-3.5,3.5" stroke="#fb923c" stroke-width="2.2" stroke-linecap="round"/>
-        </g>`,
+        </g></g>`,
     };
   }
 
@@ -274,11 +295,11 @@ function renderPlayEffect(traj) {
         <path d="M${HOME_X},${HOME_Y} L${traj.x},${traj.y}" fill="none" stroke="rgba(0,0,0,0.24)" stroke-width="2.6" stroke-dasharray="4 4"/>
         <path d="M${HOME_X},${HOME_Y} Q${traj.cx},${arcCy} ${traj.x},${traj.y}" fill="none" stroke="#cbd5e1" stroke-width="3.8" stroke-linecap="round" class="anim-draw-arc"/>`,
       burstSVG: `
-        <g class="anim-badge-pop" transform="translate(${traj.x}, ${traj.y})">
+        <g transform="translate(${traj.x}, ${traj.y})"><g class="anim-badge-pop">
           <circle cx="0" cy="0" r="10.5" fill="none" stroke="#f8fafc" stroke-width="2.4"/>
           <circle cx="0" cy="0" r="6" fill="${OUTLINE}" stroke="#ffffff" stroke-width="1.4"/>
           <path d="M-2.5,-2.5 L2.5,2.5 M2.5,-2.5 L-2.5,2.5" stroke="#cbd5e1" stroke-width="1.8" stroke-linecap="round"/>
-        </g>`,
+        </g></g>`,
     };
   }
 
@@ -287,11 +308,11 @@ function renderPlayEffect(traj) {
       arcSVG: `
         <path d="M180,152 Q${traj.ctrlX},174 ${HOME_X},${HOME_Y}" fill="none" stroke="#f8fafc" stroke-width="2.8" stroke-dasharray="4 3" stroke-linecap="round" class="anim-draw-arc"/>`,
       burstSVG: `
-        <g class="anim-badge-pop" transform="translate(180, 188)">
+        <g transform="translate(180, 188)"><g class="anim-badge-pop">
           <path d="M-24,6 Q0,-16 24,4" fill="none" stroke="#94a3b8" stroke-width="4" stroke-linecap="round" stroke-dasharray="6 4"/>
           <circle cx="0" cy="-16" r="14" fill="${OUTLINE}" stroke="#f8fafc" stroke-width="2"/>
           <text x="0" y="-11" text-anchor="middle" font-size="14" font-weight="900" fill="#facc15">K</text>
-        </g>`,
+        </g></g>`,
     };
   }
 
@@ -301,10 +322,10 @@ function renderPlayEffect(traj) {
         <path d="M180,152 Q${traj.ctrlX},175 ${traj.endX},${traj.endY}" fill="none" stroke="#94a3b8" stroke-width="2.4" stroke-dasharray="4 3" stroke-linecap="round"/>
         <path d="M${HOME_X},${HOME_Y} L234,152" fill="none" stroke="#4ade80" stroke-width="3.6" stroke-linecap="round" class="anim-draw-arc"/>`,
       burstSVG: `
-        <g class="anim-badge-pop" transform="translate(234, 152)">
+        <g transform="translate(234, 152)"><g class="anim-badge-pop">
           <rect x="-15" y="-23" width="30" height="15" rx="7.5" fill="${OUTLINE}" stroke="#4ade80" stroke-width="1.8"/>
           <text x="0" y="-12.5" text-anchor="middle" font-size="8.5" font-weight="900" fill="#4ade80">四球</text>
-        </g>`,
+        </g></g>`,
     };
   }
 
@@ -344,7 +365,8 @@ export function renderMiniFieldSvg(opts = {}) {
     seed: opts.seed ?? "",
     paNo: opts.paNo ?? 0,
   });
-  const traj = playType ? pickTrajectory(playType, opts.seed ?? "", opts.paNo ?? 0) : null;
+  const lastLine = Array.isArray(opts.lines) ? String(opts.lines[opts.lines.length - 1] || "") : String(opts.lines || "");
+  const traj = playType ? pickTrajectory(playType, opts.seed ?? "", opts.paNo ?? 0, lastLine) : null;
   const { arcSVG, burstSVG } = renderPlayEffect(traj);
 
   // 観客ドット（参考の円弧配置をシードなし決定論で生成）

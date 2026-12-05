@@ -1,6 +1,6 @@
 # T-017 効果音（Web Audio）と設定の ON/OFF
 
-- 状態：完了報告あり
+- 状態：確認済み
 - 計画の項目：plan-phase2.md 2f V2（一括実行 `docs/tasks/BATCH-visual2.md`）
 - 担当：Antigravity
 
@@ -29,3 +29,4 @@
 - 一括：続ける
 
 ## 確認（Claude が書く）
+- 2026-12-05 Claude：テスト237件・sim 変わらず。375px で試合の画面を確認。問題なし
