@@ -197,6 +197,7 @@ export function weeklyIssue(G, sum) {
   const title = news.find((n) => n.type === "title");
   const injury = news.find((n) => n.type === "injury");
   const awaken = news.find((n) => n.type === "awaken");
+  const cap = sum.paperCaptain || news.find((n) => n.type === "captain" && (n.action === "appointed" || n.action === "removed"));
   const scandal = sum.paperScandal || news.find((n) => n.type === "scandal" && n.text.startsWith("週刊誌に「")); // 記事になった週だけ
   const rival = news.find((n) => n.type === "rival" && n.big); // 宿命の一発・連続三振・ライバルの球団とのシリーズ
   const up = st && CONFIG.statuses.findIndex((x) => x.id === st.to) > CONFIG.statuses.findIndex((x) => x.id === st.from);
@@ -229,6 +230,14 @@ export function weeklyIssue(G, sum) {
     head = `${nm} 覚醒`;
     sub = "首脳陣も驚く変身ぶり";
     body = [`${nm}の動きが見違えるように変わった。`, awaken.text.replace("覚醒！ ", "") + "。", "コーチ「何かをつかんだようだ」"];
+  } else if (cap) {
+    const appointed = cap.action === "appointed";
+    pr = appointed ? 4 : 5;
+    head = appointed ? `${nm} 新キャプテンに就任` : `${nm} キャプテン退任`;
+    sub = appointed ? `${my}、新体制でシーズンへ` : (cap.nextName ? `${cap.nextName}が後任に` : `${my}、新たな主将体制へ`);
+    body = appointed
+      ? [`${my}の新キャプテンに${nm}が就任した。`, "「チームを引っ張るつもりで戦いたい」と力を込めた。"]
+      : [`${nm}が${my}のキャプテンから外れることになった。`, cap.nextName ? `後任は${cap.nextName}が務める。` : "「自分のプレーに集中して貢献したい」と語った。"];
   } else if (scandal) {
     pr = 6;
     const what = scandal.text.match(/「(.+?)」/)[1];
@@ -305,6 +314,35 @@ function rivalIssue(G, P, id, rng, sum, n, nm, my, lg) {
   }
   const issue = {
     id, kind: "weekly", year: L.year, week: sum.week, pr: 5, head, sub, body,
+    box: heroBox(p, null),
+    standings: compactStandings(L, lg),
+    leaders: leaderBox(L, lg, p),
+  };
+  P.issues.push(issue);
+  return issue;
+}
+
+/** キャプテン就任・退任の特別号（見出し・ログ・アーカイブ用） */
+export function captainIssue(G, opts = {}) {
+  const L = G.L, p = L.players[G.heroId];
+  const P = paper(G);
+  const id = ++P.seq;
+  const nm = family(p.name);
+  const tId = opts.teamId ?? p.teamId;
+  const my = teamShort(tId);
+  const lg = CONFIG.teams[p.teamId].league;
+  const appointed = opts.action !== "removed";
+  const pr = appointed ? 4 : 5;
+  const head = appointed ? `${nm} 新キャプテンに就任` : `${nm} キャプテン退任`;
+  const sub = appointed
+    ? `${my}、${nm}を中心に開幕へ`
+    : (opts.nextName ? `${my}、後任は${opts.nextName}` : `${my}、主将が交代`);
+  const body = appointed
+    ? [`${my}は${nm}を今季のキャプテンに指名した。`, `${nm}「任されたからには、勝利のために先頭に立つ」`]
+    : [`${my}の${nm}がキャプテンを外れた。`, opts.nextName ? `新しいキャプテンには${opts.nextName}が就任する。` : "チームは新たな体制でシーズンに臨む。"];
+
+  const issue = {
+    id, kind: "captain", year: L.year, week: G.week, pr, head, sub, body,
     box: heroBox(p, null),
     standings: compactStandings(L, lg),
     leaders: leaderBox(L, lg, p),

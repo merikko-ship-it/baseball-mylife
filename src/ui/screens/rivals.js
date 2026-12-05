@@ -5,7 +5,7 @@ import { CONFIG } from "../../core/config.js";
 import { overall } from "../../core/league/player.js";
 import { avg, era, innings } from "../../core/league/stats.js";
 import { heroRivals, rivalPlayer, renameRival, h2hText, catName, catValue, raceLine } from "../../core/hero/rivals.js";
-import { teamShort, f3 } from "../format.js";
+import { teamShort, f3, itemIcon } from "../format.js";
 import { avatar } from "../avatar.js";
 
 const EV_NAME = { "1B": "ヒット", "2B": "二塁打", "3B": "三塁打", HR: "ホームラン", BB: "四球", K: "三振", OUT: "凡退", ROE: "エラーで出塁", SAC: "犠打", SF: "犠牲フライ", BUNT_HIT: "バントヒット", BUNT_FAIL: "バント失敗", DP: "併殺打", GIDP: "併殺打" };
@@ -50,7 +50,10 @@ export function rivalsView(app, G) {
       rows.push(h("div", { class: "rival-head" },
         avatar(p, { size: 52, mark: p.injured ? "sweat" : null }),
         h("div", {},
-          h("div", { class: "hero-name", style: "font-size:17px" }, r.name, h("span", { class: "hero-num" }, `総合${overall(p)}`)),
+          h("div", { class: "hero-name", style: "font-size:17px" },
+            r.name,
+            p.captain || p.life?.captain ? itemIcon("captain", 18, { teamId: p.teamId, ariaLabel: "キャプテン", decorative: false }) : null,
+            h("span", { class: "hero-num" }, `総合${overall(p)}`)),
           h("div", { class: "muted small" }, `${teamShort(p.teamId)}・${role}・${p.age}歳・${p.injured ? "🩹ケガ" : p.level === "active" ? "一軍" : "二軍"}`),
           h("button", { type: "button", class: "grid-link small link", onclick: () => renameDialog(app, r.kind, r.name) }, "✏️ 名前を変える"))));
       rows.push(h("p", { class: "small", style: "margin:6px 0 0" }, `今季：${seasonText(p)}`));

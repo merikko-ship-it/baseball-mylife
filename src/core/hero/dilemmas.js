@@ -12,6 +12,7 @@ import { addFans, addImage } from "./life.js";
 import { injure } from "./week.js";
 import { maybeOfferDoctor } from "./doctor.js";
 import { ensureMentor } from "./events.js";
+import { stripCaptainOnTrade } from "./captain.js";
 
 const D = (cfg) => cfg.dilemmas;
 const nick = (id, cfg) => cfg.teams[id].nickname;
@@ -105,13 +106,14 @@ const KINDS = {
       if (choice === "go") {
         const from = p.teamId;
         moveTeam(G, d.to);
+        const capNews = stripCaptainOnTrade(G, from, cfg);
         life.trust = Math.max(life.trust, C.newTrust);
         life.motivation = clamp(life.motivation + C.motivation, cfg.motivation.min, cfg.motivation.max);
         life.mentor = null;
         ensureMentor(G, cfg);
         life.trades = (life.trades || 0) + 1;
         life.paperTrade = { from, to: d.to }; // 次のスポーツ新聞の1面に
-        return [{ type: "trade", big: true, from, text: `${nick(from, cfg)}から${nick(d.to, cfg)}へ移籍！ 新天地で出直す` }];
+        return [{ type: "trade", big: true, from, text: `${nick(from, cfg)}から${nick(d.to, cfg)}へ移籍！ 新天地で出直す` }, ...capNews];
       }
       life.trust = clamp(life.trust + C.stayTrust, 0, 100);
       return [{ type: "dilemma", text: `トレードを断り、残ることにした。「ここで見返します」（信頼度 +${C.stayTrust}）` }];

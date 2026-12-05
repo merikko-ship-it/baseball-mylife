@@ -68,6 +68,13 @@ function myStats(G) {
   const p = heroOf(G);
   const out = [];
   const pit = p.role === "p";
+  const cap = p.captain || p.life?.captain;
+  if (cap) {
+    out.push(h("div", { class: "banner small" },
+      h("span", { class: "icon-label" },
+        itemIcon("captain", 20, { teamId: p.teamId, ariaLabel: "キャプテン", decorative: false }),
+        h("span", {}, Number.isFinite(cap) ? `キャプテン在任中（${cap}年目〜）` : "キャプテン在任中"))));
+  }
   const career = (p.history || []).reduce((a, x) => addStats(a, x.s), pit ? blankPitching() : blankBatting());
   const total = addStats(structuredClone(career), p.s); // 今季の分も足す（年度別は年の終わりに増える）
   if (pit) {
@@ -97,6 +104,13 @@ function yearlyStats(G) {
   const p = heroOf(G);
   const hist = (p.history || []).slice().reverse().map((x) => [`${x.year}年目`, x.s]);
   const pit = p.role === "p";
+  const cap = p.captain || p.life?.captain;
+  if (cap) {
+    out.push(h("div", { class: "banner small" },
+      h("span", { class: "icon-label" },
+        itemIcon("captain", 20, { teamId: p.teamId, ariaLabel: "キャプテン", decorative: false }),
+        h("span", {}, Number.isFinite(cap) ? `キャプテン在任中（${cap}年目〜）` : "キャプテン在任中"))));
+  }
   const career = (p.history || []).reduce((a, x) => addStats(a, x.s), pit ? blankPitching() : blankBatting());
   return [card("年度別（一軍）", hist.length ? (pit ? pitTable : batTable)([["通算", career, true], ...hist]) : h("p", { class: "muted" }, "1年目が終わると、ここに残ります"))];
 }
@@ -156,7 +170,11 @@ export function statsScreen(app, params) {
           h("div", {}, h("span", { class: "muted small" }, "ひらめき"), h("div", {}, `${pl.insight || 0}回`)),
           h("div", {}, h("span", { class: "muted small" }, "伝授"), h("div", {}, `${pl.teach || 0}回`)))));
       body.push(card("🎓 先輩", m
-        ? [h("p", { class: "small" }, `${m.name}（得意：${abilityName(m.bestKey)}）`), meter("親密度", m.affinity),
+        ? [h("p", { class: "small" },
+          h("span", { class: "icon-label" },
+            `${m.name}（得意：${abilityName(m.bestKey)}）`,
+            G.L?.players?.[m.id]?.captain ? itemIcon("captain", 16, { teamId: p.teamId, ariaLabel: "キャプテン", decorative: false }) : null)),
+          meter("親密度", m.affinity),
           h("p", { class: "muted small", style: "margin:6px 0 0" }, "食事・自主トレ・一緒にプレーで親密度がたまり、満タンで指導を受けられる")]
         : h("p", { class: "muted small" }, `今は、指導してくれる先輩（32歳以上の${p.role === "p" ? "投手" : "野手"}）がいない`)));
     } else {

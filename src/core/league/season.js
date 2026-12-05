@@ -62,7 +62,7 @@ export function createLeague(rng, cfg = CONFIG, roster = undefined) {
 }
 
 function blankRecord() {
-  return { w: 0, l: 0, t: 0, rs: 0, ra: 0 };
+  return { w: 0, l: 0, t: 0, rs: 0, ra: 0, loseStreak: 0 };
 }
 
 /** シーズンの初め：日程・成績・新人王の資格を整える */
@@ -157,8 +157,15 @@ function record(hr, ar, res) {
   hr.rs += res.homeScore; hr.ra += res.awayScore;
   ar.rs += res.awayScore; ar.ra += res.homeScore;
   if (res.tie) { hr.t++; ar.t++; }
-  else if (res.homeScore > res.awayScore) { hr.w++; ar.l++; }
-  else { ar.w++; hr.l++; }
+  else if (res.homeScore > res.awayScore) {
+    hr.w++; ar.l++;
+    hr.loseStreak = 0;
+    ar.loseStreak = (ar.loseStreak || 0) + 1;
+  } else {
+    ar.w++; hr.l++;
+    ar.loseStreak = 0;
+    hr.loseStreak = (hr.loseStreak || 0) + 1;
+  }
 }
 
 // ---------------------------------------------------------------- 一軍と二軍の入れ替え

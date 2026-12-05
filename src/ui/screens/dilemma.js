@@ -2,6 +2,7 @@
 import { button, alertDialog } from "../dom.js";
 import { heroOf } from "../../core/career.js";
 import { pendingDilemma, dilemmaTitle, answerDilemma } from "../../core/hero/dilemmas.js";
+import { presidentOf } from "../../core/hero/president.js";
 import { avatar } from "../avatar.js";
 import { personFace } from "../people.js";
 import { pickDialog, finish } from "./family.js";
@@ -12,7 +13,7 @@ function dilemmaFace(G, p, d) {
     case "hideInjury":
       return personFace("staff", { seed: `team-trainer-${p.teamId}`, variant: "trainer", expression: "serious", size: 52 });
     case "trade":
-      return personFace("president", { teamId: p.teamId, expression: "serious", size: 52 });
+      return personFace("president", { seed: presidentOf(p.teamId).seed, teamId: p.teamId, expression: "serious", size: 52 });
     case "advice":
       return personFace("coach", { teamId: p.teamId, expression: "serious", size: 52 });
     case "interview":
@@ -43,14 +44,16 @@ function dilemmaVisual(G, p, d, face, safeLabel, fast) {
         { pos: "right", kind: "hero", player: p, opts: { condition: p.life.condition } },
       ];
       break;
-    case "trade":
+    case "trade": {
+      const pres = presidentOf(p.teamId);
       sceneId = "officeRoom";
-      speaker = "球団社長";
+      speaker = pres.label;
       people = [
-        { pos: "left", kind: "president", opts: { teamId: p.teamId, expression: "serious" } },
+        { pos: "left", kind: "president", opts: { seed: pres.seed, teamId: p.teamId, expression: "serious" } },
         { pos: "right", pose: { poseId: "suit", hero: p, teamId: p.teamId } },
       ];
       break;
+    }
     case "advice": {
       sceneId = "managerRoom";
       speaker = "コーチ";

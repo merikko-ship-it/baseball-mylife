@@ -7,6 +7,7 @@ import { buildLineup, positionValue, DH } from "../league/lineup.js";
 import { teamPlayers } from "../league/season.js";
 import { battingRating, fieldingRating, pitchingRating } from "../league/player.js";
 import { trustBonus } from "../league/skills.js";
+import { isCaptain } from "./captain.js";
 
 export const statusIndex = (id, cfg = CONFIG) => cfg.statuses.findIndex((s) => s.id === id);
 export const statusName = (id, cfg = CONFIG) => cfg.statuses.find((s) => s.id === id).name;
@@ -119,7 +120,15 @@ export function weeklyTrust(p, perf, rep, info, cfg = CONFIG, L = null) {
   // 練習での評価：二軍・一軍ベンチの選手が、同じポジションのスタメンと互角以上の力を見せている
   if (L && (p.life.status === "farm" || p.life.status === "bench") && !p.life.injury && (p.role === "p" ? matchesRivalPitcher(L, p, cfg) : matchesRival(L, p, cfg)).ok) add("練習での評価", T.ability);
 
-  const delta = reasons.reduce((s, r) => s + r.value, 0);
+  let delta = reasons.reduce((s, r) => s + r.value, 0);
+  if (delta > 0 && isCaptain(p)) {
+    const mul = cfg.captain?.trustMul ?? 1.1;
+    const extra = Math.round(delta * (mul - 1) * 10) / 10;
+    if (extra > 0) {
+      reasons.push({ text: `キャプテン（×${mul}）`, value: extra });
+      delta += extra;
+    }
+  }
   p.life.trust = clamp(p.life.trust + delta, T.min, T.max);
   return { delta, reasons };
 }

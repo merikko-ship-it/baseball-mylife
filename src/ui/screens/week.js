@@ -17,11 +17,13 @@ import { avatar } from "../avatar.js";
 import { personFace } from "../people.js";
 import { duelCard } from "./rivals.js";
 import { doctorBanner } from "./doctor.js";
+import { captainBanner } from "./captain.js";
+import { presidentOf } from "../../core/hero/president.js";
 import { lineOps, statusLabel } from "../../core/hero/trust.js";
 import { atCap as isAtCap } from "../../core/hero/slot.js";
 import { velocityKmh } from "../../core/hero/abilities.js";
 import { velocityDeltaKmh, velocityNextKmhProgress, pitchMeter } from "../pitchView.js";
-import { sceneView, heroPose, pickWeekScene } from "../scene.js";
+import { sceneView, talk, heroPose, pickWeekScene } from "../scene.js";
 
 // ---------------------------------------------------------------- 週の流れ
 
@@ -320,6 +322,11 @@ function newsFace(G, p, n, year, week, rep = null) {
     return tp ? avatar(tp, { size: 40, condition: 3 }) : null;
   }
   if (n.type === "coach") return personFace("coach", { teamId: p.teamId, expression: "normal", size: 40 });
+  if (n.type === "captain") return personFace("manager", { teamId: p.teamId, expression: n.action === "appointed" ? "smile" : "serious", size: 40 });
+  if (n.type === "contract") {
+    const pres = presidentOf(p.teamId);
+    return personFace("president", { seed: pres.seed, teamId: p.teamId, expression: "normal", size: 40 });
+  }
   if (n.type === "doctor") return personFace("doctor", { seed: "clinic-doctor", expression: "normal", size: 40 });
   if (n.type === "scandal") return personFace("tabloid", { seed: `scandal-${year}-${week}`, expression: "smile", size: 40 });
   if (n.type === "goal" || n.type === "goalMiss") {
@@ -372,7 +379,7 @@ export function summaryScreen(app) {
         h("div", {}, h("strong", {}, `${up ? "🎉 " : ""}${s.status.reason}`), h("br"), `${STATUS_ICON[s.status.from]} ${statusLabel(p, CONFIG, s.status.from)} → ${STATUS_ICON[s.status.to]} ${statusLabel(p, CONFIG, s.status.to)}`)));
   }
   // お知らせは大事な順に3つまで。残りは「ほか○件」を押すとその場で開く（新聞 › できごと にも残る）
-  const ORDER = { awaken: 0, injury: 1, doctor: 2, title: 3, lesson: 4, skill: 5, winter: 6, allStar: 7, coach: 8 };
+  const ORDER = { awaken: 0, injury: 1, doctor: 2, captain: 3, title: 4, lesson: 5, skill: 6, winter: 7, allStar: 8, coach: 9 };
   const news = s.news.filter((n) => n.type !== "status").sort((a, b) => (ORDER[a.type] ?? 9) - (ORDER[b.type] ?? 9));
   const room = s.status ? 2 : 3;
   if (weekScene && weekScene.target === "news" && weekScene.newsItem) {
@@ -402,6 +409,8 @@ export function summaryScreen(app) {
   if (news.length > room) body.push(h("details", { class: "more-news" }, h("summary", {}, `ほか${news.length - room}件のできごと`), ...news.slice(room).map(banner)));
   const docPrompt = doctorBanner(app, { summary: s });
   if (docPrompt) body.push(docPrompt);
+  const capPrompt = captainBanner(app, { summary: s });
+  if (capPrompt) body.push(capPrompt);
 
   // ライバルとの対決（おまかせでも実況を見せる。設定で消せる）
   if (app.S.settings.showDuels !== false) body.push(duelCard(G, s.duels));
@@ -542,16 +551,61 @@ export function yearEndScreen(app) {
         button("引退する", () => { chooseRetire(G, "自ら引退を決めた", y.seasonAge); app.save().then(() => app.go("retire")); }, "btn small secondary"),
         button("現役を続ける", () => { y.retire = null; app.refresh(); }, "btn small"))));
   } else if (y.posting && !heroOf(G).life.postingAsked) {
+    const pres = presidentOf(p.teamId);
+    const fast = app.S.settings.speed === "fast";
     body.push(h("section", { class: "card" },
       h("h2", {}, "✈️ メジャー挑戦"),
-      h("p", { class: "small" }, "海の向こうで勝負したい気持ちが芽生えてきた。球団にポスティングを申し出る？"),
-      h("div", { class: "btn-row" },
+      sceneView({
+        sceneId: "officeRoom",
+        time: "day",
+        teamId: p.teamId,
+        people: [
+          { pos: "left", kind: "president", opts: { seed: pres.seed, teamId: p.teamId, expression: "normal" } },
+          { pos: "right", pose: { poseId: "suit", hero: p, teamId: p.teamId } },
+        ],
+        fast,
+        compact: true,
+      }),
+      talk({
+        face: personFace("president", { seed: pres.seed, teamId: p.teamId, expression: "normal", size: 48 }),
+        name: pres.label,
+        lines: ["「海の向こうで勝負したいという話を聞いた。本気でポスティングを申し出るかね？」"],
+        fast,
+        compact: true,
+      }),
+      h("div", { class: "btn-row", style: "margin-top:8px" },
         button("今はやめておく", () => { y.posting = false; app.refresh(); }, "btn small secondary"),
         button("申し出る", async () => {
           heroOf(G).life.postingAsked = true;
           y.posting = false;
           await app.save();
-          await alertDialog("球団は「気持ちはわかった。前向きに考えよう」と言ってくれた。\n\n……メジャー挑戦のつづきは、第3弾をお楽しみに！");
+          await new Promise((resolve) => {
+            const ov = h("div", { class: "overlay", role: "dialog", "aria-modal": "true" },
+              h("div", { class: "dialog" },
+                sceneView({
+                  sceneId: "officeRoom",
+                  time: "day",
+                  teamId: p.teamId,
+                  people: [
+                    { pos: "left", kind: "president", opts: { seed: pres.seed, teamId: p.teamId, expression: "smile" } },
+                    { pos: "right", pose: { poseId: "suit", hero: p, teamId: p.teamId } },
+                  ],
+                  fast,
+                  compact: true,
+                }),
+                talk({
+                  face: personFace("president", { seed: pres.seed, teamId: p.teamId, expression: "smile", size: 48 }),
+                  name: pres.label,
+                  lines: [
+                    "「気持ちはよくわかった。これまでの功績もある、球団としても前向きに考えよう」",
+                    "……メジャー挑戦のつづきは、第3弾をお楽しみに！",
+                  ],
+                  fast: true,
+                  compact: true,
+                }),
+                button("OK", () => { ov.remove(); resolve(); })));
+            document.body.append(ov);
+          });
           app.refresh();
         }, "btn small"))));
   }

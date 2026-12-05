@@ -261,6 +261,19 @@ export const CONFIG = {
     successChance: 0.6,  // 成功率（成功で残りの週が半分・切り上げ）
   },
 
+  // キャプテン（T-029）：各球団に1人。春季キャンプで指名・継続を見直す
+  captain: {
+    minAge: 27,              // キャプテン候補の最低年齢
+    heroMinTrust: 80,        // 主人公が指名される監督の信頼度
+    heroKeepMinTrust: 65,    // 主人公が翌年もキャプテンを続ける信頼度
+    heroOfferChance: 0.5,    // 条件を満たした主人公が指名される確率
+    offerWeekInPhase: 0,     // 春季キャンプ第1週（week 2）
+    trustMul: 1.1,           // 信頼度の増え方（プラスのみ）
+    fansMul: 1.1,            // ファン数の増え方（プラスのみ）
+    loseStreakThreshold: 5,  // チームがこの連敗数以上になるとやる気が下がりやすい
+    loseStreakMotivation: -3,
+  },
+
   // ---- 主人公の作成 ----
   hero: {
     // 背番号の範囲（ドラフト区分ごと）。育成は3桁、支配下登録されると registeredNumbers から
@@ -576,6 +589,8 @@ export const CONFIG = {
     beyondPer: 600, // 評価点100を超えた分は、1点ごとに目安が600万円上がる（年俸の上限はなし。2026-12-04 5億の上限を撤廃）
     ask: { extra: 0.1, chanceMin: 0.1, chanceMax: 0.9, failTrust: -5 }, // 増額を求める：通れば +10%。通る確率 =（評価点 − 30）÷ 70
     holdMax: 2,
+    bigOffer: 10000, // 1億円以上で大型契約の演出
+    megaOffer: 30000, // 3億円以上で超大型契約の演出
   },
 
   // ---- 特殊能力（名前はすべて本作オリジナル） ----

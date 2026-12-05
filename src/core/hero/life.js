@@ -5,6 +5,7 @@ import { weekInfo } from "../calendar.js";
 import { overall } from "../league/player.js";
 import { heroKeys, abilityLabel } from "./abilities.js";
 import { teachFrom, eventRaise } from "./events.js";
+import { isCaptain } from "./captain.js";
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const round10 = (v) => Math.round(v / 10) * 10;
@@ -76,7 +77,8 @@ export function gearBonus(p, cfg = CONFIG) {
 export function addFans(p, n, cfg = CONFIG) {
   const life = p.life;
   const before = life.fans;
-  const m = n > 0 ? 0.5 + life.image / 120 : 1;
+  const capMul = n > 0 && isCaptain(p) ? (cfg.captain?.fansMul ?? 1.1) : 1;
+  const m = n > 0 ? (0.5 + life.image / 120) * capMul : 1;
   life.fans = Math.max(0, Math.round(before + n * m));
   return cfg.life.fans.milestones.filter((x) => before < x && life.fans >= x);
 }

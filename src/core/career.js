@@ -28,6 +28,7 @@ import { weeklyScandal } from "./hero/scandal.js";
 import { weeklyGoals } from "./hero/goals.js";
 import { weeklyDilemma } from "./hero/dilemmas.js";
 import { maybeOfferDoctor, expireDoctorOffer } from "./hero/doctor.js";
+import { ensureAllCaptains, reviewSpringCampCaptains, expireCaptainOffer, checkCaptainLoseStreak } from "./hero/captain.js";
 import { ensureRivals, noteDuel, rivalSide, trackRivalStarts, weeklyRivals, rivalsYearEnd, rivalsAfterOff } from "./hero/rivals.js";
 import { monthlyCosts, checkRent, renewStaff, weeklyFans, yearEndFans, yearEndLife, openCampChoice, settleCamp, finishCamp, socialAward } from "./hero/life.js";
 
@@ -43,6 +44,7 @@ export function newCareer(seed, heroOpts, cfg = CONFIG) {
   const L = createLeague(rng, cfg);
   const p = createHero(L, rng, heroOpts, cfg);
   initTrust(p, cfg);
+  ensureAllCaptains(L, cfg);
   const G = { version: 1, seed: String(seed), rng, L, heroId: p.id, week: 0, ws: null, retired: false, log: [] };
   ensureMentor(G, cfg);
   ensureRivals(G, cfg);
@@ -231,7 +233,7 @@ export function startWeek(G, choice, cfg = CONFIG) {
   const rep = practiceWeek(p, G.rng, { week: G.week, ...resolved }, cfg);
   const plan = weekPlan(G, cfg);
   const days = plan.info.games === "league" || plan.info.games === "interleague" ? leagueDaysForWeek(G.week, cfg) : null;
-  G.ws = { rep, perf: newPerf(p), plan, days, gamesLeft: plan.games, gamesPlayed: 0, games: [], news: [], pitchFatigue: 0 };
+  G.ws = { rep, perf: newPerf(p), plan, days, gamesLeft: plan.games, gamesPlayed: 0, games: [], news: [], pitchFatigue: 0, peakLoseStreak: 0 };
   return rep;
 }
 
@@ -380,6 +382,7 @@ function* gameGen(G, interactive, live, cfg) {
       hooksFor: (h, a, level) => ((h === p.teamId || a === p.teamId) && level === p.level ? (level === "active" ? hooks : quiet) : null),
     }, cfg);
     trackRivalStarts(G);
+    ws.peakLoseStreak = Math.max(ws.peakLoseStreak || 0, L.teams[p.teamId]?.rec?.loseStreak || 0);
     const list = p.level === "farm" ? farmResults : results;
     const g = list.find((x) => x.home === p.teamId || x.away === p.teamId);
     if (pitcher && g) tallyDecision(p, line, g.res);
@@ -498,6 +501,7 @@ export function finishWeek(G, cfg = CONFIG) {
   const p = heroOf(G), L = G.L, rng = G.rng;
   const info = ws.plan.info;
   const docExpired = expireDoctorOffer(p);
+  const capExpired = expireCaptainOffer(G, cfg);
   ws.rep.pitchFatigue = ws.pitchFatigue || 0;
   const rep = finishHeroWeek(p, rng, ws.rep, ws.gamesPlayed, cfg);
   const trust = weeklyTrust(p, ws.perf, rep, info, cfg, L);
@@ -505,8 +509,15 @@ export function finishWeek(G, cfg = CONFIG) {
   const inSeason = info.games === "league" || info.games === "interleague";
   const status = reviewStatus(L, p, { week: G.week, info, perf: ws.perf, inSeason }, cfg);
   const news = ws.news.slice();
-  news.push(...docExpired);
+  news.push(...docExpired, ...capExpired);
   if (status) news.push({ type: "status", text: status.reason, from: status.from, to: status.to });
+  if (info.phase.id === "springCamp" && info.weekInPhase === (cfg.captain?.offerWeekInPhase ?? 0)) {
+    news.push(...reviewSpringCampCaptains(G, cfg));
+  }
+  if (inSeason && ws.games.length > 0) {
+    const capStreak = checkCaptainLoseStreak(G, cfg, ws.peakLoseStreak);
+    if (capStreak.triggered) news.push(...capStreak.news);
+  }
   news.push(...weeklyGoals(G, info, cfg)); // 監督からの課題（出す・判定する）
   news.push(...weeklyRivals(G, info, cfg)); // ライバル（対決の成果は覚醒の判定より前に）
   const ev = weeklyEvents(G, rep, ws.perf, info, rng, cfg);

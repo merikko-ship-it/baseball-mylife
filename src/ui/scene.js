@@ -3,6 +3,7 @@ import { CONFIG } from "../core/config.js";
 import { weekInfo } from "../core/calendar.js";
 import { Rng } from "../core/rng.js";
 import { lookOf, normalizeLook } from "../core/look.js";
+import { presidentOf } from "../core/hero/president.js";
 import { sceneSvg, poseSvg } from "./svg/index.js";
 import { teamArt, toSvgLook, expressionOf } from "./svgBridge.js";
 import { avatarSvg, numberOf } from "./avatar.js";
@@ -538,9 +539,34 @@ export function pickWeekScene(G, s, p) {
     };
   }
 
-  // 10. 契約更改の時期
+  // 10. キャプテン就任・退任
+  const capIdx = findIdx((n) => n.type === "captain" && (n.action === "appointed" || n.action === "removed"));
+  if (capIdx >= 0) {
+    const n = news[capIdx];
+    const appointed = n.action === "appointed";
+    return {
+      target: "news",
+      newsIndex: capIdx,
+      newsItem: n,
+      sceneOpts: {
+        sceneId: "managerRoom",
+        time,
+        teamId: p.teamId,
+        people: appointed
+          ? [{ pos: "left", kind: "manager", opts: { teamId: p.teamId, expression: "smile" } }]
+          : [
+              { pos: "left", kind: "manager", opts: { teamId: p.teamId, expression: "serious" } },
+              { pos: "right", kind: "hero", player: p, opts: { condition: p.life?.condition ?? 2 } },
+            ],
+        pose: appointed ? { poseId: "captain", hero: p, teamId: p.teamId, pos: "right" } : null,
+      },
+    };
+  }
+
+  // 11. 契約更改の時期
   const contractIdx = findIdx((n) => n.type === "contract");
   if (contractIdx >= 0) {
+    const pres = presidentOf(p.teamId);
     return {
       target: "news",
       newsIndex: contractIdx,
@@ -550,7 +576,7 @@ export function pickWeekScene(G, s, p) {
         time,
         teamId: p.teamId,
         people: [
-          { pos: "left", kind: "president", opts: { teamId: p.teamId } },
+          { pos: "left", kind: "president", opts: { seed: pres.seed, teamId: p.teamId } },
           { pos: "right", pose: { poseId: "suit", hero: p } },
         ],
       },
