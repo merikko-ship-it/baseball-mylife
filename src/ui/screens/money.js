@@ -11,6 +11,7 @@ import { money, itemIcon } from "../format.js";
 import { personFace } from "../people.js";
 import { carItemId, gearItemId } from "../svgBridge.js";
 import { familyView } from "./family.js";
+import { sceneView, talk, sceneTime } from "../scene.js";
 
 const pct = (x) => `${Math.round(x * 100)}%`;
 
@@ -72,10 +73,29 @@ export function moneyScreen(app) {
 
   // 住まい
   const cur = homeDef(life.home);
-  const realtorTip = h("div", { class: "realtor-tip" },
-    personFace("realtor", { seed: "realtor-main", expression: "smile", size: 40 }),
-    h("div", { class: "muted small" }, "不動産屋「暮らしに合う住まいをご案内します」"));
-  body.push(card(`🏠 住まい：${cur.name}`, realtorTip, L.homes.map((x) => {
+  const fast = app.S.settings.speed === "fast";
+  const homePeople = life.spouse
+    ? [
+        { pos: "left", kind: "spouse", opts: { seed: life.spouse.name, variant: life.spouse.kind, teamId: p.teamId, expression: "smile" } },
+        { pos: "right", kind: "hero", player: p, opts: { wearCap: false, condition: life.condition } },
+      ]
+    : [{ kind: "hero", player: p, opts: { wearCap: false, condition: life.condition } }];
+  const homeScene = sceneView({
+    sceneId: life.home === "dorm" ? "dorm" : "house",
+    time: sceneTime(G.week),
+    teamId: p.teamId,
+    people: homePeople,
+    fast,
+    compact: true,
+  });
+  const realtorTip = talk({
+    face: personFace("realtor", { seed: "realtor-main", expression: "smile", size: 40 }),
+    name: "不動産屋",
+    lines: ["「暮らしに合う住まいをご案内します」"],
+    fast: true,
+    compact: true,
+  });
+  body.push(card(`🏠 住まい：${cur.name}`, homeScene, realtorTip, L.homes.map((x) => {
     const here = x.id === life.home;
     const c = moveCost(p, x.id);
     const price = x.price ? money(x.price) : `月${money(x.rent)}`;

@@ -11,6 +11,7 @@ import {
 import { avatar } from "../avatar.js";
 import { personFace } from "../people.js";
 import { tendencyChip } from "../skillview.js";
+import { sceneView, talk, sceneTime } from "../scene.js";
 
 const PHASE_TALK = {
   springCamp: "「今季の戦い方を相談しよう。おまえの持ち味に合わせて作戦の傾向を決めてくれ（あとからでも変えられるぞ）」",
@@ -109,8 +110,9 @@ export function meetingScreen(app, params = {}) {
 
   sync();
   const ph = meetingPhaseId(G);
-  const talk = PHASE_TALK[ph] || PHASE_TALK.springCamp;
+  const talkText = PHASE_TALK[ph] || PHASE_TALK.springCamp;
   const roleLabel = p.role === "p" ? "投手" : "野手";
+  const fast = app.S.settings.speed === "fast";
 
   return {
     title: "監督との面談",
@@ -122,11 +124,22 @@ export function meetingScreen(app, params = {}) {
           h("div", { class: "hero-name" }, "監督との面談"),
           h("div", { class: "muted small" }, `${roleLabel}の作戦の傾向（最大${max}つ）`))),
       card(null,
-        h("div", { class: "talk-row" },
-          personFace("manager", { teamId: p.teamId, expression: "normal", size: 52 }),
-          h("div", { class: "talk-body" },
-            h("div", { class: "talk-speaker" }, "監督"),
-            h("p", { class: "small", style: "margin:0" }, talk))),
+        sceneView({
+          sceneId: "managerRoom",
+          time: sceneTime(G.week),
+          teamId: p.teamId,
+          people: [
+            { pos: "left", kind: "manager", opts: { teamId: p.teamId, expression: "normal" } },
+            { pos: "right", kind: "hero", player: p, opts: { condition: p.life.condition } },
+          ],
+          fast,
+        }),
+        talk({
+          face: personFace("manager", { teamId: p.teamId, expression: "normal", size: 48 }),
+          name: "監督",
+          lines: [talkText],
+          fast,
+        }),
         summaryBox),
       card(`📋 ${roleLabel}の作戦の傾向`,
         h("p", { class: "muted small", style: "margin-bottom:4px" }, `同時に${max}つまで選べます（0つでおまかせ）。対になる傾向は片方だけです。`),

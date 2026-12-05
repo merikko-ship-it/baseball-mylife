@@ -20,6 +20,7 @@ import { lineOps, statusLabel } from "../../core/hero/trust.js";
 import { atCap as isAtCap } from "../../core/hero/slot.js";
 import { velocityKmh } from "../../core/hero/abilities.js";
 import { velocityDeltaKmh, velocityNextKmhProgress, pitchMeter } from "../pitchView.js";
+import { sceneView, heroPose, pickWeekScene } from "../scene.js";
 
 // ---------------------------------------------------------------- 週の流れ
 
@@ -273,7 +274,17 @@ export function gamesScreen(app) {
 
   if (kind === "allStar") {
     const g = played[0];
-    body.push(card("オールスター", h("p", {}, g.picked ? `オールスターに選ばれた！ ${gameLine(g.heroLine)}` : "今年は選ばれなかった。")));
+    const fast = app.S.settings.speed === "fast";
+    body.push(card("オールスター",
+      g.picked ? sceneView({
+        sceneId: "allStar",
+        time: "night",
+        teamId: p.teamId,
+        people: [{ kind: "hero", player: p, opts: { condition: 4 } }],
+        fast,
+        compact: true,
+      }) : null,
+      h("p", {}, g.picked ? `オールスターに選ばれた！ ${gameLine(g.heroLine)}` : "今年は選ばれなかった。")));
   } else if (kind === "postseason") {
     const g = played[0];
     if (!g.games.length) body.push(card("ポストシーズン", h("p", {}, `${team(p.teamId)}は出場していない。`)));
@@ -340,21 +351,47 @@ export function summaryScreen(app) {
   const s = flow.summary;
   const p = heroOf(G);
   const rep = s.rep;
+  const fast = app.S.settings.speed === "fast";
+  const weekScene = pickWeekScene(G, s, p);
   const body = [];
 
   if (flow.saveError) body.push(h("div", { class: "banner red" }, flow.saveError));
   if (s.status) {
     const up = CONFIG.statuses.findIndex((x) => x.id === s.status.to) > CONFIG.statuses.findIndex((x) => x.id === s.status.from);
-    body.push(h("div", { class: (up ? "banner" : "banner red") + " banner-avatar" }, avatar(p, { size: 48, condition: p.life.condition, mark: up ? "sparkle" : "gloom" }),
-      h("div", {}, h("strong", {}, `${up ? "🎉 " : ""}${s.status.reason}`), h("br"), `${STATUS_ICON[s.status.from]} ${statusLabel(p, CONFIG, s.status.from)} → ${STATUS_ICON[s.status.to]} ${statusLabel(p, CONFIG, s.status.to)}`)));
+    const statusScene = weekScene && weekScene.target === "status"
+      ? sceneView({ ...weekScene.sceneOpts, fast, compact: true })
+      : null;
+    const row = h("div", { class: "banner-avatar" },
+      avatar(p, { size: 48, condition: p.life.condition, mark: up ? "sparkle" : "gloom" }),
+      h("div", {}, h("strong", {}, `${up ? "🎉 " : ""}${s.status.reason}`), h("br"), `${STATUS_ICON[s.status.from]} ${statusLabel(p, CONFIG, s.status.from)} → ${STATUS_ICON[s.status.to]} ${statusLabel(p, CONFIG, s.status.to)}`));
+    body.push(statusScene
+      ? h("div", { class: (up ? "banner" : "banner red") + " banner-scene" }, statusScene, row)
+      : h("div", { class: (up ? "banner" : "banner red") + " banner-avatar" }, avatar(p, { size: 48, condition: p.life.condition, mark: up ? "sparkle" : "gloom" }),
+        h("div", {}, h("strong", {}, `${up ? "🎉 " : ""}${s.status.reason}`), h("br"), `${STATUS_ICON[s.status.from]} ${statusLabel(p, CONFIG, s.status.from)} → ${STATUS_ICON[s.status.to]} ${statusLabel(p, CONFIG, s.status.to)}`)));
   }
   // お知らせは大事な順に3つまで。残りは「ほか○件」を押すとその場で開く（新聞 › できごと にも残る）
   const ORDER = { awaken: 0, injury: 1, title: 2, lesson: 3, skill: 4, winter: 5, allStar: 6, coach: 7 };
   const news = s.news.filter((n) => n.type !== "status").sort((a, b) => (ORDER[a.type] ?? 9) - (ORDER[b.type] ?? 9));
   const room = s.status ? 2 : 3;
+  if (weekScene && weekScene.target === "news" && weekScene.newsItem) {
+    const idx = news.indexOf(weekScene.newsItem);
+    if (idx >= room) {
+      news.splice(idx, 1);
+      news.unshift(weekScene.newsItem);
+    }
+  }
   const banner = (n) => {
     const face = newsFace(G, p, n, s.year, s.week, rep);
-    const cls = (n.type === "injury" ? "banner red" : "banner") + " small" + (face ? " banner-avatar" : "");
+    const hasScene = !!(weekScene && weekScene.target === "news" && weekScene.newsItem === n);
+    const sceneEl = hasScene ? sceneView({ ...weekScene.sceneOpts, fast, compact: true }) : null;
+    const baseCls = (n.type === "injury" ? "banner red" : "banner") + " small";
+    if (sceneEl) {
+      const content = face
+        ? h("div", { class: "banner-avatar" }, face, h("div", {}, `${NEWS_ICON[n.type] || "📣"} ${n.text}`))
+        : h("div", {}, `${NEWS_ICON[n.type] || "📣"} ${n.text}`);
+      return h("div", { class: `${baseCls} banner-scene` }, sceneEl, content);
+    }
+    const cls = baseCls + (face ? " banner-avatar" : "");
     return face
       ? h("div", { class: cls }, face, h("div", {}, `${NEWS_ICON[n.type] || "📣"} ${n.text}`))
       : h("div", { class: cls }, `${NEWS_ICON[n.type] || "📣"} ${n.text}`);
@@ -378,8 +415,12 @@ export function summaryScreen(app) {
   const skillLines = (rep.skillEvents || []).map((e) =>
     h("p", { class: e.type === "cue" ? "small sk-cue" : "sk-learn" },
       e.type === "cue" ? `💡 ${e.text}` : `✨ ひらめいた！ ${e.text}`));
+  const actionScene = weekScene && weekScene.target === "action"
+    ? sceneView({ ...weekScene.sceneOpts, fast, compact: true })
+    : null;
   const perfCard = card(
     h("span", { class: "icon-label" }, rep.forcedRest ? "🩹" : actionIcon(rep.action, 22), h("span", {}, actionHeading(p, rep))),
+    actionScene,
     rep.great ? h("div", { class: "practice-badge great" }, "✨ 大成功！ 練習の伸びが3倍") : null,
     rep.mate ? h("div", { class: "practice-mate-row" },
       matePlayer ? avatar(matePlayer, { size: 32, condition: 3 }) : null,
@@ -585,7 +626,7 @@ export function awakenScreen(app) {
     sub: weekLabel(G.L.year, G.week - 1 < 0 ? 0 : G.week - 1),
     body: [
       h("section", { class: "awaken" },
-        avatar(p, { size: 96, condition: 4, mark: "sparkle" }),
+        heroPose(p, "awaken", { expression: "smile", size: 168 }),
         h("p", { class: "aw-line", style: "animation-delay:0.2s" }, "……"),
         h("p", { class: "aw-line big", style: `animation-delay:${fast ? 0.2 : 0.8}s` }, "何かが、目覚めた。"),
         rows),

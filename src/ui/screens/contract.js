@@ -7,6 +7,7 @@ import { signContract, askRaise, holdContract, refreshOldOffer } from "../../cor
 import { money } from "../format.js";
 import { avatar } from "../avatar.js";
 import { personFace } from "../people.js";
+import { sceneView, talk, sceneTime } from "../scene.js";
 import { tendencyList } from "../../core/league/skills.js";
 import { canHoldMeeting } from "../../core/hero/meeting.js";
 import { tendencyChip } from "../skillview.js";
@@ -20,6 +21,13 @@ export function contractScreen(app) {
   const W = CONFIG.contract;
   const lastWeek = G.week >= 40;
   const pct = Math.round(((c.offer - c.before) / c.before) * 100);
+  const fast = app.S.settings.speed === "fast";
+  const presExpr = pct >= 10 ? "smile" : pct < 0 ? "serious" : "normal";
+  const presTalk = pct >= 10
+    ? [`「今季の活躍（評価点 ${c.score}）を評価させてもらった。来季の年俸は ${money(c.offer)} でどうだ」`]
+    : pct < 0
+      ? [`「今季の評価は ${c.score} 点だ。厳しい提示だが、来季の年俸は ${money(c.offer)} でお願いしたい」`]
+      : [`「今季の評価は ${c.score} 点。来季の年俸は ${money(c.offer)} を提示しよう」`];
   const done = async (msg) => { await app.save(); if (msg) await alertDialog(msg); app.go("home"); };
 
   // 2度押し（iPhone のダブルタップなど）で、終わった交渉をもう一度しないように
@@ -33,11 +41,29 @@ export function contractScreen(app) {
     h("section", { class: "card hero-card" },
       avatar(p, { size: 56, condition: p.life.condition }),
       h("div", {}, h("div", { class: "hero-name" }, "契約更改"), h("div", { class: "muted small" }, `${G.L.year}年目のシーズンの評価`))),
+    card(null,
+      sceneView({
+        sceneId: "officeRoom",
+        time: sceneTime(G.week),
+        teamId: p.teamId,
+        people: [
+          { pos: "left", kind: "president", opts: { teamId: p.teamId, expression: presExpr } },
+          { pos: "right", pose: { poseId: "suit", hero: p, teamId: p.teamId } },
+        ],
+        fast,
+      }),
+      talk({
+        face: personFace("president", { teamId: p.teamId, expression: presExpr, size: 48 }),
+        name: "球団社長",
+        lines: presTalk,
+        fast,
+        compact: true,
+      })),
     card(`📋 評価点 ${c.score}`,
       h("ul", { class: "reasons" }, c.parts.map((x) => h("li", {}, h("span", {}, x.text), h("span", { class: x.value >= 0 ? "up" : "down" }, `${x.value >= 0 ? "+" : ""}${x.value}`))))),
     h("section", { class: "card offer" },
       h("div", { class: "offer-head" },
-        personFace("president", { teamId: p.teamId, expression: pct >= 10 ? "smile" : pct < 0 ? "serious" : "normal", size: 52 }),
+        personFace("president", { teamId: p.teamId, expression: presExpr, size: 52 }),
         h("div", { class: "muted small" }, "球団社長からの提示額")),
       h("div", { class: "offer-amount" }, money(c.offer)),
       h("div", { class: pct >= 0 ? "up" : "down" }, `今の年俸 ${money(c.before)} から ${pct >= 0 ? "+" : ""}${pct}%${c.raised ? "（増額に応じてくれた）" : ""}`),

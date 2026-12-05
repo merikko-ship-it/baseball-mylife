@@ -8,6 +8,8 @@ import { availableActions, needsConfirm, isPractice } from "../../core/hero/week
 import { shouldRemindExport } from "../storage.js";
 import { abilityName, abil, rank, statusName, conditionName, team, money, fatigueWord, batLine, shortLine, ACTION_ICON, ACTION_SHORT, CONDITION_ICON, STATUS_ICON, actionIcon, itemIcon } from "../format.js";
 import { avatar, numberOf } from "../avatar.js";
+import { personFace } from "../people.js";
+import { sceneView, talk, campSceneId } from "../scene.js";
 import { skillRow, tendencyRow } from "../skillview.js";
 import { beginWeek } from "./week.js";
 import { acceptWinter, declineWinter } from "../../core/hero/events.js";
@@ -33,6 +35,8 @@ const COND_CHIP = ["red", "red", "gray", "green", "gold"];
 function winterDialog(app) {
   if (document.querySelector(".overlay")) return; // 続けて押しても1枚だけ
   const G = app.S.G;
+  const p = heroOf(G);
+  const fast = app.S.settings.speed === "fast";
   const W = CONFIG.events.winter;
   const picked = [];
   const go = button("参加する", () => {
@@ -41,7 +45,7 @@ function winterDialog(app) {
     app.save().then(() => app.refresh());
   }, "btn", { disabled: true });
   const box = h("div", { class: "choices three" });
-  for (const k of heroKeys(heroOf(app.S.G))) {
+  for (const k of heroKeys(p)) {
     const b = h("button", { class: "choice", type: "button", "aria-pressed": "false", onclick: () => {
       const i = picked.indexOf(k);
       if (i >= 0) picked.splice(i, 1);
@@ -52,9 +56,28 @@ function winterDialog(app) {
     b.dataset.key = k;
     box.append(b);
   }
+  const scene = sceneView({
+    sceneId: "tropicalField",
+    time: "day",
+    teamId: p.teamId,
+    people: [{ kind: "hero", player: p, opts: { condition: p.life.condition } }],
+    fast,
+    compact: true,
+  });
+  const bubble = talk({
+    face: personFace("manager", { teamId: p.teamId, expression: "normal", size: 44 }),
+    name: "監督",
+    lines: [
+      `🌏 海外のウインターリーグに行かないか？ 秋季キャンプとオフの${W.weeks}週は現地の試合だけ（休めない）。`,
+      `手ごたえ次第で、選んだ2つの能力が +${W.gain.min}〜+${W.gain.max} 伸びる。翌年の春は疲れが残るが、挑戦してみるか？`,
+    ],
+    fast,
+    compact: true,
+  });
   const overlay = h("div", { class: "overlay", role: "dialog", "aria-modal": "true" },
     h("div", { class: "dialog" },
-      h("p", {}, `🌏 海外のウインターリーグに行かないか？\n秋季キャンプとオフの${W.weeks}週は現地の試合だけ（休めない）。手ごたえ次第で、選んだ2つの能力が +${W.gain.min}〜+${W.gain.max} 伸びる。翌年の春は疲れが残る。`),
+      scene,
+      bubble,
       h("p", { class: "small muted", style: "margin-bottom:6px" }, "伸ばしたい能力を2つ"),
       box,
       h("div", { class: "dialog-buttons", style: "margin-top:12px" },
@@ -68,15 +91,35 @@ function campDialog(app) {
   if (document.querySelector(".overlay")) return;
   const G = app.S.G;
   const p = heroOf(G);
+  const fast = app.S.settings.speed === "fast";
   const sel = { id: null, key: null };
   const opts = campOptions(p);
   const star = p.life.campChoice && p.life.campChoice.star;
+  const starPlayer = star && G.L?.players ? G.L.players[star.id] : null;
   const desc = (x) => {
     if (x.star) return star ? `${star.name}（${team(star.teamId)}）と。伸び ×${x.growthMul}、${Math.round(x.lessonChance * 100)}%で技や特殊能力を教わる` : "リーグの大物から誘われた年だけ";
     if (x.keyGain) return `伸び ×${x.growthMul}。選んだ能力が終わりに +${x.keyGain[0]}〜${x.keyGain[1]}`;
     if (x.injuryMul) return `伸び ×${x.growthMul}・ケガをしにくい`;
     return "いつもどおり";
   };
+  const renderCampScene = (placeId) => {
+    const id = placeId || "island";
+    const people = id === "star" && starPlayer
+      ? [
+          { pos: "left", kind: "player", player: starPlayer, opts: { condition: 3 } },
+          { pos: "right", kind: "hero", player: p, opts: { condition: p.life.condition } },
+        ]
+      : [{ kind: "hero", player: p, opts: { condition: p.life.condition } }];
+    return sceneView({
+      sceneId: campSceneId(id),
+      time: "day",
+      teamId: p.teamId,
+      people,
+      fast,
+      compact: true,
+    });
+  };
+  const sceneHost = h("div", {}, renderCampScene("island"));
   const go = button("決める", async () => {
     let msg;
     try { msg = chooseCamp(p, sel.id, sel.key); } catch (e) { await alertDialog(String(e.message)); return; }
@@ -103,14 +146,26 @@ function campDialog(app) {
       for (const y of keys.children) y.setAttribute("aria-pressed", "false");
       keys.hidden = !x.keyGain;
       go.disabled = !!x.keyGain;
+      setChildren(sceneHost, renderCampScene(x.id));
     } },
     h("span", { class: "camp-head" }, h("b", {}, x.name), h("span", { class: "small" }, ok ? (x.price ? money(x.price) : "無料") : reason)),
     h("span", { class: "muted small" }, desc(x)));
     list.append(b);
   }
+  const bubble = talk({
+    face: starPlayer ? avatar(starPlayer, { size: 44, condition: 3 }) : personFace("manager", { teamId: p.teamId, expression: "normal", size: 44 }),
+    name: star ? star.name : "監督",
+    lines: [
+      "🏝️ 1月の自主トレ（2週）は、どこでやる？",
+      "お金は決めたときに払う。決めないまま年を越すと地元でやることになるぞ。",
+    ],
+    fast,
+    compact: true,
+  });
   const overlay = h("div", { class: "overlay", role: "dialog", "aria-modal": "true" },
     h("div", { class: "dialog" },
-      h("p", {}, "🏝️ 1月の自主トレ（2週）は、どこでやる？\nお金は決めたときに払う。決めないまま年を越すと地元で。"),
+      sceneHost,
+      bubble,
       list,
       keys,
       h("div", { class: "dialog-buttons", style: "margin-top:12px" },
@@ -222,7 +277,29 @@ export function homeScreen(app) {
   const life = p.life;
   const plan = weekPlan(G);
   const info = weekInfo(G.week);
+  const fast = app.S.settings.speed === "fast";
   const body = [];
+
+  if (G.L.year === 1 && G.week === 0 && app.S.welcomeDismissed !== G.seed) {
+    body.push(h("section", { class: "card welcome-card" },
+      sceneView({
+        sceneId: "draft",
+        time: "day",
+        teamId: p.teamId,
+        pose: { poseId: "draftPress", hero: p, teamId: p.teamId },
+        fast,
+        compact: true,
+      }),
+      talk({
+        face: personFace("manager", { teamId: p.teamId, expression: "smile", size: 44 }),
+        name: "監督",
+        lines: [`「${p.name}、入団おめでとう。まずは体を動かしていこう」`],
+        fast,
+        compact: true,
+      }),
+      h("div", { class: "welcome-foot" },
+        button("閉じる", () => { app.S.welcomeDismissed = G.seed; app.refresh(); }, "btn small secondary"))));
+  }
 
   if (shouldRemindExport(app.S.settings)) {
     body.push(h("div", { class: "banner" },

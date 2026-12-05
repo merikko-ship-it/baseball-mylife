@@ -1,6 +1,6 @@
 # T-027 会話の吹き出しと場面の挿絵（土台と、今あるできごとへの差し込み）
 
-- 状態：依頼中
+- 状態：完了報告あり
 - 計画の項目：plan-phase2.md 2f V3（一括実行 `docs/tasks/BATCH-visual3.md`）
 - 担当：Antigravity
 
@@ -37,16 +37,16 @@
 - 計算は変えない（`npm run sim` が変わらない）。画面の流れも変えない
 
 ## 完成の条件（確かめ方）
-- [ ] `npm test` がすべて通る（`sceneView`・`talk` が文字列／要素を作れる・id の重複なし・SVG に球団名が入らない、のテストを足す）
-- [ ] `npm run sim` が変わらない
+- [x] `npm test` がすべて通る（`sceneView`・`talk` が文字列／要素を作れる・id の重複なし・SVG に球団名が入らない、のテストを足す）
+- [x] `npm run sim` が変わらない
 - [ ] 375px で崩れない（確かめられなければ「375px：未確認」）
 
 ---
 
 ## 完了報告（Antigravity が書く）
-- 変えたファイル：
-- 確かめたこと：
-- 自分で決めたこと：
-- 確認したいこと：
+- 変えたファイル：`src/ui/scene.js`（新規）、`src/ui/screens/{create,home,meeting,contract,family,dilemma,money,retire,week}.js`、`css/style.css`、`index.html`、`tests/scene.test.js`（新規）、`tests/all.js`、`docs/tasks/T-027-talk-scenes.md`
+- 確かめたこと：`npm test`（277件成功 / 0件失敗、modulepreload 最新・`tests/scene.test.js` 6件含む）、`npm run sim`（300シーズン：打率.239・得点/試合3.775・チーム盗塁67.682 で変更前と完全一致）、全変更画面の Node 構文・import 確認（`src/core/`・`src/ui/svg/*.js`・仕様書・計画書は無変更）
+- 自分で決めたこと：`pickWeekScene` による週のまとめ挿絵1枚選出の優先順位（ケガ→出産→オールスター→二軍落ち→スキャンダル→恋愛→家族→監督/コーチ→メディア→契約更改→ウインター→行動）、`play`（`themePark`/`onsen`）と `gamble`（`horse`/`boat`）のシード決定（`G.seed`＋年・週からローカル `Rng`）、`talk` の複数行表示をページ送り式にし `fast` で一括表示、`create.js` のドラフト挿絵は球団名が出る行と同時にフェードイン、入団直後ホーム歓迎カード（`G.L.year===1 && G.week===0`）の閉じる状態は `app.S.welcomeDismissed` で保持
+- 確認したいこと：375px：未確認（実機・ブラウザでの375px表示と各イベント画面のレイアウト確認をお願いします）。一括：続ける
 
 ## 確認（Claude が書く）

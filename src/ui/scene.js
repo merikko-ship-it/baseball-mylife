@@ -1,0 +1,707 @@
+// 会話の吹き出し（talk）と16:9場面の挿絵（sceneView）・時間帯・ポーズ・週の挿絵選択
+import { CONFIG } from "../core/config.js";
+import { weekInfo } from "../core/calendar.js";
+import { Rng } from "../core/rng.js";
+import { lookOf, normalizeLook } from "../core/look.js";
+import { sceneSvg, poseSvg } from "./svg/index.js";
+import { teamArt, toSvgLook, expressionOf } from "./svgBridge.js";
+import { avatarSvg, numberOf } from "./avatar.js";
+import { personSvg } from "./people.js";
+import { appeared } from "./format.js";
+import { prefersReducedMotion } from "./fx.js";
+import { h, setChildren } from "./dom.js";
+
+const VALID_TIMES = new Set(["day", "evening", "night"]);
+const NIGHT_GAMES = new Set(["league", "interleague", "allStar", "postseason"]);
+
+const escHtml = (x) =>
+  String(x ?? "").replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  })[c]);
+
+/**
+ * 暦（週番号）やオプションから場面の時間帯（'day' | 'evening' | 'night'）を決める
+ * 試合の週の夜は night、秋季キャンプは evening、オフ・休日・自主トレ・春季キャンプ等は day
+ */
+export function sceneTime(week, opts = {}) {
+  if (typeof opts.time === "string" && VALID_TIMES.has(opts.time)) return opts.time;
+  if (opts.night) return "night";
+  if (opts.evening) return "evening";
+  if (opts.day || opts.holiday) return "day";
+  if (!Number.isFinite(week)) return "day";
+  const cfg = opts.cfg || CONFIG;
+  let info;
+  try {
+    info = weekInfo(week, cfg);
+  } catch {
+    return "day";
+  }
+  if (NIGHT_GAMES.has(info.games)) return "night";
+  if (info.phase && info.phase.id === "fallCamp") return "evening";
+  return "day";
+}
+
+/** 主人公のポーズ SVG 文字列（viewBox 0 0 240 240）を返す。DOM 不使用 */
+export function heroPoseSvg(hero, poseId, opts = {}) {
+  const rawLook = opts.look ? normalizeLook(opts.look, lookOf(hero)) : lookOf(hero);
+  const { gender, skinTone, hairColor, look } = toSvgLook(rawLook);
+  const art = teamArt(opts.teamId ?? hero?.teamId);
+  const color = opts.color || art.color;
+  const ink = opts.ink || art.ink;
+  const letter = typeof opts.letter === "string" ? opts.letter : art.letter;
+  const number = opts.number ?? numberOf(hero);
+  const expression = expressionOf({
+    condition: opts.condition ?? hero?.life?.condition,
+    injured: opts.injured ?? Boolean(hero?.injured || hero?.life?.injury),
+    expression: opts.expression,
+  });
+  const apiOpts = {
+    gender,
+    skinTone,
+    hairColor,
+    look: { ...look, gender, skinTone, hairColor },
+    color,
+    ink,
+    letter,
+    number,
+    expression,
+  };
+  if (opts.outfit) apiOpts.outfit = opts.outfit;
+  return poseSvg(poseId || "standing", apiOpts);
+}
+
+/** 主人公のポーズ要素（<span class="hero-pose">）を返す */
+export function heroPose(hero, poseId, opts = {}) {
+  const wrap = document.createElement("span");
+  wrap.className = "hero-pose";
+  if (Number.isFinite(opts.size) && opts.size > 0) {
+    wrap.style.setProperty("--pose-size", `${opts.size}px`);
+  }
+  wrap.innerHTML = heroPoseSvg(hero, poseId, opts).trim();
+  return wrap;
+}
+
+function normalizeSlots(people, pose, hero, teamId) {
+  const list = [];
+  if (Array.isArray(people)) {
+    for (const item of people) {
+      if (!item) continue;
+      if (typeof Node !== "undefined" && item instanceof Node) {
+        list.push({ el: item, isPose: item.classList?.contains("hero-pose") || false });
+        continue;
+      }
+      if (typeof item === "string") {
+        list.push({ svg: item, isPose: false });
+        continue;
+      }
+      list.push(item);
+    }
+  }
+  if (pose) {
+    if (typeof pose === "string") {
+      list.push({ poseId: pose, hero });
+    } else if (typeof Node !== "undefined" && pose instanceof Node) {
+      list.push({ el: pose, isPose: true });
+    } else if (typeof pose === "object") {
+      list.push({ ...pose, poseId: pose.poseId || pose.id || "standing", hero: pose.hero || hero });
+    }
+  }
+
+  const trimmed = list.slice(0, 3);
+  const autoPos = trimmed.length === 1 ? ["center"] : trimmed.length === 2 ? ["left", "right"] : ["left", "center", "right"];
+
+  return trimmed.map((item, idx) => {
+    const pos = item.pos === "left" || item.pos === "center" || item.pos === "right" ? item.pos : autoPos[idx];
+    if (item.el) {
+      return { pos, el: item.el, isPose: Boolean(item.isPose) };
+    }
+    if (item.svg) {
+      return { pos, svg: item.svg, isPose: Boolean(item.isPose) };
+    }
+    if (item.poseId || item.pose) {
+      const pSpec = typeof item.pose === "object" ? item.pose : item;
+      const pid = pSpec.poseId || pSpec.id || (typeof item.pose === "string" ? item.pose : "standing");
+      const hObj = pSpec.hero || item.hero || hero;
+      return { pos, svg: heroPoseSvg(hObj, pid, { teamId, ...pSpec }), isPose: true };
+    }
+    if (item.kind === "player" || item.kind === "hero") {
+      const pl = item.player || hero || { id: 0, teamId };
+      return {
+        pos,
+        svg: avatarSvg(pl, { size: 120, bg: false, blink: false, ...(item.opts || {}) }),
+        isPose: false,
+      };
+    }
+    if (item.kind) {
+      return {
+        pos,
+        svg: personSvg(item.kind, { size: 120, bg: false, blink: false, teamId, ...(item.opts || {}) }),
+        isPose: false,
+      };
+    }
+    return { pos, svg: "", isPose: false };
+  }).filter((s) => s.el || s.svg);
+}
+
+function buildSceneBg(opts = {}) {
+  const sceneId = opts.sceneId || "managerRoom";
+  const time = VALID_TIMES.has(opts.time) ? opts.time : "day";
+  const art = teamArt(opts.teamId);
+  const apiOpts = {
+    time,
+    color: opts.color || art.color,
+    ink: opts.ink || art.ink,
+    letter: typeof opts.letter === "string" ? opts.letter : art.letter,
+    seed: opts.seed ?? `${sceneId}-${opts.variant || ""}-${time}-${opts.teamId ?? 0}`,
+  };
+  if (opts.variant) apiOpts.variant = opts.variant;
+  return sceneSvg(sceneId, apiOpts);
+}
+
+function stageClassName(opts = {}) {
+  const cls = ["scene-stage"];
+  if (opts.fast) cls.push("fast");
+  if (opts.noAnim || prefersReducedMotion()) cls.push("no-anim");
+  if (opts.compact) cls.push("compact");
+  if (opts.className) cls.push(opts.className);
+  return cls.join(" ");
+}
+
+/** 16:9 場面の挿絵 HTML 文字列を返す（DOM 不使用） */
+export function sceneViewHtml(opts = {}) {
+  const bgSvg = buildSceneBg(opts);
+  const slots = normalizeSlots(opts.people, opts.pose, opts.hero, opts.teamId);
+  const slotsHtml = slots.map((s) => {
+    const inner = s.svg || s.el?.outerHTML || "";
+    const kindCls = s.isPose ? "is-pose" : "is-face";
+    return `<div class="scene-slot pos-${s.pos} ${kindCls}">${inner}</div>`;
+  }).join("");
+  const capHtml = opts.caption ? `<div class="scene-caption">${escHtml(opts.caption)}</div>` : "";
+  const aria = opts.ariaLabel ? ` role="img" aria-label="${escAttrSafe(opts.ariaLabel)}"` : "";
+  return `<div class="${stageClassName(opts)}"${aria}><div class="scene-bg" aria-hidden="true">${bgSvg}</div><div class="scene-layer" aria-hidden="true">${slotsHtml}</div>${capHtml}</div>`;
+}
+
+const escAttrSafe = (x) => escHtml(x);
+
+/**
+ * 16:9 シーン背景の上に人物（顔・ポーズ）を重ねた挿絵を返す。
+ * DOM がない環境（Node）や asString: true の場合は HTML 文字列を返す。
+ */
+export function sceneView(opts = {}) {
+  if (typeof document === "undefined" || opts.asString) {
+    return sceneViewHtml(opts);
+  }
+  const bgSvg = buildSceneBg(opts);
+  const slots = normalizeSlots(opts.people, opts.pose, opts.hero, opts.teamId);
+
+  const bgEl = h("div", { class: "scene-bg", "aria-hidden": "true" });
+  bgEl.innerHTML = bgSvg;
+
+  const layerEl = h("div", { class: "scene-layer", "aria-hidden": "true" });
+  for (const s of slots) {
+    const slotEl = h("div", { class: `scene-slot pos-${s.pos} ${s.isPose ? "is-pose" : "is-face"}` });
+    if (s.el) slotEl.append(s.el);
+    else slotEl.innerHTML = s.svg;
+    layerEl.append(slotEl);
+  }
+
+  const props = { class: stageClassName(opts) };
+  if (opts.ariaLabel) {
+    props.role = "img";
+    props["aria-label"] = opts.ariaLabel;
+  }
+  return h("div", props, bgEl, layerEl, opts.caption ? h("div", { class: "scene-caption" }, opts.caption) : null);
+}
+
+function normalizeTalkLines(lines) {
+  if (Array.isArray(lines)) return lines.map((x) => String(x ?? "").trim()).filter(Boolean);
+  if (typeof lines === "string") {
+    const t = lines.trim();
+    return t ? [t] : [];
+  }
+  return [];
+}
+
+/** 会話の吹き出し HTML 文字列を返す（DOM 不使用） */
+export function talkHtml({ face = null, name = "", lines = [], fast = false, compact = false } = {}) {
+  const list = normalizeTalkLines(lines);
+  const faceStr = typeof face === "string" ? face : face?.outerHTML || "";
+  const faceHtml = faceStr ? `<div class="talk-face">${faceStr}</div>` : "";
+  const nameHtml = name ? `<div class="talk-name">${escHtml(name)}</div>` : "";
+  const showAll = fast || list.length <= 1;
+  const shown = showAll ? list : [list[0]];
+  const linesHtml = shown.map((t) => `<p class="talk-line">${escHtml(t)}</p>`).join("");
+  const footHtml = !showAll
+    ? `<div class="talk-foot"><span class="talk-page muted small">1/${list.length}</span><button type="button" class="btn small secondary talk-next">次へ ▶</button></div>`
+    : "";
+  const cls = ["talk-box", compact ? "compact" : "", fast ? "fast" : ""].filter(Boolean).join(" ");
+  return `<div class="${cls}">${faceHtml}<div class="talk-bubble">${nameHtml}<div class="talk-text">${linesHtml}</div>${footHtml}</div></div>`;
+}
+
+/**
+ * 顔アイコンと名前つきの吹き出し。複数の行は「次へ」で順に出す（fast なら全部いっぺん）
+ * DOM がない環境（Node）や asString: true の場合は HTML 文字列を返す。
+ */
+export function talk({ face = null, name = "", lines = [], fast = false, compact = false, onDone = null, asString = false } = {}) {
+  if (typeof document === "undefined" || asString) {
+    return talkHtml({ face, name, lines, fast, compact });
+  }
+  const list = normalizeTalkLines(lines);
+  let faceEl = null;
+  if (face) {
+    if (typeof Node !== "undefined" && face instanceof Node) {
+      faceEl = h("div", { class: "talk-face" }, face);
+    } else if (typeof face === "string") {
+      faceEl = h("div", { class: "talk-face" });
+      faceEl.innerHTML = face;
+    }
+  }
+
+  const textBox = h("div", { class: "talk-text" });
+  const footBox = h("div", { class: "talk-foot" });
+  const showAll = fast || list.length <= 1;
+  let idx = 0;
+
+  const renderLines = () => {
+    if (showAll) {
+      setChildren(textBox, list.map((t) => h("p", { class: "talk-line" }, t)));
+      footBox.hidden = true;
+      if (typeof onDone === "function") onDone();
+      return;
+    }
+    setChildren(textBox, h("p", { class: "talk-line" }, list[idx] ?? ""));
+    if (idx >= list.length - 1) {
+      setChildren(footBox);
+      footBox.hidden = true;
+      if (typeof onDone === "function") onDone();
+    } else {
+      footBox.hidden = false;
+      const nextBtn = h("button", {
+        type: "button",
+        class: "btn small secondary talk-next",
+        onclick: () => {
+          idx++;
+          renderLines();
+        },
+      }, "次へ ▶");
+      setChildren(footBox, h("span", { class: "talk-page muted small" }, `${idx + 1}/${list.length}`), nextBtn);
+    }
+  };
+
+  const cls = ["talk-box", compact ? "compact" : "", fast ? "fast" : ""].filter(Boolean).join(" ");
+  const bubble = h("div", { class: "talk-bubble" },
+    name ? h("div", { class: "talk-name" }, name) : null,
+    textBox,
+    footBox);
+  renderLines();
+  return h("div", { class: cls }, faceEl, bubble);
+}
+
+/** 式の規模 id を chapel の variant へ変換する */
+export function weddingChapelVariant(weddingId) {
+  if (weddingId === "small") return "plain";
+  if (weddingId === "grand") return "gorgeous";
+  return "normal";
+}
+
+/** 自主トレ先 id を背景シーン id へ変換する */
+export function campSceneId(campId) {
+  if (campId === "abroad") return "modernGym";
+  if (campId === "home") return "farmField";
+  return "tropicalField";
+}
+
+function partnerOptsFor(target, p, expression = "smile") {
+  if (!target) return null;
+  return {
+    kind: "partner",
+    opts: {
+      seed: target.name,
+      variant: target.kind,
+      teamId: p.teamId,
+      expression,
+    },
+  };
+}
+
+function spouseScenePeople(p, childOnly = false) {
+  const life = p.life || {};
+  const spouse = life.spouse;
+  const kids = life.children || [];
+  const parentLook = lookOf(p);
+  const out = [];
+  if (spouse) {
+    out.push({
+      pos: "left",
+      kind: "spouse",
+      opts: { seed: spouse.name, variant: spouse.kind, teamId: p.teamId, expression: "smile" },
+    });
+  }
+  if (kids.length) {
+    const k = kids[kids.length - 1];
+    out.push({
+      pos: spouse ? "right" : "center",
+      kind: "child",
+      opts: {
+        seed: k.name,
+        age: childOnly ? 0 : 4,
+        skinTone: parentLook.skinTone,
+        hairColor: parentLook.hairColor,
+        expression: "smile",
+      },
+    });
+  } else if (!childOnly) {
+    out.push({
+      pos: spouse ? "right" : "center",
+      kind: "hero",
+      player: p,
+      opts: { wearCap: false, condition: 3 },
+    });
+  }
+  return out;
+}
+
+/**
+ * 週のまとめ（summaryScreen）で出す挿絵を、その週でいちばん大きいできごと1枚だけ選ぶ。
+ * 何もなければ null を返す。
+ */
+export function pickWeekScene(G, s, p) {
+  if (!s || !p) return null;
+  const rep = s.rep || {};
+  const news = Array.isArray(s.news) ? s.news : [];
+  const time = sceneTime(s.week);
+  const findIdx = (pred) => news.findIndex(pred);
+
+  // 1. ケガをした週
+  const injuryIdx = findIdx((n) => n.type === "injury");
+  if (rep.injury || injuryIdx >= 0) {
+    return {
+      target: injuryIdx >= 0 ? "news" : "action",
+      newsIndex: injuryIdx >= 0 ? injuryIdx : undefined,
+      newsItem: injuryIdx >= 0 ? news[injuryIdx] : undefined,
+      sceneOpts: {
+        sceneId: "clinic",
+        time,
+        teamId: p.teamId,
+        people: [{ pos: "left", kind: "doctor", opts: { seed: "clinic-doctor", expression: "serious" } }],
+        pose: { poseId: "down", hero: p, expression: "injured", pos: "right" },
+      },
+    };
+  }
+
+  // 2. 子どもが生まれた
+  const birthIdx = findIdx((n) => n.type === "family" && String(n.text || "").includes("生まれた"));
+  if (birthIdx >= 0) {
+    return {
+      target: "news",
+      newsIndex: birthIdx,
+      newsItem: news[birthIdx],
+      sceneOpts: {
+        sceneId: "nursery",
+        time: "day",
+        teamId: p.teamId,
+        people: spouseScenePeople(p, true),
+      },
+    };
+  }
+
+  // 3. オールスター
+  const allStarIdx = findIdx((n) => n.type === "allStar");
+  if (allStarIdx >= 0 || appeared(s.perf?.allStar)) {
+    return {
+      target: allStarIdx >= 0 ? "news" : "action",
+      newsIndex: allStarIdx >= 0 ? allStarIdx : undefined,
+      newsItem: allStarIdx >= 0 ? news[allStarIdx] : undefined,
+      sceneOpts: {
+        sceneId: "allStar",
+        time: "night",
+        teamId: p.teamId,
+        people: [{ kind: "hero", player: p, opts: { condition: 4 } }],
+      },
+    };
+  }
+
+  // 4. 二軍に落ちた週
+  if (s.status && s.status.to === "farm" && s.status.from !== "farm") {
+    return {
+      target: "status",
+      sceneOpts: {
+        sceneId: "farmField",
+        time,
+        teamId: p.teamId,
+        people: [{ kind: "hero", player: p, opts: { condition: 1 } }],
+      },
+    };
+  }
+
+  // 5. スキャンダル
+  const scandalIdx = findIdx((n) => n.type === "scandal");
+  if (scandalIdx >= 0) {
+    return {
+      target: "news",
+      newsIndex: scandalIdx,
+      newsItem: news[scandalIdx],
+      sceneOpts: {
+        sceneId: "tabloidCover",
+        time: "night",
+        teamId: p.teamId,
+        people: [{ kind: "tabloid", opts: { seed: `scandal-${s.year}-${s.week}`, expression: "smile" } }],
+      },
+    };
+  }
+
+  // 6. 交際・出会い
+  const loveIdx = findIdx((n) => n.type === "love");
+  if (loveIdx >= 0) {
+    const target = p.life?.meetOffer || p.life?.partner;
+    const loveScene = rep.action === "date" && rep.place === "park"
+      ? "themePark"
+      : rep.action === "date" && rep.place === "trip"
+        ? "onsen"
+        : "proposal";
+    const people = [];
+    const pSlot = partnerOptsFor(target, p, "smile");
+    if (pSlot) people.push({ pos: "left", ...pSlot });
+    people.push({ pos: pSlot ? "right" : "center", kind: "hero", player: p, opts: { wearCap: false, condition: 3 } });
+    return {
+      target: "news",
+      newsIndex: loveIdx,
+      newsItem: news[loveIdx],
+      sceneOpts: {
+        sceneId: loveScene,
+        time: loveScene === "proposal" ? "evening" : "day",
+        teamId: p.teamId,
+        people,
+      },
+    };
+  }
+
+  // 7. 子ども・家族のできごと
+  const famIdx = findIdx((n) => n.type === "family" && !String(n.text || "").includes("気まずい"));
+  if (famIdx >= 0) {
+    const hasKids = (p.life?.children || []).length > 0;
+    return {
+      target: "news",
+      newsIndex: famIdx,
+      newsItem: news[famIdx],
+      sceneOpts: {
+        sceneId: hasKids ? "nursery" : (p.life?.home === "dorm" ? "dorm" : "house"),
+        time: "day",
+        teamId: p.teamId,
+        people: spouseScenePeople(p, false),
+      },
+    };
+  }
+
+  // 8. 監督・コーチのできごと
+  const mgrIdx = findIdx((n) => n.type === "goal" || n.type === "goalMiss" || n.type === "coach" || (n.type === "dilemma" && String(n.text || "").includes("監督")));
+  if (mgrIdx >= 0) {
+    const n = news[mgrIdx];
+    const isCoach = n.type === "coach";
+    return {
+      target: "news",
+      newsIndex: mgrIdx,
+      newsItem: n,
+      sceneOpts: {
+        sceneId: "managerRoom",
+        time,
+        teamId: p.teamId,
+        people: [
+          {
+            pos: "left",
+            kind: isCoach ? "coach" : "manager",
+            opts: { teamId: p.teamId, expression: n.type === "goalMiss" ? "serious" : isCoach ? "normal" : "smile" },
+          },
+          { pos: "right", kind: "hero", player: p, opts: { condition: p.life?.condition ?? 2 } },
+        ],
+      },
+    };
+  }
+
+  // 9. CM・密着取材の迷い
+  const mediaIdx = findIdx((n) => n.type === "dilemma" && (String(n.text || "").includes("CM") || String(n.text || "").includes("密着")));
+  if (mediaIdx >= 0) {
+    return {
+      target: "news",
+      newsIndex: mediaIdx,
+      newsItem: news[mediaIdx],
+      sceneOpts: {
+        sceneId: "cmStudio",
+        time: "day",
+        teamId: p.teamId,
+        people: [{ kind: "reporter", opts: { seed: `cm-${s.year}-${s.week}`, expression: "smile" } }],
+      },
+    };
+  }
+
+  // 10. 契約更改の時期
+  const contractIdx = findIdx((n) => n.type === "contract");
+  if (contractIdx >= 0) {
+    return {
+      target: "news",
+      newsIndex: contractIdx,
+      newsItem: news[contractIdx],
+      sceneOpts: {
+        sceneId: "officeRoom",
+        time,
+        teamId: p.teamId,
+        people: [
+          { pos: "left", kind: "president", opts: { teamId: p.teamId } },
+          { pos: "right", pose: { poseId: "suit", hero: p } },
+        ],
+      },
+    };
+  }
+
+  // 11. ウインターリーグ
+  const winterIdx = findIdx((n) => n.type === "winter");
+  if (winterIdx >= 0 || rep.action === "winter") {
+    return {
+      target: winterIdx >= 0 ? "news" : "action",
+      newsIndex: winterIdx >= 0 ? winterIdx : undefined,
+      newsItem: winterIdx >= 0 ? news[winterIdx] : undefined,
+      sceneOpts: {
+        sceneId: "tropicalField",
+        time: "day",
+        teamId: p.teamId,
+        people: [{ kind: "hero", player: p, opts: { condition: p.life?.condition ?? 2 } }],
+      },
+    };
+  }
+
+  // 12. その週の行動（上に該当なしの場合のみ）
+  if (rep.action === "care") {
+    const injured = Boolean(p.life?.injury);
+    return {
+      target: "action",
+      sceneOpts: {
+        sceneId: "clinic",
+        time: "day",
+        teamId: p.teamId,
+        people: injured
+          ? [{ pos: "left", kind: "doctor", opts: { seed: "clinic-doctor", expression: "normal" } }]
+          : [
+              { pos: "left", kind: "doctor", opts: { seed: "clinic-doctor", expression: "smile" } },
+              { pos: "right", kind: "hero", player: p, opts: { wearCap: false, condition: p.life?.condition ?? 2 } },
+            ],
+        pose: injured ? { poseId: "down", hero: p, expression: "injured", pos: "right" } : null,
+      },
+    };
+  }
+
+  if (rep.action === "gamble" && !rep.forcedRest) {
+    const variant = Rng.fromSeed(`${G.seed}-gamble-${s.year}-${s.week}`).pick(["horse", "boat"]);
+    return {
+      target: "action",
+      sceneOpts: {
+        sceneId: "raceTrack",
+        variant,
+        time: "day",
+        teamId: p.teamId,
+        people: [{ kind: "hero", player: p, opts: { wearCap: false, condition: p.life?.condition ?? 2 } }],
+      },
+    };
+  }
+
+  if (rep.action === "clinic" && !rep.forcedRest) {
+    return {
+      target: "action",
+      sceneOpts: {
+        sceneId: "baseballClinic",
+        time: "day",
+        teamId: p.teamId,
+        people: [
+          { pos: "left", kind: "hero", player: p, opts: { condition: 3 } },
+          { pos: "right", kind: "child", opts: { seed: `clinic-kid-${s.year}-${s.week}`, stage: "elementary", expression: "smile" } },
+        ],
+      },
+    };
+  }
+
+  if (rep.action === "play" && !rep.forcedRest) {
+    const sceneId = Rng.fromSeed(`${G.seed}-play-${s.year}-${s.week}`).pick(["themePark", "onsen"]);
+    return {
+      target: "action",
+      sceneOpts: {
+        sceneId,
+        time: "day",
+        teamId: p.teamId,
+        people: [{ kind: "hero", player: p, opts: { wearCap: false, condition: 3 } }],
+      },
+    };
+  }
+
+  if (rep.action === "date" && !rep.forcedRest) {
+    const target = p.life?.partner;
+    const dateScene = rep.place === "park" ? "themePark" : rep.place === "trip" ? "onsen" : "proposal";
+    const people = [];
+    const pSlot = partnerOptsFor(target, p, "smile");
+    if (pSlot) people.push({ pos: "left", ...pSlot });
+    people.push({ pos: pSlot ? "right" : "center", kind: "hero", player: p, opts: { wearCap: false, condition: 3 } });
+    return {
+      target: "action",
+      sceneOpts: {
+        sceneId: dateScene,
+        time: dateScene === "proposal" ? "evening" : "day",
+        teamId: p.teamId,
+        people,
+      },
+    };
+  }
+
+  if (rep.action === "family" && !rep.forcedRest) {
+    const hasKids = (p.life?.children || []).length > 0;
+    return {
+      target: "action",
+      sceneOpts: {
+        sceneId: hasKids ? "nursery" : (p.life?.home === "dorm" ? "dorm" : "house"),
+        time: "day",
+        teamId: p.teamId,
+        people: spouseScenePeople(p, false),
+      },
+    };
+  }
+
+  if (rep.action === "trainer" && !rep.forcedRest) {
+    return {
+      target: "action",
+      sceneOpts: {
+        sceneId: "modernGym",
+        time: "day",
+        teamId: p.teamId,
+        people: [
+          { pos: "left", kind: "staff", opts: { seed: "staff-trainer", variant: "trainer", expression: "smile" } },
+          { pos: "right", kind: "hero", player: p, opts: { wearCap: false, condition: p.life?.condition ?? 2 } },
+        ],
+      },
+    };
+  }
+
+  let phId = null;
+  try { phId = weekInfo(s.week).phase.id; } catch { phId = null; }
+  if (phId === "selfTraining" && p.life?.camp && p.life.camp.id !== "home") {
+    const camp = p.life.camp;
+    const starPlayer = camp.star && G?.L?.players ? G.L.players[camp.star.id] : null;
+    const people = starPlayer
+      ? [
+          { pos: "left", kind: "player", player: starPlayer, opts: { condition: 3 } },
+          { pos: "right", kind: "hero", player: p, opts: { condition: p.life?.condition ?? 2 } },
+        ]
+      : [{ kind: "hero", player: p, opts: { condition: p.life?.condition ?? 2 } }];
+    return {
+      target: "action",
+      sceneOpts: {
+        sceneId: campSceneId(camp.id),
+        time: "day",
+        teamId: p.teamId,
+        people,
+      },
+    };
+  }
+
+  return null;
+}

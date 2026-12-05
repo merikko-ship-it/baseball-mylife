@@ -6,6 +6,8 @@ import { teamShort, team, titleIcon, itemIcon } from "../format.js";
 import { avatar } from "../avatar.js";
 import { addToHall, loadHall } from "../storage.js";
 import { careerMilestones } from "../svgBridge.js";
+import { personFace } from "../people.js";
+import { sceneView, talk } from "../scene.js";
 
 const DECOYS = ["ヒットメーカー", "長距離砲", "韋駄天", "名手", "いぶし銀", "大黒柱", "新星", "努力の人", "職人", "スター"];
 const DECOYS_P = ["大エース", "守護神", "剛腕", "精密機械", "鉄腕", "ブルペンの柱", "新星", "努力の人", "職人", "スター"];
@@ -53,6 +55,14 @@ export function retireScreen(app, params) {
     h("button", { type: "button", "aria-pressed": String(id === view), onclick: () => app.go("retire", { view: id }) }, label)));
   const body = [];
   if (view === "career") {
+    body.push(sceneView({
+      sceneId: "retireCeremony",
+      variant: r.role === "p" ? "pitcher" : "batter",
+      time: "evening",
+      teamId: r.teamId,
+      pose: { poseId: "retire", hero: p, teamId: r.teamId },
+      fast,
+    }));
     body.push(h("section", { class: "card retire-head" },
       avatar(p, { size: 72, condition: 3 }),
       h("div", {},
@@ -61,7 +71,24 @@ export function retireScreen(app, params) {
           p.captain || p.life?.captain ? itemIcon("captain", 20, { teamId: r.teamId, ariaLabel: "キャプテン", decorative: false }) : null),
         h("div", { class: "muted small" }, `${team(r.teamId)}・${r.pos}・${r.age}歳で引退（プロ${r.years}年）`),
         h("div", { class: "small", style: "margin-top:4px" }, r.reason))));
-    if (r.family) body.push(h("div", { class: "banner small" }, `💐 ${r.family}`));
+    if (r.family) {
+      const famPerson = p.life?.spouse
+        ? { kind: "spouse", name: p.life.spouse.name, obj: p.life.spouse }
+        : p.life?.partner
+          ? { kind: "partner", name: p.life.partner.name, obj: p.life.partner }
+          : null;
+      if (famPerson) {
+        body.push(card(null, talk({
+          face: personFace(famPerson.kind, { seed: famPerson.obj.name, variant: famPerson.obj.kind, teamId: r.teamId, expression: "smile", size: 48 }),
+          name: famPerson.name,
+          lines: [r.family],
+          fast,
+          compact: true,
+        })));
+      } else {
+        body.push(h("div", { class: "banner small" }, `💐 ${r.family}`));
+      }
+    }
     body.push(h("section", { class: "card center" }, h("div", { class: "muted small" }, "称号"), honorReel(r.honor, fast, r.role === "p")));
     const c = r.career;
     const titleCount = Object.values(r.titles).reduce((a, b) => a + b, 0);

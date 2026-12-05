@@ -1,0 +1,389 @@
+import { readFileSync } from "node:fs";
+import { CONFIG } from "../src/core/config.js";
+import { weekInfo } from "../src/core/calendar.js";
+import { weeksPerYear } from "../src/core/config.js";
+import {
+  sceneTime,
+  heroPoseSvg,
+  heroPose,
+  sceneView,
+  sceneViewHtml,
+  talk,
+  talkHtml,
+  weddingChapelVariant,
+  campSceneId,
+  pickWeekScene,
+} from "../src/ui/scene.js";
+import { personSvg } from "../src/ui/people.js";
+import { ok, equal } from "./assert.js";
+
+function createMockDom() {
+  class MockNode {
+    constructor() {
+      this.parentNode = null;
+      this.childNodes = [];
+    }
+    append(...items) {
+      for (const item of items) {
+        const node = item instanceof MockNode ? item : new MockText(String(item));
+        node.parentNode = this;
+        this.childNodes.push(node);
+      }
+    }
+    replaceChildren(...items) {
+      for (const c of this.childNodes) c.parentNode = null;
+      this.childNodes = [];
+      this.append(...items);
+    }
+    remove() {
+      if (!this.parentNode) return;
+      const idx = this.parentNode.childNodes.indexOf(this);
+      if (idx >= 0) this.parentNode.childNodes.splice(idx, 1);
+      this.parentNode = null;
+    }
+    get textContent() {
+      return this.childNodes.map((c) => c.textContent).join("");
+    }
+  }
+
+  class MockText extends MockNode {
+    constructor(text) {
+      super();
+      this._text = text;
+    }
+    get textContent() {
+      return this._text;
+    }
+    set textContent(v) {
+      this._text = String(v);
+    }
+  }
+
+  class MockClassList {
+    constructor(el) {
+      this.el = el;
+      this.set = new Set();
+    }
+    _syncFrom(str) {
+      this.set = new Set(String(str || "").split(/\s+/).filter(Boolean));
+    }
+    add(...names) {
+      for (const n of names) if (n) this.set.add(n);
+      this.el._className = [...this.set].join(" ");
+    }
+    remove(...names) {
+      for (const n of names) this.set.delete(n);
+      this.el._className = [...this.set].join(" ");
+    }
+    contains(name) {
+      return this.set.has(name);
+    }
+  }
+
+  class MockElement extends MockNode {
+    constructor(tag) {
+      super();
+      this.tagName = String(tag).toUpperCase();
+      this.attrs = {};
+      this.listeners = new Map();
+      this._className = "";
+      this.classList = new MockClassList(this);
+      this._innerHTML = "";
+      this.hidden = false;
+      this.style = {
+        props: {},
+        setProperty(k, v) { this.props[k] = String(v); },
+      };
+    }
+    get className() {
+      return this._className;
+    }
+    set className(v) {
+      this._className = String(v || "");
+      this.classList._syncFrom(this._className);
+    }
+    get innerHTML() {
+      return this._innerHTML || this.childNodes.map((c) => c.outerHTML || c.textContent || "").join("");
+    }
+    set innerHTML(v) {
+      this._innerHTML = String(v || "");
+    }
+    get outerHTML() {
+      const cls = this._className ? ` class="${this._className}"` : "";
+      const hid = this.hidden ? " hidden" : "";
+      return `<${this.tagName.toLowerCase()}${cls}${hid}>${this.innerHTML}</${this.tagName.toLowerCase()}>`;
+    }
+    setAttribute(k, v) {
+      this.attrs[k] = String(v);
+      if (k === "class") this.className = v;
+    }
+    getAttribute(k) {
+      return this.attrs[k] ?? null;
+    }
+    addEventListener(type, fn) {
+      if (!this.listeners.has(type)) this.listeners.set(type, new Set());
+      this.listeners.get(type).add(fn);
+    }
+    click() {
+      const set = this.listeners.get("click");
+      if (!set) return;
+      for (const fn of [...set]) fn({ target: this });
+    }
+  }
+
+  const findAll = (root, pred, out = []) => {
+    for (const c of root.childNodes) {
+      if (pred(c)) out.push(c);
+      findAll(c, pred, out);
+    }
+    return out;
+  };
+
+  const doc = {
+    createElement(tag) {
+      return new MockElement(tag);
+    },
+  };
+
+  return { MockNode, MockElement, doc, findAll };
+}
+
+function withMockDom(fn) {
+  const prevDoc = globalThis.document;
+  const prevNode = globalThis.Node;
+  const mock = createMockDom();
+  globalThis.document = mock.doc;
+  globalThis.Node = mock.MockNode;
+  try {
+    return fn(mock);
+  } finally {
+    if (prevDoc === undefined) delete globalThis.document;
+    else globalThis.document = prevDoc;
+    if (prevNode === undefined) delete globalThis.Node;
+    else globalThis.Node = prevNode;
+  }
+}
+
+const SAMPLE_HERO = {
+  id: 1,
+  name: "架空 翔",
+  teamId: 3,
+  number: 7,
+  age: 24,
+  role: "f",
+  look: { gender: "male", bodyType: "normal", skinTone: "light", hairColor: "black", hairStyle: "spiky", eyes: "determined" },
+  life: { condition: 3, home: "dorm" },
+};
+
+const TARGET_SCENES = [
+  ["draft", null],
+  ["managerRoom", null],
+  ["officeRoom", null],
+  ["dorm", null],
+  ["house", null],
+  ["clinic", null],
+  ["farmField", null],
+  ["tropicalField", null],
+  ["modernGym", null],
+  ["themePark", null],
+  ["onsen", null],
+  ["raceTrack", "horse"],
+  ["raceTrack", "boat"],
+  ["baseballClinic", null],
+  ["cmStudio", null],
+  ["tabloidCover", null],
+  ["proposal", null],
+  ["chapel", "plain"],
+  ["chapel", "normal"],
+  ["chapel", "gorgeous"],
+  ["nursery", null],
+  ["allStar", null],
+  ["retireCeremony", "batter"],
+  ["retireCeremony", "pitcher"],
+];
+
+const TARGET_POSES = ["draftPress", "retire", "awaken", "wedding", "down", "suit", "standing"];
+
+export const tests = {
+  "sceneTimeが暦と明示オプションから時間帯を正しく決める": () => {
+    const total = weeksPerYear();
+    for (let w = 0; w < total; w++) {
+      const info = weekInfo(w);
+      const t = sceneTime(w);
+      if (["league", "interleague", "allStar", "postseason"].includes(info.games)) {
+        equal(t, "night", `week ${w} (${info.phase.id}) は night のはず`);
+      } else if (info.phase.id === "fallCamp") {
+        equal(t, "evening", `week ${w} (fallCamp) は evening のはず`);
+      } else {
+        equal(t, "day", `week ${w} (${info.phase.id}) は day のはず`);
+      }
+    }
+    equal(sceneTime(10, { time: "day" }), "day");
+    equal(sceneTime(0, { night: true }), "night");
+    equal(sceneTime(0, { evening: true }), "evening");
+    equal(sceneTime(10, { holiday: true }), "day");
+    equal(sceneTime(undefined), "day");
+  },
+
+  "sceneViewHtmlが全シーン・全variant・7種のポーズと3枠配置を描画できる": () => {
+    for (const [sceneId, variant] of TARGET_SCENES) {
+      const html = sceneViewHtml({
+        sceneId,
+        variant,
+        time: "day",
+        teamId: 3,
+        people: [
+          { pos: "left", kind: "manager", opts: { teamId: 3 } },
+          { pos: "center", kind: "hero", player: SAMPLE_HERO },
+          { pos: "right", kind: "partner", opts: { seed: "テスト相手", variant: "announcer" } },
+        ],
+      });
+      ok(html.includes('class="scene-stage"'), `${sceneId} に .scene-stage がない`);
+      ok(html.includes('viewBox="0 0 640 360"'), `${sceneId} に 16:9 SVG がない`);
+      ok(html.includes("pos-left") && html.includes("pos-center") && html.includes("pos-right"), `${sceneId} の3枠配置が揃っていない`);
+    }
+
+    for (const poseId of TARGET_POSES) {
+      const pSvg = heroPoseSvg(SAMPLE_HERO, poseId);
+      ok(pSvg.startsWith("<svg") && pSvg.includes('viewBox="0 0 240 240"') && pSvg.endsWith("</svg>"), `pose ${poseId} の SVG が不正`);
+      const html = sceneViewHtml({ sceneId: "draft", time: "day", teamId: 3, pose: { poseId, hero: SAMPLE_HERO } });
+      ok(html.includes("is-pose") && html.includes("pos-center"), `pose ${poseId} を載せた sceneViewHtml が不正`);
+    }
+
+    equal(weddingChapelVariant("small"), "plain");
+    equal(weddingChapelVariant("normal"), "normal");
+    equal(weddingChapelVariant("grand"), "gorgeous");
+    equal(campSceneId("abroad"), "modernGym");
+    equal(campSceneId("home"), "farmField");
+    equal(campSceneId("island"), "tropicalField");
+  },
+
+  "連続生成・複数人物重ね合わせでSVGのidが重複せず、全12球団で球団名が入らない": () => {
+    const ids = new Set();
+    for (const t of CONFIG.teams) {
+      const hero = { ...SAMPLE_HERO, id: t.id + 10, teamId: t.id };
+      const html = sceneViewHtml({
+        sceneId: "draft",
+        time: "night",
+        teamId: t.id,
+        people: [
+          { pos: "left", kind: "manager", opts: { teamId: t.id } },
+          { pos: "center", kind: "president", opts: { teamId: t.id } },
+        ],
+        pose: { poseId: "draftPress", hero, pos: "right" },
+      });
+      for (const m of html.matchAll(/\bid="([^"]+)"/g)) {
+        ok(!ids.has(m[1]), `SVG の id が重複: ${m[1]}`);
+        ids.add(m[1]);
+      }
+      for (const teamCfg of CONFIG.teams) {
+        ok(!html.includes(teamCfg.city) && !html.includes(teamCfg.nickname), `SVG に球団名(${teamCfg.city}${teamCfg.nickname})が含まれている`);
+      }
+    }
+    ok(ids.size > 0, "SVG の id が1つも検出されなかった");
+  },
+
+  "sceneViewとtalkがDOM環境で要素を作り、talkの次へ送りとfast一括表示が動く": () => {
+    withMockDom(({ findAll }) => {
+      const stage = sceneView({
+        sceneId: "managerRoom",
+        time: "evening",
+        teamId: 5,
+        people: [{ kind: "manager", opts: { teamId: 5 } }],
+        pose: heroPose(SAMPLE_HERO, "suit", { size: 120 }),
+        fast: true,
+      });
+      ok(stage.classList.contains("scene-stage") && stage.classList.contains("fast"), "sceneView のクラスが不正");
+
+      // fast: false で複数行を「次へ」送り
+      let doneCount = 0;
+      const tSlow = talk({
+        face: personSvg("manager", { teamId: 5, size: 48 }),
+        name: "監督",
+        lines: ["1行目のせりふ", "2行目のせりふ", "3行目のせりふ"],
+        fast: false,
+        onDone: () => { doneCount++; },
+      });
+      const getText = (root) => findAll(root, (n) => n.classList?.contains("talk-line")).map((n) => n.textContent);
+      const getNext = (root) => findAll(root, (n) => n.classList?.contains("talk-next"))[0] || null;
+      const getPage = (root) => findAll(root, (n) => n.classList?.contains("talk-page"))[0] || null;
+
+      equal(getText(tSlow).join("|"), "1行目のせりふ");
+      equal(getPage(tSlow).textContent, "1/3");
+      equal(doneCount, 0);
+
+      getNext(tSlow).click();
+      equal(getText(tSlow).join("|"), "2行目のせりふ");
+      equal(getPage(tSlow).textContent, "2/3");
+      equal(doneCount, 0);
+
+      getNext(tSlow).click();
+      equal(getText(tSlow).join("|"), "3行目のせりふ");
+      equal(getNext(tSlow), null);
+      equal(doneCount, 1);
+
+      // fast: true で全行いっぺん
+      let fastDone = 0;
+      const tFast = talk({
+        face: personSvg("manager", { teamId: 5, size: 48 }),
+        name: "監督",
+        lines: ["1行目", "2行目"],
+        fast: true,
+        onDone: () => { fastDone++; },
+      });
+      equal(getText(tFast).join("|"), "1行目|2行目");
+      equal(getNext(tFast), null);
+      equal(fastDone, 1);
+
+      const html = talkHtml({ name: "監督", lines: ["あいう", "えお"], fast: false });
+      ok(html.includes("talk-next") && html.includes("1/2"), "talkHtml に次へボタンがない");
+    });
+  },
+
+  "pickWeekSceneが週でいちばん大きいできごと1枚だけを選び、ふだんの練習週ではnullを返す": () => {
+    const G = { seed: "test-seed", L: { players: {} } };
+    const p = { ...SAMPLE_HERO, life: { ...SAMPLE_HERO.life, children: [{ name: "翔太", year: 2 }], spouse: { name: "花", kind: "announcer" } } };
+
+    // ふだんの練習週は null
+    equal(pickWeekScene(G, { year: 1, week: 10, rep: { action: "batting" }, news: [], perf: {} }, p), null);
+
+    // ケガとオールスターが重なっても優先1位（clinic + down）の1枚だけ
+    const inj = pickWeekScene(G, {
+      year: 1, week: 10,
+      rep: { action: "batting", injury: { name: "ねんざ", weeks: 2 } },
+      news: [{ type: "allStar", text: "選ばれた" }, { type: "injury", text: "ケガ" }],
+      perf: {},
+    }, p);
+    equal(inj.sceneOpts.sceneId, "clinic");
+    equal(inj.sceneOpts.pose.poseId, "down");
+
+    // 二軍落ち
+    const demote = pickWeekScene(G, {
+      year: 1, week: 12,
+      status: { from: "active", to: "farm", reason: "二軍へ" },
+      rep: { action: "batting" },
+      news: [],
+      perf: {},
+    }, p);
+    equal(demote.target, "status");
+    equal(demote.sceneOpts.sceneId, "farmField");
+
+    // 行動系（遊び・ギャンブル・野球教室・治療院）
+    const play = pickWeekScene(G, { year: 1, week: 2, rep: { action: "play" }, news: [], perf: {} }, p);
+    ok(play.sceneOpts.sceneId === "themePark" || play.sceneOpts.sceneId === "onsen");
+    const gamble = pickWeekScene(G, { year: 1, week: 2, rep: { action: "gamble" }, news: [], perf: {} }, p);
+    equal(gamble.sceneOpts.sceneId, "raceTrack");
+    ok(gamble.sceneOpts.variant === "horse" || gamble.sceneOpts.variant === "boat");
+    const clinic = pickWeekScene(G, { year: 1, week: 39, rep: { action: "clinic" }, news: [], perf: {} }, p);
+    equal(clinic.sceneOpts.sceneId, "baseballClinic");
+    const care = pickWeekScene(G, { year: 1, week: 39, rep: { action: "care" }, news: [], perf: {} }, p);
+    equal(care.sceneOpts.sceneId, "clinic");
+  },
+
+  "style.cssに挿絵と吹き出しのスタイル・16:9・reduced-motion対応がある": () => {
+    const css = readFileSync(new URL("../css/style.css", import.meta.url), "utf8");
+    for (const token of [".scene-stage", ".talk-box", ".talk-next", "aspect-ratio: 16 / 9", "prefers-reduced-motion"]) {
+      ok(css.includes(token), `css/style.css に ${token} がない`);
+    }
+  },
+};

@@ -6,6 +6,7 @@ import { classForAge } from "../../core/hero/create.js";
 import { lookFromSeed, normalizeLook } from "../../core/look.js";
 import { team, money } from "../format.js";
 import { avatar } from "../avatar.js";
+import { sceneView } from "../scene.js";
 
 const TYPE_TEXT = {
   contact: "🎯 ミート +8",
@@ -360,6 +361,15 @@ export function revealScreen(app) {
   }
   const { G, round } = d.pending;
   const p = heroOf(G);
+  const fast = app.S.settings.speed === "fast";
+  const sceneEl = h("div", { class: "reveal-scene" },
+    sceneView({
+      sceneId: "draft",
+      time: "day",
+      teamId: p.teamId,
+      pose: { poseId: "draftPress", hero: p, teamId: p.teamId },
+      fast,
+    }));
   const lines = [
     h("div", { class: "line" }, "ドラフト会議 当日"),
     h("div", { class: "line" }, `「${dc.ikusei ? "育成選手" : "選択希望選手"}　${round}……」`),
@@ -377,16 +387,17 @@ export function revealScreen(app) {
     app.go("home");
   }, "btn", { disabled: true });
   (async () => {
-    const fast = app.S.settings.speed === "fast";
-    for (const l of lines) {
+    for (let i = 0; i < lines.length; i++) {
       await sleep(fast ? 250 : 900);
-      l.classList.add("show");
+      lines[i].classList.add("show");
+      if (i === 2) sceneEl.classList.add("show");
     }
     go.disabled = false;
   })();
   return {
     title: "ドラフト会議",
     body: [
+      sceneEl,
       h("div", { class: "reveal" }, lines),
       card(null, h("dl", { class: "kv" },
         h("dt", {}, "年齢"), h("dd", {}, `${p.age}歳`),
