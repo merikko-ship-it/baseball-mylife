@@ -3,3 +3,4 @@ data/private/
 
 .DS_Store
 node_modules/
+svg_refs/
