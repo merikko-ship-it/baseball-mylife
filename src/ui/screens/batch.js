@@ -20,7 +20,13 @@ export async function runBatch(app, choice, n) {
   app.go("batch");
 }
 
-const SLOT = (spin) => (!spin ? "" : spin.tier === "rainbow" ? `虹 +${spin.value}` : spin.tier === "gold" ? `金 +${spin.value}` : `+${spin.value}`);
+function practiceTags(rep) {
+  const tags = [];
+  if (rep.great) tags.push(h("span", { class: "practice-tag great" }, "大成功！"));
+  if ((rep.skillEvents || []).some((e) => e.type !== "cue")) tags.push(h("span", { class: "practice-tag insight" }, "ひらめき"));
+  if (rep.taught) tags.push(h("span", { class: "practice-tag teach" }, "伝授！"));
+  return tags;
+}
 
 function perfText(s) {
   const P = s.perf;
@@ -88,10 +94,12 @@ export function batchScreen(app) {
   // 週ごとの1行
   const rows = weeks.map((s) => {
     const info = weekInfo(s.week);
-    const a = s.rep.forcedRest ? "🩹 休養" : `${ACTION_ICON[s.rep.action] || ""} ${ACTION_SHORT[s.rep.action] || s.rep.action}`;
+    const shortName = p.role === "p" && s.rep.action === "special" ? "ブルペン" : (ACTION_SHORT[s.rep.action] || s.rep.action);
+    const modeNote = s.rep.mode === "hard" || (!s.rep.mode && s.rep.extra) ? "（ハード）" : s.rep.mode === "mates" ? (s.rep.mate ? `（${s.rep.mate.name}と）` : "（仲間と）") : "";
+    const a = s.rep.forcedRest ? "🩹 休養" : `${ACTION_ICON[s.rep.action] || ""} ${shortName}${modeNote}`;
     return h("tr", {},
       h("td", {}, weekLabel(s.year, s.week).replace(/^\d+年目 /, "")),
-      h("td", {}, a, s.rep.spin ? h("span", { class: s.rep.spin.tier }, ` ${SLOT(s.rep.spin)}`) : null, h("div", { class: "muted" }, perfText(s) || info.phase.name)));
+      h("td", {}, a, ...practiceTags(s.rep), h("div", { class: "muted" }, perfText(s) || info.phase.name)));
   });
   body.push(card("🗓️ 週ごと", h("table", { class: "batch-weeks" }, h("tbody", {}, rows))));
 

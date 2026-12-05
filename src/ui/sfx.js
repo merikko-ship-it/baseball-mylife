@@ -15,7 +15,7 @@ export const SFX_USAGE_TABLE = {
   strikeout: { label: "三振", where: "打席の結果（K）" },
   clash: { label: "にらみ合い", where: "勝負どころのカットイン（T-019）" },
   pop: { label: "決定", where: "決定ボタン・効果音ONの切り替え" },
-  coin: { label: "当たり", where: "練習スロットの当たり（金は1回、虹は2回）" },
+  coin: { label: "大成功・ひらめき", where: "練習の大成功・ひらめき・伝授（大成功・ひらめきは1回、伝授は2回）" },
 };
 
 /** 7種の効果音レシピ（参考 SFX の周波数・時間・波形をもとに控えめなマスター音量で再生） */
@@ -68,20 +68,29 @@ export const SFX_ATBAT_MAP = {
   K: "strikeout",
 };
 
-/** スロットの当たり区分 → 再生シーケンス */
-export const SFX_SLOT_MAP = {
-  gold: [{ name: "coin", delay: 0 }],
-  rainbow: [{ name: "coin", delay: 0 }, { name: "coin", delay: 0.22 }],
+/** 練習の特別なできごと（大成功・ひらめき・伝授） → 再生シーケンス */
+export const SFX_PRACTICE_MAP = {
+  great: [{ name: "coin", delay: 0 }],
+  insight: [{ name: "coin", delay: 0 }],
+  teach: [{ name: "coin", delay: 0 }, { name: "coin", delay: 0.22 }],
 };
+
+/** 互換用の別名 */
+export const SFX_SLOT_MAP = SFX_PRACTICE_MAP;
 
 /** 打席結果に対応する効果音名を返す（該当なしは null） */
 export function sfxForAtBat(ev) {
   return SFX_ATBAT_MAP[ev] || null;
 }
 
-/** スロットの tier に対応する再生シーケンスを返す */
+/** 練習のできごとに対応する再生シーケンスを返す */
+export function sfxForPracticeEvent(kind) {
+  return SFX_PRACTICE_MAP[kind] || [];
+}
+
+/** 互換用の別名 */
 export function sfxForSlotTier(tier) {
-  return SFX_SLOT_MAP[tier] || [];
+  return sfxForPracticeEvent(tier);
 }
 
 /** 決定ボタンのクラス名かどうか（secondary・danger・no-sfx は除外） */
@@ -261,9 +270,13 @@ export function createSfx(env = {}) {
     return name ? play(name) : false;
   }
 
-  function playSlot(tier) {
-    const seq = sfxForSlotTier(tier);
+  function playPractice(kind) {
+    const seq = sfxForPracticeEvent(kind);
     return seq.length ? playSequence(seq) : false;
+  }
+
+  function playSlot(tier) {
+    return playPractice(tier);
   }
 
   function bindLifecycle(win, doc) {
@@ -312,6 +325,7 @@ export function createSfx(env = {}) {
     play,
     playSequence,
     playAtBat,
+    playPractice,
     playSlot,
     stopAll,
     bindLifecycle,
@@ -331,6 +345,7 @@ export function initSfx({ enabled = true } = {}) {
 export const setSfxEnabled = (v) => sfx.setEnabled(v);
 export const playSfx = (name, opts) => sfx.play(name, opts);
 export const playAtBatSfx = (ev) => sfx.playAtBat(ev);
+export const playPracticeSfx = (kind) => sfx.playPractice(kind);
 export const playSlotSfx = (tier) => sfx.playSlot(tier);
 export const stopAllSfx = () => sfx.stopAll();
 export const getSfxPlayCount = () => sfx.getPlayCount();

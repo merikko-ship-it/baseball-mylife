@@ -1,6 +1,6 @@
 # T-022 練習の画面（スロットの画面をなくす・カットイン・言葉の置きかえ）
 
-- 状態：依頼中
+- 状態：完了報告あり
 - 計画の項目：練習のスロットをなくす（一括実行 `docs/tasks/BATCH-practice.md`）
 - 担当：Antigravity
 
@@ -30,17 +30,33 @@
 - 古いセーブを読んで、週を進められること
 
 ## 完成の条件（確かめ方）
-- [ ] `npm test` がすべて通る
-- [ ] `npm run sim` が変わらない
-- [ ] `grep -rn "スロット" src/ui` で、残す演出（競馬・競艇・引退）以外に出てこない
+- [x] `npm test` がすべて通る
+- [x] `npm run sim` が変わらない
+- [x] `grep -rn "スロット" src/ui` で、残す演出（競馬・競艇・引退）以外に出てこない
 - [ ] 375px で崩れない（確かめられなければ「375px：未確認」）
 
 ---
 
 ## 完了報告（Antigravity が書く）
 - 変えたファイル：
+  - `src/ui/screens/week.js`・`src/ui/app.js`（`slotScreen` とスロット遷移を削除し、週のまとめに「ミート 62 → 63」＋「次の+1まで」バー・大成功/ひらめき/伝授カットインと結果表示を実装）
+  - `src/ui/screens/home.js`（練習ボタンに `expectedGain` の目安表示、居残りチェックを通常／ハード／仲間と3択へ置換、「仲間と」候補の顔・得意能力・得意一致「得意！×1.x」選択を追加）
+  - `src/ui/fx.js`・`src/ui/sfx.js`（練習カットイン `collectPracticeCutins`/`shouldShowPracticeCutin`/`renderPracticeCutinMarkup`/`createPracticeCutinOverlay` を追加、`SFX_PRACTICE_MAP` へ付け替え）
+  - `src/ui/format.js`（`ACTION_ICON` に `normal`/`hard`/`mates` と投手練習アイコン・短縮名を追加）
+  - `src/core/newspaper.js`・`src/core/hero/life.js`・`src/ui/skillview.js`・`src/ui/screens/tabs.js`・`src/ui/screens/money.js`・`src/ui/screens/batch.js`（新聞名「コマイスポーツ」化、「スロット」「虹」表記の置換、`practiceLog` 表示カード追加）
+  - `css/style.css`（練習モード・仲間カード・伸びバー・練習記録・カットインのスタイル追加、引退リールのスタイルは維持）
+  - `tests/sfx.test.js`・`tests/fx.test.js`（`SFX_PRACTICE_MAP`・カットイン判定・`PAPER_NAME`・`ACTION_ICON`・UIスロット表記除去のテスト追加/更新）
 - 確かめたこと：
+  - `npm test`：252 件成功 / 0 件失敗（`index.html の modulepreload は最新` を含む）
+  - `npm run sim`：変更前と完全一致（打率 0.239、1試合の得点 3.775、チーム盗塁 67.682、防御率 3.47）
+  - `grep -rn "スロット" src/ui`：`src/ui/screens/retire.js` のコメント2行のみ（`grep -rn "虹" src/ui` は0件）
+  - 375px：未確認（画面なし自動実行のためブラウザでの実機確認は未実施）
 - 自分で決めたこと：
+  - `ACTION_ICON` の新アイコンは `normal: "⚾"`, `hard: "🔥"`, `mates: "🤝"` とし、未設定だった投手練習（`pitching`/`longToss`/`roadwork`/`breakingBall`/`newPitch`/`pWeights`）のアイコン・短縮名も補った
+  - `SFX_SLOT_MAP` / `sfxForSlotTier` / `playSlot` は外部互換のため `SFX_PRACTICE_MAP` / `sfxForPracticeEvent` / `playPractice` へのエイリアスとして残した
+  - `statsScreen` の「伸びしろ」タブに `practiceLog`（練習回数・大成功・ひらめき・伝授）の記録カードを追加した
+  - 複数の練習カットイン（大成功＋ひらめき＋伝授）が同時に起きたときは、1枚ずつ順に再生しタップまたはタイマーで次へ進み、`fast` 設定時はカットインを出さず効果音のみ鳴らす形にした
 - 確認したいこと：
+  - 一括：続ける（375px 実画面の見た目確認は未実施）
 
 ## 確認（Claude が書く）

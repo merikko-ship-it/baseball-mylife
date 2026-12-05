@@ -8,7 +8,7 @@ import { applyRosterPack } from "../core/roster.js";
 import { titleScreen, slotsScreen, manageScreen } from "./screens/title.js";
 import { createScreen, draftScreen, revealScreen } from "./screens/create.js";
 import { homeScreen, actionsScreen } from "./screens/home.js";
-import { slotScreen, gamesScreen, summaryScreen, yearEndScreen, awakenScreen } from "./screens/week.js";
+import { gamesScreen, summaryScreen, yearEndScreen, awakenScreen } from "./screens/week.js";
 import { statsScreen, newsScreen, settingsScreen } from "./screens/tabs.js";
 import { liveScreen } from "./screens/live.js";
 import { contractScreen } from "./screens/contract.js";
@@ -21,7 +21,7 @@ const SCREENS = {
   title: titleScreen, slots: slotsScreen, manage: manageScreen,
   create: createScreen, draft: draftScreen, reveal: revealScreen,
   home: homeScreen, actions: actionsScreen, contract: contractScreen, money: moneyScreen, batch: batchScreen, retire: retireScreen, hall: hallScreen, meeting: meetingScreen,
-  slot: slotScreen, games: gamesScreen, live: liveScreen, summary: summaryScreen, yearEnd: yearEndScreen, awaken: awakenScreen,
+  games: gamesScreen, live: liveScreen, summary: summaryScreen, yearEnd: yearEndScreen, awaken: awakenScreen,
   stats: statsScreen, news: newsScreen, settings: settingsScreen,
 };
 const TAB_SCREENS = ["home", "stats", "news", "settings"];
@@ -33,7 +33,7 @@ export const app = {
     G: null, // 遊んでいる選手生活
     slot: null, // セーブ枠の番号
     newHero: null, // 選手作成中の入力
-    flow: null, // 週の途中の状態（行動・スロット・試合・まとめ）
+    flow: null, // 週の途中の状態（行動・試合・まとめ）
     settings: loadSettings(),
   },
 

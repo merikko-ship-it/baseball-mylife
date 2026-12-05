@@ -1,6 +1,9 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { CONFIG } from "../src/core/config.js";
+import { PAPER_NAME } from "../src/core/newspaper.js";
 import { seasonDays } from "../src/core/league/schedule.js";
+import { ACTION_ICON } from "../src/ui/format.js";
 import { avatarSvg } from "../src/ui/avatar.js";
 import {
   FX_TIMING,
@@ -15,6 +18,9 @@ import {
   planSummaryHrFlash,
   findOpponentPlayer,
   renderClashMarkup,
+  collectPracticeCutins,
+  shouldShowPracticeCutin,
+  renderPracticeCutinMarkup,
 } from "../src/ui/fx.js";
 import { ok, equal } from "./assert.js";
 
@@ -246,5 +252,75 @@ export const tests = {
       ok(css.includes(token), `css/style.css に ${token} がない`);
     }
     ok(html.includes('href="src/ui/fx.js"'), "index.html に src/ui/fx.js の modulepreload がない");
+  },
+
+  "練習カットインが大成功・ひらめき・伝授とfast設定を正しく判定・描画する": () => {
+    const mate = { id: 42, teamId: 2, number: 5, name: "先輩 <指導>", age: 33, role: "f" };
+    const G = { L: { players: { 42: mate } } };
+    const rep = {
+      great: true,
+      skillEvents: [
+        { type: "cue", text: "きっかけがたまった" },
+        { type: "learn", text: "「チャンス」が B に上がった！" },
+      ],
+      taught: {
+        fromId: 42,
+        fromName: mate.name,
+        text: "先輩 <指導>から特殊能力「初球」を伝授された！",
+      },
+    };
+    const items = collectPracticeCutins(rep, G);
+    equal(items.length, 3);
+    equal(items[0].kind, "great");
+    equal(items[1].kind, "insight");
+    equal(items[2].kind, "teach");
+    equal(items[2].player, mate);
+
+    equal(shouldShowPracticeCutin(rep, { fast: false, G }), true);
+    equal(shouldShowPracticeCutin(rep, { fast: true, G }), false);
+    equal(shouldShowPracticeCutin({ great: false, skillEvents: [{ type: "cue", text: "のみ" }], taught: null }, { fast: false, G }), false);
+
+    const goldHtml = renderPracticeCutinMarkup(items[0]);
+    ok(goldHtml.includes("is-gold") && goldHtml.includes("大成功！"));
+    const insightHtml = renderPracticeCutinMarkup(items[1]);
+    ok(insightHtml.includes("is-insight") && insightHtml.includes("ひらめいた！"));
+    const teachHtml = renderPracticeCutinMarkup(items[2]);
+    ok(teachHtml.includes("is-teach") && teachHtml.includes("先輩 &lt;指導&gt;から伝授された！"));
+    const svgs = teachHtml.match(/<svg[\s\S]*?<\/svg>/g) || [];
+    equal(svgs.length, 1);
+    assertCleanSvg(svgs[0]);
+
+    const css = readFileSync(new URL("../css/style.css", import.meta.url), "utf8");
+    for (const token of [".fx-practice-overlay", ".fx-practice-card", "@keyframes practicePop", ".mate-card", ".gain-bar", ".practice-log-grid"]) {
+      ok(css.includes(token), `css/style.css に ${token} がない`);
+    }
+  },
+
+  "新聞名コマイスポーツ・ACTION_ICON網羅・UIのスロット表記除去": () => {
+    equal(PAPER_NAME, "コマイスポーツ");
+    for (const a of CONFIG.actions) {
+      ok(typeof ACTION_ICON[a.id] === "string" && ACTION_ICON[a.id].length > 0, `ACTION_ICON[${a.id}] がない`);
+    }
+    for (const mode of ["normal", "hard", "mates"]) {
+      ok(typeof ACTION_ICON[mode] === "string" && ACTION_ICON[mode].length > 0, `ACTION_ICON[${mode}] がない`);
+    }
+    const uiDir = new URL("../src/ui/", import.meta.url).pathname;
+    const walk = (dir) => {
+      const out = [];
+      for (const ent of readdirSync(dir, { withFileTypes: true })) {
+        const p = join(dir, ent.name);
+        if (ent.isDirectory()) {
+          if (ent.name !== "svg") out.push(...walk(p));
+        } else if (ent.name.endsWith(".js") && !p.endsWith("/screens/retire.js")) {
+          out.push(p);
+        }
+      }
+      return out;
+    };
+    for (const file of walk(uiDir)) {
+      const text = readFileSync(file, "utf8");
+      ok(!text.includes("スロット"), `${file} に「スロット」が残っている`);
+      ok(!text.includes("虹"), `${file} に「虹」が残っている`);
+    }
   },
 };

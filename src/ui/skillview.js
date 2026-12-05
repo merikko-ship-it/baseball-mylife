@@ -17,7 +17,7 @@ export function tendencyChip(t) {
 /** ホーム用：1行に収まるだけ並べ、残りは「ほか○」 */
 export function skillRow(p, max = 3) {
   const list = skillList(p);
-  if (!list.length) return h("div", { class: "sk-row muted small" }, "特殊能力：なし（練習の金・虹できっかけがたまる）");
+  if (!list.length) return h("div", { class: "sk-row muted small" }, "特殊能力：なし（練習のひらめきや仲間からの伝授で覚える）");
   const shown = list.slice(0, max);
   return h("div", { class: "sk-row" }, shown.map(skillChip), list.length > max ? h("span", { class: "muted small" }, `ほか${list.length - max}`) : null);
 }
@@ -40,7 +40,7 @@ export function skillTable(p) {
   return [
     list.length
       ? h("ul", { class: "reasons sk-list" }, list.map((s) => h("li", {}, skillChip(s), h("span", { class: "muted small", style: "text-align:right" }, s.desc))))
-      : h("p", { class: "muted small" }, "まだ持っていない。練習のスロットで金・虹が出ると、きっかけがたまって覚えられる。"),
+      : h("p", { class: "muted small" }, "まだ持っていない。練習でひらめくと、きっかけがたまって覚えられる。仲間との練習で伝授されることもある。"),
     cues.length
       ? h("p", { class: "small", style: "margin:6px 0 0" }, "きっかけ：", cues.map(([id, v]) => `${skillDef(id).name} ${v}/${CONFIG.skills.cue.threshold}`).join("・"))
       : null,

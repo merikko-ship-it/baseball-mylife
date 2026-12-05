@@ -1,7 +1,14 @@
-// 週の流れ：練習スロット → 試合（おまかせ） → 週のまとめ → （年の終わりなら）シーズンのまとめ
-import { h, button, card, setChildren, alertDialog } from "../dom.js";
-import { playSlotSfx } from "../sfx.js";
-import { prefersReducedMotion, planSummaryHrFlash, whiteFlash } from "../fx.js";
+// 週の流れ：練習（確定） → 試合（おまかせ／実況／指示） → 週のまとめ → （年の終わりなら）シーズンのまとめ
+import { h, button, card, alertDialog } from "../dom.js";
+import { playPracticeSfx } from "../sfx.js";
+import {
+  prefersReducedMotion,
+  planSummaryHrFlash,
+  whiteFlash,
+  collectPracticeCutins,
+  shouldShowPracticeCutin,
+  createPracticeCutinOverlay,
+} from "../fx.js";
 import { CONFIG } from "../../core/config.js";
 import { weekLabel } from "../../core/calendar.js";
 import { heroOf, startWeek, nextGame, finishWeek, weekIsWatchable, chooseRetire } from "../../core/career.js";
@@ -19,8 +26,7 @@ export function beginWeek(app, choice) {
   const G = app.S.G;
   const rep = startWeek(G, choice);
   app.S.flow = { choice, rep, played: null, summary: null };
-  if (rep.spin) app.go("slot");
-  else afterPractice(app);
+  afterPractice(app);
 }
 
 function afterPractice(app) {
@@ -46,36 +52,48 @@ export async function finishFlow(app) {
   app.go(app.S.flow.summary.awakening ? "awaken" : "summary");
 }
 
-// ---------------------------------------------------------------- スロット
+// ---------------------------------------------------------------- 練習結果の見せ方
 
-/** 伸びなかったときのひとこと。スロットが当たったのに伸びないのは、伸びしろの上限に届いているとき */
+/** 伸びなかったときのひとこと */
 function noGainText(rep) {
   if (rep.winterValue) return "現地の試合で手ごたえをつかんだ。成果はオフの最後にまとめて出る";
-  if (!rep.spin || rep.spin.value === 0) return "今週は伸びなかった";
+  if (rep.newPitch) return `新しい球種「${rep.newPitch}」を覚えた！`;
+  if (rep.action === "newPitch") {
+    const cur = Math.min(CONFIG.heroPitch.learn.need, Math.floor((rep.pitchCue || 0) * 10) / 10);
+    return `新しい球種の手ごたえをつかんだ（${cur}/${CONFIG.heroPitch.learn.need}）`;
+  }
   const a = CONFIG.actions.find((x) => x.id === rep.action);
-  const keys = a && a.grows && a.grows !== "choose" ? Object.keys(a.grows) : rep.target ? [rep.target] : [];
+  const keys = a && a.grows && typeof a.grows === "object" ? Object.keys(a.grows) : rep.target ? [rep.target] : [];
   const names = keys.map(abilityName).join("・");
   if (rep.atCap) return `${names || "この能力"}は今の上限に届いている。練習の成果は特殊能力のきっかけに回る${rep.capOpening ? "（上限は年齢とともに広がる）" : ""}`;
   return names ? `${names}は、これ以上は伸びにくいようだ…` : "今週は伸びなかった";
 }
 
-/** 「ミート +2.3（75 → 77）」 */
 /**
- * 伸びの1行。能力は整数で見せるので、整数が上がったときは「+2（70 → 72）」、
- * まだ上がらないときは「次の1まで」のゲージで見せる（「+0.1」のような細かい数字は出さない）
+ * 伸びの1行。「ミート 62 → 63」のように結果を出し、その下に「次の+1まで」の進み具合のバーを出す
  */
-function gainLine(k, v, p) {
+function gainLine(k, v, p, rep = null) {
   const now = p.ab[k];
   const before = Math.floor(now - v + 1e-9), after = Math.floor(now + 1e-9);
   const full = now >= p.pot[k] - 1e-9; // 本当の伸びしろの上限
+  const maxReached = full || now >= CONFIG.ability.max - 1e-9;
   const atCap = full || isAtCap(p, k); // 今の上限（年齢とともに広がる）
   const capText = full ? "伸びしろの上限" : "今の上限（年齢とともに広がる）";
-  const note = (t) => h("span", { class: "muted small", style: "font-weight:400;margin-left:6px" }, t);
-  if (after > before) return h("div", { class: "gain" }, `${abilityName(k)} +${after - before}`, note(`（${before} → ${after}${atCap ? `・${capText}` : ""}）`));
-  const frac = Math.min(0.99, now - after);
-  return h("div", { class: "gain" }, `${abilityName(k)} ${after}`,
-    h("span", { class: "gauge", "aria-label": `次の1まで ${Math.round(frac * 100)}%` }, h("span", { style: `width:${Math.round(frac * 100)}%` })),
-    note(atCap ? capText : "次の+1まで"));
+  const head = after > before
+    ? h("div", { class: "gain-head" },
+      h("span", { class: "gain" }, `${abilityName(k)} ${before} → ${after}`),
+      h("span", { class: "gain-delta" }, `+${after - before}`))
+    : h("div", { class: "gain-head" },
+      h("span", { class: "gain-stay" }, `${abilityName(k)} ${after}`));
+  const rawFrac = rep && rep.gainFrac && rep.gainFrac[k] != null ? rep.gainFrac[k] : Math.max(0, now - after);
+  const frac = Math.min(0.99, Math.max(0, rawFrac));
+  const pct = Math.round(frac * 100);
+  const bar = maxReached
+    ? h("div", { class: "gain-bar-row muted small" }, capText)
+    : h("div", { class: "gain-bar-row" },
+      h("span", { class: "gain-bar", "aria-label": `次の+1まで ${pct}%` }, h("span", { style: `width:${pct}%` })),
+      h("span", { class: "muted small" }, atCap ? `${capText}（${pct}%）` : `次の+1まで ${pct}%`));
+  return h("div", { class: "gain-item" }, head, bar);
 }
 
 /** 先輩との親密度が変わった週だけ、変化を1行で（指導を受けて0に戻った週は、お知らせの方に出る） */
@@ -85,67 +103,18 @@ function mentorRow(p, rep) {
   return [h("dt", {}, `🍜 先輩・${m.name.split(" ")[0]}`), h("dd", {}, `親密度 ${Math.round(b.affinity)} → ${Math.round(m.affinity)}`)];
 }
 
-const actionName = (id) => (CONFIG.actions.find((a) => a.id === id) || {}).name || id;
+const actionName = (id, p = null) => {
+  const a = CONFIG.actions.find((x) => x.id === id);
+  if (!a) return id;
+  return p && p.role === "p" && a.nameP ? a.nameP : a.name;
+};
 
-export function slotScreen(app) {
-  const G = app.S.G;
-  const flow = app.S.flow;
-  const rep = flow.rep;
-  const results = CONFIG.slot.results;
-  const label = (i) => `+${results[i].value}`;
-  const fast = app.S.settings.speed === "fast";
-
-  // 見た目用のリール：ランダムな並びの最後に結果を置く
-  const n = 26;
-  const cells = [];
-  for (let i = 0; i < n - 1; i++) cells.push(Math.floor(Math.random() * results.length));
-  cells.push(rep.spin.index);
-  const strip = h("div", { class: "slot-strip" }, cells.map((i) => h("div", { class: `slot-cell ${results[i].tier}` }, label(i))));
-  const win = h("div", { class: "slot-window", role: "img", "aria-label": `結果 ${label(rep.spin.index)}` }, strip);
-  const result = h("div", { class: "slot-result" });
-  const next = button("次へ", () => afterPractice(app), "btn", { disabled: true });
-
-  let done = false;
-  const finish = () => {
-    if (done) return;
-    done = true;
-    strip.style.transition = "none";
-    strip.style.transform = `translateY(-${(n - 1) * 96}px)`;
-    const tier = rep.spin.tier;
-    if (tier === "gold") win.classList.add("flash-gold");
-    if (tier === "rainbow") win.classList.add("flash-rainbow");
-    playSlotSfx(tier);
-    const gains = Object.entries(rep.gains);
-    const p = heroOf(G);
-    setChildren(result,
-      h("div", { class: `tier ${tier}` }, tier === "rainbow" ? "虹！" : tier === "gold" ? "金！" : rep.spin.value <= 1 ? "いまひとつ…" : "まずまず"),
-      gains.length
-        ? h("div", {}, gains.map(([k, v]) => gainLine(k, v, p)))
-        : h("p", { class: "muted" }, noGainText(rep)),
-      rep.extra ? h("p", { class: "muted small" }, "居残り練習もした") : null,
-      (rep.skillEvents || []).map((e) => h("p", { class: e.type === "cue" ? "small sk-cue" : "sk-learn" }, `✨ ${e.text}`)));
-    next.disabled = false;
-  };
-  win.addEventListener("click", finish);
-
-  requestAnimationFrame(() => requestAnimationFrame(() => {
-    strip.style.transition = `transform ${fast ? 0.5 : 1.7}s cubic-bezier(0.15, 0.6, 0.2, 1)`;
-    strip.style.transform = `translateY(-${(n - 1) * 96}px)`;
-    strip.addEventListener("transitionend", finish, { once: true });
-    setTimeout(finish, fast ? 800 : 2200); // 念のため
-  }));
-
-  return {
-    title: actionName(rep.action),
-    sub: weekLabel(G.L.year, G.week),
-    body: [
-      card(null, h("div", { class: "slot-machine" },
-        h("p", { class: "muted small" }, `${ACTION_ICON[rep.action] || ""} 練習の成果は…`),
-        win,
-        result)),
-      next,
-    ],
-  };
+function actionHeading(p, rep) {
+  if (rep.forcedRest) return rep.action === "care" ? "ケガの治療（治療院）" : "ケガで休養";
+  const base = actionName(rep.action, p);
+  if (rep.mode === "hard" || (!rep.mode && rep.extra)) return `${base}（ハード）`;
+  if (rep.mode === "mates") return `${base}${rep.mate ? `（${rep.mate.name}と）` : "（仲間と）"}`;
+  return base;
 }
 
 // ---------------------------------------------------------------- 試合
@@ -273,8 +242,12 @@ export function gamesScreen(app) {
 
 // ---------------------------------------------------------------- 週のまとめ
 
-function newsFace(G, p, n, year, week) {
+function newsFace(G, p, n, year, week, rep = null) {
   const txt = n.text || "";
+  if (n.type === "skill" && rep && rep.taught && txt === rep.taught.text) {
+    const tp = rep.taught.fromId != null ? G.L.players[rep.taught.fromId] : null;
+    return tp ? avatar(tp, { size: 40, condition: 3 }) : null;
+  }
   if (n.type === "coach") return personFace("coach", { teamId: p.teamId, expression: "normal", size: 40 });
   if (n.type === "scandal") return personFace("tabloid", { seed: `scandal-${year}-${week}`, expression: "smile", size: 40 });
   if (n.type === "goal" || n.type === "goalMiss") {
@@ -321,7 +294,7 @@ export function summaryScreen(app) {
   const news = s.news.filter((n) => n.type !== "status").sort((a, b) => (ORDER[a.type] ?? 9) - (ORDER[b.type] ?? 9));
   const room = s.status ? 2 : 3;
   const banner = (n) => {
-    const face = newsFace(G, p, n, s.year, s.week);
+    const face = newsFace(G, p, n, s.year, s.week, rep);
     const cls = (n.type === "injury" ? "banner red" : "banner") + " small" + (face ? " banner-avatar" : "");
     return face
       ? h("div", { class: cls }, face, h("div", {}, `${NEWS_ICON[n.type] || "📣"} ${n.text}`))
@@ -341,12 +314,42 @@ export function summaryScreen(app) {
     const l = s.perf[k];
     if (appeared(l)) perfRows.push(h("dt", {}, `⚾ ${labels[k]}`), h("dd", { class: "small" }, `${gameLine(l)}${opsNote(l)}`));
   }
-  const perfCard = card(`${rep.forcedRest ? "🩹" : ACTION_ICON[rep.action] || ""} ${rep.forcedRest ? (rep.action === "care" ? "ケガの治療（治療院）" : "ケガで休養") : actionName(rep.action) + (rep.extra ? "（居残りつき）" : "")}`,
-    gains.length ? h("div", {}, gains.map(([k, v]) => gainLine(k, v, p))) : null,
+  const matePlayer = rep.mate && rep.mate.id != null ? G.L.players[rep.mate.id] : null;
+  const taughtPlayer = rep.taught && rep.taught.fromId != null ? G.L.players[rep.taught.fromId] : null;
+  const skillLines = (rep.skillEvents || []).map((e) =>
+    h("p", { class: e.type === "cue" ? "small sk-cue" : "sk-learn" },
+      e.type === "cue" ? `💡 ${e.text}` : `✨ ひらめいた！ ${e.text}`));
+  const perfCard = card(`${rep.forcedRest ? "🩹" : ACTION_ICON[rep.action] || ""} ${actionHeading(p, rep)}`,
+    rep.great ? h("div", { class: "practice-badge great" }, "✨ 大成功！ 練習の伸びが3倍") : null,
+    rep.mate ? h("div", { class: "practice-mate-row" },
+      matePlayer ? avatar(matePlayer, { size: 32, condition: 3 }) : null,
+      h("span", { class: "small" }, `${rep.mate.name}と練習${rep.mate.matched ? `（得意！×${rep.mate.mul.toFixed(1)}）` : ""}`)) : null,
+    gains.length
+      ? h("div", { class: "gain-list" }, gains.map(([k, v]) => gainLine(k, v, p, rep)))
+      : rep.practiced ? h("p", { class: "muted small" }, noGainText(rep)) : null,
+    skillLines,
+    rep.taught ? h("div", { class: "practice-teach-row" },
+      taughtPlayer ? avatar(taughtPlayer, { size: 36, condition: 3 }) : null,
+      h("div", { class: "sk-learn", style: "margin:0" }, `🤝 ${rep.taught.fromName}から伝授された！`, h("div", { class: "small" }, rep.taught.text))) : null,
     rep.gamble ? h("p", { class: "muted small" }, `${rep.gamble.bet}万円 賭けて、払い戻し ${rep.gamble.payout}万円（${rep.gamble.payout >= rep.gamble.bet ? "+" : "−"}${Math.abs(rep.gamble.payout - rep.gamble.bet)}万円）`)
       : rep.cost ? h("p", { class: "muted small" }, `${rep.cost}万円 使った`) : null,
     perfRows.length ? h("dl", { class: "kv", style: "margin-top:4px" }, perfRows) : null);
   body.push(perfCard);
+  if (!flow.practiceCutinShown) {
+    const cutins = collectPracticeCutins(rep, G);
+    if (cutins.length) {
+      flow.practiceCutinShown = true;
+      if (shouldShowPracticeCutin(rep, { fast: app.S.settings.speed === "fast", G })) {
+        const ov = createPracticeCutinOverlay(cutins, {
+          reducedMotion: prefersReducedMotion(),
+          onItem: (item) => playPracticeSfx(item.kind),
+        });
+        if (ov && typeof document !== "undefined" && document.body) document.body.append(ov);
+      } else {
+        playPracticeSfx(cutins[0].kind);
+      }
+    }
+  }
   if (!flow.summaryHrFlashed) {
     const plan = planSummaryHrFlash(s, p, {
       gameMode: app.S.settings.gameMode,

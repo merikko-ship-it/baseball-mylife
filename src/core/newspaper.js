@@ -1,4 +1,4 @@
-// スポーツ新聞「スロットスポーツ」（架空の紙面）。主人公が一軍の試合に出た日と、毎週末に発行する。
+// スポーツ新聞「コマイスポーツ」（架空の紙面）。主人公が一軍の試合に出た日と、毎週末に発行する。
 // 1面の大見出しは、その日いちばん大きなできごとから作る（上ほど優先）：
 //   1 優勝・日本一 / 2 サヨナラ打 / 3 プロ初安打・初本塁打、タイトル / 4 一軍昇格・スタメン抜てき / 5 猛打賞・2本塁打
 //   6 決勝打 / 7 ケガ・二軍降格 / 8 記録達成 / 9 球団やリーグの話題
@@ -7,7 +7,7 @@ import { CONFIG } from "./config.js";
 import { standings, leaders } from "./league/season.js";
 import { avg, f3, era } from "./league/stats.js";
 
-export const PAPER_NAME = "スロットスポーツ";
+export const PAPER_NAME = "コマイスポーツ";
 const SEASON_MILESTONES = { h: [100, 150, 200], hr: [10, 20, 30, 40, 50, 60], rbi: [100], sb: [30, 50] };
 const CAREER_MILESTONES = { h: [500, 1000, 1500, 2000, 2500, 3000], hr: [100, 200, 300, 400, 500, 600, 700, 800] };
 const STAT_NAME = { h: "安打", hr: "本塁打", rbi: "打点", sb: "盗塁" };

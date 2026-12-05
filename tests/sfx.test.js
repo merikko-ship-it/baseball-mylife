@@ -4,9 +4,11 @@ import {
   SFX_NAMES,
   SFX_SPECS,
   SFX_ATBAT_MAP,
+  SFX_PRACTICE_MAP,
   SFX_SLOT_MAP,
   SFX_USAGE_TABLE,
   sfxForAtBat,
+  sfxForPracticeEvent,
   sfxForSlotTier,
   isConfirmButtonClass,
   fillNoiseSamples,
@@ -166,10 +168,11 @@ export const tests = {
       }
     }
     ok(Object.keys(SFX_ATBAT_MAP).length >= 5);
-    ok(Object.keys(SFX_SLOT_MAP).length === 2);
+    equal(Object.keys(SFX_PRACTICE_MAP).length, 3);
+    equal(SFX_SLOT_MAP, SFX_PRACTICE_MAP);
   },
 
-  "打席結果・スロット・決定ボタンの対応関数が正しく判定する": () => {
+  "打席結果・練習イベント・決定ボタンの対応関数が正しく判定する": () => {
     equal(sfxForAtBat("1B"), "hit");
     equal(sfxForAtBat("BUNT_HIT"), "hit");
     equal(sfxForAtBat("2B"), "double");
@@ -180,13 +183,15 @@ export const tests = {
       equal(sfxForAtBat(silent), null);
     }
 
-    deepEqual(sfxForSlotTier("gold"), [{ name: "coin", delay: 0 }]);
-    const rainbow = sfxForSlotTier("rainbow");
-    equal(rainbow.length, 2);
-    equal(rainbow[0].name, "coin");
-    equal(rainbow[1].name, "coin");
-    ok(rainbow[1].delay > 0, "虹の2回目のcoinに遅延がない");
-    deepEqual(sfxForSlotTier("normal"), []);
+    deepEqual(sfxForPracticeEvent("great"), [{ name: "coin", delay: 0 }]);
+    deepEqual(sfxForPracticeEvent("insight"), [{ name: "coin", delay: 0 }]);
+    const teach = sfxForPracticeEvent("teach");
+    equal(teach.length, 2);
+    equal(teach[0].name, "coin");
+    equal(teach[1].name, "coin");
+    ok(teach[1].delay > 0, "伝授の2回目のcoinに遅延がない");
+    deepEqual(sfxForPracticeEvent("normal"), []);
+    deepEqual(sfxForSlotTier("teach"), teach);
 
     equal(isConfirmButtonClass("btn"), true);
     equal(isConfirmButtonClass("btn small"), true);
@@ -244,9 +249,9 @@ export const tests = {
     }
     equal(engine.getPlayCount(), 7);
 
-    // スロット虹は coin を2回（合計4オシレータ）スケジュール
+    // 伝授は coin を2回（合計4オシレータ）スケジュール
     const oscBefore = records.instance.oscillators.length;
-    equal(engine.playSlot("rainbow"), true);
+    equal(engine.playPractice("teach"), true);
     equal(records.instance.oscillators.length - oscBefore, 4);
 
     // 設定 OFF で停止＆サスペンドされ、以降の再生を抑止

@@ -2,8 +2,8 @@
 import { h, button, card, meter, miniMeter, confirmDialog, alertDialog } from "../dom.js";
 import { CONFIG } from "../../core/config.js";
 import { weekInfo, weekLabel } from "../../core/calendar.js";
-import { heroOf, weekPlan } from "../../core/career.js";
-import { availableActions, needsConfirm } from "../../core/hero/week.js";
+import { heroOf, weekPlan, expectedGain, matesCandidates, mateMatchForAction } from "../../core/career.js";
+import { availableActions, needsConfirm, isPractice } from "../../core/hero/week.js";
 import { shouldRemindExport } from "../storage.js";
 import { abilityName, abil, rank, statusName, conditionName, team, money, fatigueWord, batLine, shortLine, ACTION_ICON, ACTION_SHORT, CONDITION_ICON, STATUS_ICON } from "../format.js";
 import { avatar, numberOf } from "../avatar.js";
@@ -12,7 +12,7 @@ import { beginWeek } from "./week.js";
 import { acceptWinter, declineWinter } from "../../core/hero/events.js";
 import { contractPending } from "../../core/hero/contract.js";
 import { meetingPending } from "../../core/hero/meeting.js";
-import { capOf, potOpenRate } from "../../core/hero/slot.js";
+import { capOf, potOpenRate, atCap } from "../../core/hero/slot.js";
 import { showExport } from "./title.js";
 import { campOptions, chooseCamp } from "../../core/hero/life.js";
 import { heroKeys } from "../../core/hero/abilities.js";
@@ -249,6 +249,26 @@ export function homeScreen(app) {
   return { title: "ホーム", sub: weekLabel(G.L.year, G.week), body };
 }
 
+const SHORT_ABIL = {
+  contact: "ミート", power: "パワー", speed: "走力", arm: "肩力", fielding: "守備", mental: "精神",
+  velocity: "球速", control: "制球", stamina: "スタ", breaking: "変化",
+};
+
+const actionFullName = (a, p) => (p && p.role === "p" && a.nameP ? a.nameP : a.name);
+const actionShortName = (a, p) => (p && p.role === "p" && a.id === "special" ? "ブルペン" : (ACTION_SHORT[a.id] || a.name));
+
+function formatGainText(G, p, actionId, opts = {}, compact = false) {
+  const g = expectedGain(G, actionId, opts);
+  const entries = Object.entries(g);
+  if (!entries.length) return "";
+  return entries.map(([k, v]) => {
+    const label = compact ? (SHORT_ABIL[k] || abilityName(k)) : abilityName(k);
+    if (atCap(p, k) && v < 0.05) return compact ? `${label}上限` : `${label} 上限`;
+    const val = `+${v.toFixed(1)}`;
+    return compact ? `${label}${val}` : `${label} ${val}`;
+  }).join(compact ? " " : "・");
+}
+
 function actionEffect(a, p) {
   const m = p && p.life.mentor;
   const mentorText = m ? `先輩・${m.name}（親密度 ${Math.round(m.affinity)}/100）` : "";
@@ -262,6 +282,7 @@ function actionEffect(a, p) {
   if (a.id === "gamble") return "競馬・競艇で一発勝負。やる気が上がる。払い戻しは平均すると賭けた額より少ない。通いつめると週刊誌に目をつけられる";
   if (a.id === "clinic") return "子どもたちに野球を教える。ファンとイメージが上がり、社会貢献賞に近づく（オフと二軍の週だけ）";
   if (!a.grows) return a.id === "rest" ? "疲れが取れて、体調が戻りやすい" : "やる気が上がる。お金がかかる";
+  if (a.grows === "newPitch") return "新しい球種を覚える手ごたえをためる";
   if (a.grows === "choose") return "選んだ能力が大きく伸び、監督の信頼度も上がる";
   return Object.keys(a.grows).map((k) => abilityName(k)).join("・") + "が伸びる" + (a.injuryMul ? "。ケガをしやすい" : "");
 }
@@ -271,13 +292,34 @@ export function actionsScreen(app) {
   const p = heroOf(G);
   const life = p.life;
   const plan = weekPlan(G);
-  const sel = { action: null, extra: false, target: null, place: null, bet: null, weeks: 1 };
+  const candidates = matesCandidates(G);
+  const sel = { action: null, mode: "normal", mateId: null, target: null, place: null, bet: null, weeks: 1 };
   const tiles = h("div", { class: "tiles" });
   const detail = h("p", { class: "tile-detail" }, "今週はどうすごす？");
   const extras = h("div", { class: "action-extras" });
+  const selectedMate = () => candidates.find((c) => c.id === sel.mateId) || null;
+  const practiceOptsFor = (actionId, target = null) => {
+    const m = selectedMate();
+    return {
+      mode: sel.mode,
+      target,
+      mateId: sel.mode === "mates" ? sel.mateId : null,
+      mate: sel.mode === "mates" && m ? m.player : null,
+    };
+  };
+
   const go = button("この1週間をすごす", async () => {
     if (!sel.action) return;
-    const choice = { action: sel.action, extra: sel.extra, target: sel.target, place: sel.place, bet: sel.bet };
+    const a = CONFIG.actions.find((x) => x.id === sel.action);
+    const isPract = !!(a && isPractice(a));
+    const choice = {
+      action: sel.action,
+      mode: isPract ? sel.mode : null,
+      mateId: isPract && sel.mode === "mates" ? sel.mateId : null,
+      target: sel.target,
+      place: sel.place,
+      bet: sel.bet,
+    };
     if (sel.weeks > 1) { // まとめて進める（疲れたら自動で休養）
       go.disabled = true;
       go.textContent = "進めています…";
@@ -290,10 +332,69 @@ export function actionsScreen(app) {
     beginWeek(app, choice);
   }, "btn", { disabled: true });
 
+  const tileRefs = [];
+  const refreshTilePreview = () => {
+    const m = selectedMate();
+    for (const r of tileRefs) {
+      const { a, ok, reason, subEl, gainEl } = r;
+      const isPract = isPractice(a);
+      if (gainEl) {
+        let gt = "";
+        if (ok && isPract) {
+          const t = a.id === sel.action ? sel.target : null;
+          gt = formatGainText(G, p, a.id, practiceOptsFor(a.id, t), true);
+          if (!gt && a.grows === "choose") gt = "能力を選択";
+          else if (!gt && a.grows === "newPitch") gt = "手ごたえ";
+        }
+        gainEl.textContent = gt;
+        gainEl.hidden = !gt;
+      }
+      if (!ok) {
+        subEl.textContent = reason.replace("キャンプ中だけ", "キャンプのみ").replace("ケガで休養中", "ケガ中");
+      } else if (a.cost) {
+        subEl.textContent = `${a.cost[0]}〜${a.cost[1]}万円`;
+      } else if (isPract) {
+        let fatMul = CONFIG.practice.modes[sel.mode]?.fatigueMul ?? 1;
+        if (sel.mode === "mates" && m) {
+          fatMul = mateMatchForAction(G, a.id, m.player, { target: a.id === sel.action ? sel.target : null }).fatigueMul;
+        }
+        subEl.textContent = `疲労 +${Math.round(a.fatigue * fatMul)}`;
+      } else {
+        subEl.textContent = a.fatigue > 0 ? `疲労 +${a.fatigue}` : `疲労 ${a.fatigue}`;
+      }
+    }
+  };
+
+  const renderDetail = () => {
+    const a = CONFIG.actions.find((x) => x.id === sel.action);
+    if (!a) {
+      detail.textContent = "今週はどうすごす？";
+      return;
+    }
+    const title = actionFullName(a, p);
+    const gainTxt = isPractice(a) ? formatGainText(G, p, a.id, practiceOptsFor(a.id, sel.target), false) : "";
+    const eff = actionEffect(a, p);
+    detail.textContent = gainTxt ? `${title}　${gainTxt}（${eff}）` : `${title}：${eff}`;
+  };
+
+  const updateGo = () => {
+    const a = CONFIG.actions.find((x) => x.id === sel.action);
+    if (!a) { go.disabled = true; return; }
+    if (a.gamble) { go.disabled = !sel.bet; return; }
+    if (a.id === "date") {
+      const d = CONFIG.life.love.dates.find((x) => x.id === sel.place);
+      go.disabled = !d || life.money < d.cost[1];
+      return;
+    }
+    if (a.grows === "choose" && !sel.target) { go.disabled = true; return; }
+    if (isPractice(a) && sel.mode === "mates" && !selectedMate()) { go.disabled = true; return; }
+    go.disabled = false;
+  };
+
   const renderExtras = () => {
     const a = CONFIG.actions.find((x) => x.id === sel.action);
     extras.replaceChildren();
-    if (!a) return;
+    if (!a) { updateGo(); return; }
     if (a.gamble) {
       // 賭ける額
       const box = h("div", { class: "choices three" });
@@ -301,12 +402,12 @@ export function actionsScreen(app) {
         const btn = h("button", { class: "choice", type: "button", disabled: life.money < b.amount, "aria-pressed": String(sel.bet === b.amount), onclick: () => {
           sel.bet = b.amount;
           for (const x of box.children) x.setAttribute("aria-pressed", String(x === btn));
-          go.disabled = false;
+          updateGo();
         } }, `${b.amount}万円`);
         box.append(btn);
       }
       extras.append(h("div", { class: "cta-extra" }, h("div", { class: "small muted" }, "いくら賭ける？"), box));
-      go.disabled = !sel.bet;
+      updateGo();
       return;
     }
     if (a.id === "date") {
@@ -316,52 +417,125 @@ export function actionsScreen(app) {
         const b = h("button", { class: "choice", type: "button", "aria-pressed": String(sel.place === d.id), onclick: () => {
           sel.place = d.id;
           for (const x of box.children) x.setAttribute("aria-pressed", String(x === b));
-          go.disabled = life.money < d.cost[1];
+          updateGo();
         } }, h("span", {}, d.name), h("span", { class: "small muted", style: "display:block" }, `${d.cost[0]}〜${d.cost[1]}万`));
         box.append(b);
       }
       extras.append(h("div", { class: "cta-extra" }, h("div", { class: "small muted" }, "どこに行く？"), box));
-      go.disabled = !sel.place;
+      updateGo();
       return;
     }
     if (a.grows === "choose") {
       const box = h("div", { class: "choices" });
       for (const k of heroKeys(p)) {
+        const gainVal = expectedGain(G, a.id, practiceOptsFor(a.id, k))[k];
         const b = h("button", { class: "choice", type: "button", "aria-pressed": String(sel.target === k), onclick: () => {
           sel.target = k;
-          for (const x of box.children) x.setAttribute("aria-pressed", String(x === b));
-          go.disabled = false;
-        } }, abilityName(k));
+          renderDetail();
+          renderExtras();
+          refreshTilePreview();
+        } }, abilityName(k), gainVal != null ? h("span", { class: "sub" }, `+${gainVal.toFixed(1)}`) : null);
         box.append(b);
       }
       extras.append(h("div", { class: "cta-extra" }, h("div", { class: "small muted" }, "どの能力を鍛える？"), box));
-    } else if (a.grows) {
-      const cb = h("input", { type: "checkbox", checked: sel.extra, onchange: (e) => { sel.extra = e.target.checked; } });
-      extras.append(h("label", { class: "cta-extra toggle" }, cb, h("span", {}, "居残り練習もする", h("span", { class: "muted small" }, `　伸び ×${CONFIG.extraPractice.growthMul}・疲れも ×${CONFIG.extraPractice.fatigueMul}`))));
     }
-    go.disabled = a.grows === "choose" && !sel.target;
+    if (isPractice(a)) {
+      const M = CONFIG.practice.modes;
+      const modes = [
+        { id: "normal", label: "通常", sub: `伸び ×${M.normal.growthMul}` },
+        { id: "hard", label: "ハード", sub: `伸び ×${M.hard.growthMul}`, warn: "疲れ・ケガ注意" },
+        { id: "mates", label: "仲間と", sub: candidates.length ? "疲れ少・伝授あり" : "候補なし", disabled: !candidates.length },
+      ];
+      const modeBox = h("div", { class: "choices three mode-choices" });
+      for (const m of modes) {
+        const b = h("button", {
+          class: "choice mode-btn",
+          type: "button",
+          disabled: !!m.disabled,
+          "aria-pressed": String(sel.mode === m.id),
+          onclick: () => {
+            sel.mode = m.id;
+            if (m.id === "mates") {
+              if (candidates.length === 1) sel.mateId = candidates[0].id;
+              else if (!candidates.some((c) => c.id === sel.mateId)) sel.mateId = null;
+            } else {
+              sel.mateId = null;
+            }
+            renderDetail();
+            renderExtras();
+            refreshTilePreview();
+          },
+        },
+        h("span", { class: "mode-head" }, h("span", { class: "mode-icon", "aria-hidden": "true" }, ACTION_ICON[m.id] || ""), m.label),
+        h("span", { class: "sub" }, m.sub),
+        m.warn ? h("span", { class: "mode-warn" }, m.warn) : null);
+        modeBox.append(b);
+      }
+      extras.append(h("div", { class: "cta-extra" }, h("div", { class: "small muted" }, "練習の仕方"), modeBox));
+
+      if (sel.mode === "mates" && candidates.length) {
+        const mateList = h("div", { class: "mate-list" });
+        for (const c of candidates) {
+          const match = mateMatchForAction(G, a.id, c.player, { target: sel.target });
+          const b = h("button", {
+            class: "mate-card",
+            type: "button",
+            "aria-pressed": String(sel.mateId === c.id),
+            onclick: () => {
+              sel.mateId = c.id;
+              for (const x of mateList.children) x.setAttribute("aria-pressed", String(x === b));
+              renderDetail();
+              refreshTilePreview();
+              updateGo();
+            },
+          },
+          avatar(c.player, { size: 44, condition: 3 }),
+          h("div", { class: "mate-info" },
+            h("div", { class: "mate-top" }, h("strong", {}, c.name), h("span", { class: "chip gray mate-kind" }, c.label)),
+            h("div", { class: "muted small mate-sub" }, `得意：${abilityName(c.bestKey)} ${Math.floor(c.bestVal)}・親密度 ${Math.round(c.affinity)}`)),
+          h("div", { class: "mate-badge" },
+            match.matched
+              ? h("span", { class: "mate-match" }, `得意！×${match.mul.toFixed(1)}`)
+              : h("span", { class: "muted small" }, `×${match.mul.toFixed(1)}`)));
+          mateList.append(b);
+        }
+        extras.append(h("div", { class: "cta-extra" }, h("div", { class: "small muted" }, "だれと練習する？（1人選ぶ）"), mateList));
+      }
+    }
+    updateGo();
   };
 
   const acts = availableActions(p, G.week).filter((x) => !x.hidden);
   if (acts.length > 9) tiles.classList.add("many");
   if (acts.length > 10) tiles.classList.add("crowded");
   for (const { action: a, ok, reason } of acts) {
-    const sub = !ok ? reason.replace("キャンプ中だけ", "キャンプのみ").replace("ケガで休養中", "ケガ中") : a.cost ? `${a.cost[0]}〜${a.cost[1]}万円` : a.fatigue > 0 ? `疲労 +${a.fatigue}` : `疲労 ${a.fatigue}`;
+    const gainEl = isPractice(a) ? h("span", { class: "tile-gain" }, "") : null;
+    const subEl = h("span", { class: "tile-sub" }, "");
     const b = h("button", { class: "tile", type: "button", disabled: !ok, "aria-pressed": "false", onclick: () => {
       sel.action = a.id;
       sel.target = null;
-      sel.extra = false;
       sel.place = null;
       sel.bet = null;
+      if (!isPractice(a)) {
+        sel.mode = "normal";
+        sel.mateId = null;
+      } else if (sel.mode === "mates" && candidates.length === 0) {
+        sel.mode = "normal";
+        sel.mateId = null;
+      }
       for (const x of tiles.children) x.setAttribute("aria-pressed", String(x === b));
-      detail.textContent = `${a.name}：${actionEffect(a, p)}`;
+      refreshTilePreview();
+      renderDetail();
       renderExtras();
     } },
-    h("span", { class: "tile-icon", "aria-hidden": "true" }, ACTION_ICON[a.id]),
-    h("span", { class: "tile-name" }, ACTION_SHORT[a.id]),
-    h("span", { class: "tile-sub" }, sub));
+    h("span", { class: "tile-icon", "aria-hidden": "true" }, ACTION_ICON[a.id] || ""),
+    h("span", { class: "tile-name" }, actionShortName(a, p)),
+    gainEl,
+    subEl);
+    tileRefs.push({ a, ok, reason, subEl, gainEl });
     tiles.append(b);
   }
+  refreshTilePreview();
 
   // まとめて進める週数（1週は今まで通り。ケガ中・ウインターリーグ中は出さない）
   const phaseLeft = weeksLeftInPhase(G.week);

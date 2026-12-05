@@ -277,10 +277,37 @@ textarea.input { min-height: 120px; font-size: 13px; font-family: ui-monospace, 
 .tile[aria-pressed="true"] { border-color: var(--grass); background: #eef7f1; box-shadow: inset 0 0 0 2px var(--grass); }
 .tile-icon { font-size: 24px; line-height: 1.1; }
 .tile-name { font-size: 15px; font-weight: 700; }
+.tile-gain { font-size: 10px; font-weight: 700; color: var(--up); line-height: 1.2; text-align: center; }
+.tiles.crowded .tile-gain { grid-column: 1 / -1; text-align: center; }
 .tile-sub { font-size: 11px; color: var(--muted); }
 .tile-detail { min-height: 38px; margin: 8px 2px 4px; font-size: 13px; }
 .btn-row.wide-right { grid-template-columns: 1fr 2fr; margin-top: 4px; }
-.action-extras { min-height: 52px; } /* 居残りの欄の分を先に空けて、決定ボタンが動かないように */
+.action-extras { min-height: 52px; } /* 練習の仕方・追加選択の欄 */
+.mode-choices .mode-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 6px 4px; }
+.mode-choices .mode-btn:disabled { opacity: 0.45; cursor: default; }
+.mode-head { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; font-size: 13px; }
+.mode-icon { font-size: 14px; line-height: 1; }
+.mode-warn { display: block; font-size: 10px; color: var(--danger); font-weight: 700; line-height: 1.2; }
+.mate-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.mate-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  text-align: left;
+  cursor: pointer;
+}
+.mate-card[aria-pressed="true"] { border-color: var(--grass); background: #eef7f1; box-shadow: inset 0 0 0 1px var(--grass); }
+.mate-info { flex: 1; min-width: 0; }
+.mate-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 14px; }
+.mate-kind { font-size: 11px; padding: 1px 6px; }
+.mate-sub { margin-top: 2px; font-size: 12px; }
+.mate-badge { flex: none; text-align: right; }
+.mate-match { display: inline-block; padding: 2px 7px; border-radius: 999px; background: #fef3c7; color: #b45309; font-size: 11px; font-weight: 800; border: 1px solid #f59e0b; white-space: nowrap; }
 
 /* ホームの選手カード */
 .hero-card { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; align-items: center; }
@@ -311,7 +338,7 @@ textarea.input { min-height: 120px; font-size: 13px; font-family: ui-monospace, 
 .avatar { display: inline-flex; flex: none; }
 .avatar svg { display: block; overflow: visible; }
 
-/* ---- スロット ---- */
+/* ---- リール（引退称号）・練習の伸び ---- */
 .slot-machine { text-align: center; padding: 18px 16px 20px; }
 .slot-window {
   position: relative;
@@ -361,6 +388,24 @@ textarea.input { min-height: 120px; font-size: 13px; font-family: ui-monospace, 
 .gain { font-size: 18px; font-weight: 800; color: var(--up); }
 .gain .gauge { display: inline-block; vertical-align: middle; width: 64px; height: 8px; margin-left: 8px; border-radius: 4px; background: var(--line, #ddd); overflow: hidden; }
 .gain .gauge > span { display: block; height: 100%; background: var(--up); }
+.gain-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 4px; }
+.gain-item { display: flex; flex-direction: column; gap: 3px; }
+.gain-head { display: flex; align-items: baseline; gap: 8px; }
+.gain-delta { font-size: 13px; font-weight: 800; color: var(--up); }
+.gain-stay { font-size: 16px; font-weight: 700; color: var(--ink); }
+.gain-bar-row { display: flex; align-items: center; gap: 8px; }
+.gain-bar { width: 100px; max-width: 40%; height: 7px; border-radius: 999px; background: #e8e3d6; overflow: hidden; flex: none; }
+.gain-bar > span { display: block; height: 100%; border-radius: 999px; background: var(--grass); }
+.practice-badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 800; margin-bottom: 6px; }
+.practice-badge.great { background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; }
+.practice-mate-row { display: flex; align-items: center; gap: 8px; margin: 2px 0 6px; }
+.practice-teach-row { display: flex; align-items: center; gap: 8px; margin: 6px 0 2px; padding: 6px 8px; border-radius: 10px; background: #f5f3ff; }
+.practice-tag { display: inline-block; margin-left: 4px; padding: 1px 6px; border-radius: 999px; font-size: 11px; font-weight: 800; vertical-align: middle; }
+.practice-tag.great { background: #fef3c7; color: #92400e; }
+.practice-tag.insight { background: #ede9fe; color: #6d28d9; }
+.practice-tag.teach { background: #dbeafe; color: #1d4ed8; }
+.practice-log-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px 8px; text-align: center; }
+.practice-log-grid > div > div { font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
 
 /* ---- 実況・指示の試合 ---- */
 .board { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; background: var(--navy); color: #fff; border-radius: var(--radius); padding: 10px 12px; margin-bottom: 8px; }
@@ -586,7 +631,7 @@ textarea.input { min-height: 120px; font-size: 13px; font-family: ui-monospace, 
 .tab-icon { font-size: 20px; line-height: 1; }
 .tab[aria-current="page"] { color: var(--navy); font-weight: 700; }
 
-/* ---- 新聞（スロットスポーツ） ---- */
+/* ---- 新聞（コマイスポーツ） ---- */
 .paper { background: #fffdf7; border: 1px solid #e6dfc8; border-radius: 6px; padding: 10px 14px 12px; margin-bottom: 8px; box-shadow: 0 1px 0 #e6dfc8; font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; container-type: inline-size; }
 .paper-mast { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 3px double #b91c1c; padding-bottom: 4px; margin-bottom: 8px; }
 .paper-name { font-family: -apple-system, "Hiragino Sans", sans-serif; font-weight: 900; font-size: 18px; color: #b91c1c; letter-spacing: 0.08em; font-style: italic; }
@@ -769,7 +814,8 @@ details.duel summary { font-size: 14px; font-weight: 600; cursor: pointer; }
   .anim-card-shake,
   .anim-white-flash,
   .anim-clash-left,
-  .anim-clash-right {
+  .anim-clash-right,
+  .fx-practice-card {
     animation: none;
   }
   .fx-flash-overlay { display: none; }
@@ -930,3 +976,60 @@ details.duel summary { font-size: 14px; font-weight: 600; cursor: pointer; }
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
 }
 .fx-clash-hint { font-size: 12px; color: rgba(255, 255, 255, 0.82); font-weight: 700; }
+
+/* ---- 練習カットイン（大成功・ひらめき・伝授） ---- */
+@keyframes practicePop {
+  0% { transform: scale(0.86); opacity: 0; }
+  22% { transform: scale(1.03); opacity: 1; }
+  84% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(0.96); opacity: 0; }
+}
+.fx-practice-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px;
+  background: rgba(15, 23, 42, 0.72);
+  cursor: pointer;
+}
+.fx-practice-card {
+  width: 100%;
+  max-width: 320px;
+  padding: 18px 16px;
+  border-radius: 16px;
+  border: 2.5px solid #fde68a;
+  background: linear-gradient(145deg, #78350f, #b45309 55%, #d97706);
+  color: #fffbeb;
+  text-align: center;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.38);
+  animation: practicePop var(--fx-practice-ms, 1150ms) cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.fx-practice-card.is-insight {
+  border-color: #ddd6fe;
+  background: linear-gradient(145deg, #312e81, #5b21b6 60%, #7c3aed);
+  color: #f5f3ff;
+}
+.fx-practice-card.is-teach {
+  border-color: #bae6fd;
+  background: linear-gradient(145deg, #0f172a, #1e3a8a 60%, #2563eb);
+  color: #f0f9ff;
+}
+.fx-practice-avatar {
+  width: 60px;
+  height: 60px;
+  margin: 0 auto 8px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid #1e293b;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+}
+.fx-practice-avatar svg { width: 100%; height: 100%; display: block; }
+.fx-practice-title { font-size: 22px; font-weight: 900; line-height: 1.3; letter-spacing: 0.04em; }
+.fx-practice-sub { margin-top: 6px; font-size: 13px; font-weight: 700; opacity: 0.94; line-height: 1.4; }

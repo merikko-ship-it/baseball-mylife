@@ -101,9 +101,9 @@ export function moneyScreen(app) {
   const items = gearItems(p);
   body.push(card(`🧤 特注の道具（${life.gear.length}/${items.length}）`, items.map(([id, name]) => {
     const have = life.gear.includes(id);
-    return row(name, "スロットの当たりが少し出やすい（今年の終わりまで）", money(L.gear.price),
+    return row(name, "練習の成果と大成功が少し出やすい（今年の終わりまで）", money(L.gear.price),
       have ? chip("今年の分あり") : buy("作る", canBuyGear(p, id), act(`${name}を${money(L.gear.price)}で作りますか？\n今年の終わりまで使えます。`, () => buyGear(p, id))));
-  }), h("p", { class: "muted small", style: "margin:6px 0 0" }, "3つそろうと、さらに当たりが出やすくなる")));
+  }), h("p", { class: "muted small", style: "margin:6px 0 0" }, "3つそろうと、さらに練習の成果と大成功が出やすくなる")));
 
   // 車
   body.push(card("🚗 車", L.cars.map((c) => {

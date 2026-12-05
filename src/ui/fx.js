@@ -11,6 +11,7 @@ export const FX_TIMING = {
   flashSubtleNormalMs: 320,
   flashSubtleFastMs: 160,
   clashNormalMs: 1350,
+  practiceCutinMs: 1150,
 };
 
 const shakeTimers = new WeakMap();
@@ -272,6 +273,64 @@ export function renderClashMarkup({ hero, opponent, info }) {
 <div class="fx-clash-hint">タップで飛ばす</div>`;
 }
 
+/** 週の練習で発生したカットイン一覧（大成功・ひらめき・伝授）を集める */
+export function collectPracticeCutins(rep, G = null) {
+  if (!rep) return [];
+  const items = [];
+  if (rep.great) {
+    items.push({
+      kind: "great",
+      title: "大成功！",
+      sub: "練習の伸びが3倍！",
+      tone: "gold",
+      player: null,
+    });
+  }
+  const learned = (rep.skillEvents || []).filter((e) => e.type !== "cue");
+  if (learned.length) {
+    items.push({
+      kind: "insight",
+      title: "ひらめいた！",
+      sub: learned.map((e) => e.text).join(" / "),
+      tone: "insight",
+      player: null,
+    });
+  }
+  if (rep.taught) {
+    const player = (rep.taught.fromId != null && G?.L?.players?.[rep.taught.fromId]) || null;
+    items.push({
+      kind: "teach",
+      title: `${rep.taught.fromName}から伝授された！`,
+      sub: rep.taught.text,
+      tone: "teach",
+      player,
+    });
+  }
+  return items;
+}
+
+/** 設定（fast ならカットインなし）を含めて練習カットインを出すか判定する */
+export function shouldShowPracticeCutin(rep, opts = {}) {
+  if (opts.fast) return false;
+  return collectPracticeCutins(rep, opts.G).length > 0;
+}
+
+/** 練習カットイン1枚分の HTML マークアップを返す（SVG に球団名を含めない） */
+export function renderPracticeCutinMarkup(item) {
+  const tone = item?.tone === "gold" || item?.tone === "insight" || item?.tone === "teach" ? item.tone : "gold";
+  const faceHtml = item?.player
+    ? `<div class="fx-practice-avatar">${avatarSvg(item.player, { size: 60, expression: "smile", mark: "sparkle", blink: false })}</div>`
+    : "";
+  const titleHtml = `<div class="fx-practice-title">${escHtml(item?.title || "")}</div>`;
+  const subHtml = item?.sub ? `<div class="fx-practice-sub">${escHtml(item.sub)}</div>` : "";
+  return `<div class="fx-practice-card is-${tone}">
+  ${faceHtml}
+  ${titleHtml}
+  ${subHtml}
+</div>
+<div class="fx-clash-hint">タップで飛ばす</div>`;
+}
+
 // ---------------------------------------------------------------- DOM 演出
 
 /** 対象要素を揺らす（reducedMotion 時は何もしない） */
@@ -380,5 +439,68 @@ export function createClashOverlay({ hero, opponent, info, durationMs, reducedMo
   ov.addEventListener("click", finish);
   doc.addEventListener("keydown", onKey);
   const timer = setTimeout(finish, ms + 50);
+  return ov;
+}
+
+/** 練習の短いカットインオーバーレイを作って返す（複数あるときは順に再生・タップで飛ばせる） */
+export function createPracticeCutinOverlay(items, opts = {}) {
+  dismissActiveClash();
+  if (!Array.isArray(items) || !items.length) return null;
+  const doc = typeof document !== "undefined" ? document : null;
+  if (!doc) return null;
+
+  const ms = opts.durationMs ?? (opts.reducedMotion ? 900 : FX_TIMING.practiceCutinMs);
+  const ov = doc.createElement("div");
+  ov.className = "fx-practice-overlay";
+  ov.setAttribute("role", "button");
+  ov.setAttribute("tabindex", "0");
+  ov.setAttribute("aria-label", "練習の演出。タップで飛ばす");
+  ov.style.setProperty("--fx-practice-ms", `${ms}ms`);
+
+  let index = 0;
+  let timer = null;
+  let finished = false;
+
+  const cleanupOnly = () => {
+    if (finished) return;
+    finished = true;
+    clearTimeout(timer);
+    doc.removeEventListener("keydown", onKey);
+    ov.remove();
+    if (activeClashCleanup === cleanupOnly) activeClashCleanup = null;
+  };
+  const finishAll = () => {
+    if (finished) return;
+    cleanupOnly();
+    if (typeof opts.onDone === "function") opts.onDone();
+  };
+  const show = (i) => {
+    if (finished) return;
+    if (i >= items.length) {
+      finishAll();
+      return;
+    }
+    index = i;
+    clearTimeout(timer);
+    ov.innerHTML = renderPracticeCutinMarkup(items[i]);
+    if (typeof opts.onItem === "function") opts.onItem(items[i]);
+    timer = setTimeout(() => show(index + 1), ms + 50);
+  };
+  const advance = () => {
+    if (finished) return;
+    show(index + 1);
+  };
+  const onKey = (e) => {
+    if (e.key === "Escape" || e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      if (e.key === "Escape") finishAll();
+      else advance();
+    }
+  };
+
+  activeClashCleanup = cleanupOnly;
+  ov.addEventListener("click", advance);
+  doc.addEventListener("keydown", onKey);
+  show(0);
   return ov;
 }

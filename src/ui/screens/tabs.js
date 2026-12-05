@@ -124,13 +124,20 @@ export function statsScreen(app, params) {
     body.push(seg([["pot", "伸びしろ"], ["skills", "特能・傾向"]], sub, (v) => go({ sub: v })));
     if (sub === "pot") {
       body.push(potentialCard(p));
+      const pl = p.life.practiceLog || { count: 0, great: 0, insight: 0, teach: 0 };
+      body.push(card("🏋️ 練習の記録",
+        h("div", { class: "practice-log-grid" },
+          h("div", {}, h("span", { class: "muted small" }, "練習回数"), h("div", {}, `${pl.count || 0}回`)),
+          h("div", {}, h("span", { class: "muted small" }, "大成功"), h("div", {}, `${pl.great || 0}回`)),
+          h("div", {}, h("span", { class: "muted small" }, "ひらめき"), h("div", {}, `${pl.insight || 0}回`)),
+          h("div", {}, h("span", { class: "muted small" }, "伝授"), h("div", {}, `${pl.teach || 0}回`)))));
       body.push(card("🎓 先輩", m
         ? [h("p", { class: "small" }, `${m.name}（得意：${abilityName(m.bestKey)}）`), meter("親密度", m.affinity),
           h("p", { class: "muted small", style: "margin:6px 0 0" }, "食事・自主トレ・一緒にプレーで親密度がたまり、満タンで指導を受けられる")]
         : h("p", { class: "muted small" }, `今は、指導してくれる先輩（32歳以上の${p.role === "p" ? "投手" : "野手"}）がいない`)));
     } else {
       body.push(card("✨ 特殊能力", skillTable(p)));
-      body.push(h("p", { class: "muted small", style: "margin:0 4px 8px" }, "練習のスロットで金・虹が出ると、関係する特殊能力のきっかけがたまります。今の上限に届いた能力の練習でも、ときどきたまります。"));
+      body.push(h("p", { class: "muted small", style: "margin:0 4px 8px" }, "練習を続けると、まれにひらめいて関係する特殊能力のきっかけがたまります。今の上限に届いた能力の練習でも、ときどきたまります。仲間との練習で伝授されることもあります。"));
       body.push(card("📋 作戦の傾向", tendencyTable(p, {
         canChange: canHoldMeeting(G),
         onMeet: () => app.go("meeting", { back: "stats", backParams: { view: "skills", sub: "skills" } }),
@@ -154,7 +161,7 @@ export function statsScreen(app, params) {
   return { title: "成績", sub: weekLabel(G.L.year, G.week), body };
 }
 
-// ---------------------------------------------------------------- 新聞（スロットスポーツ）とできごと
+// ---------------------------------------------------------------- 新聞（コマイスポーツ）とできごと
 
 /** 号の日付を短く：今年なら「8月第1週」、前の年なら「2年目8月」 */
 function shortDate(G, x) {

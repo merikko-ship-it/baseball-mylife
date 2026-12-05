@@ -235,7 +235,7 @@ export function buyGear(p, item, cfg = CONFIG) {
   p.life.gear.push(item);
   const name = gearItems(p, cfg).find(([id]) => id === item)[1];
   const full = p.life.gear.length >= gearItems(p, cfg).length;
-  return `${name}を作った。${full ? "3つそろった！ スロットの当たりが出やすくなる" : "スロットの当たりが少し出やすくなる"}`;
+  return `${name}を作った。${full ? "3つそろった！ 練習の成果と大成功が出やすくなる" : "練習の成果と大成功が少し出やすくなる"}`;
 }
 
 export function canBuyCar(p, id, cfg = CONFIG) {
