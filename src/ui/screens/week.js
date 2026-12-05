@@ -12,7 +12,8 @@ import {
 import { CONFIG } from "../../core/config.js";
 import { weekLabel } from "../../core/calendar.js";
 import { heroOf, startWeek, nextGame, finishWeek, weekIsWatchable, chooseRetire } from "../../core/career.js";
-import { abilityName, rank, statusName, conditionName, team, teamShort, mascotName, mascotIcon, gameLine, batLine, shortLine, leagueName, f3, money, appeared, isPitchStats, actionIcon, titleIcon, CONDITION_ICON, STATUS_ICON, NEWS_ICON } from "../format.js";
+import { abilityName, rank, statusName, conditionName, team, teamShort, mascotName, mascotIcon, gameLine, batLine, shortLine, leagueName, f3, money, appeared, isPitchStats, actionIcon, titleIcon, itemIcon, CONDITION_ICON, STATUS_ICON, NEWS_ICON } from "../format.js";
+import { intlPlacementLabel, isHeroIntlActive } from "../../core/hero/intl.js";
 import { avatar } from "../avatar.js";
 import { personFace } from "../people.js";
 import { duelCard } from "./rivals.js";
@@ -210,18 +211,20 @@ function resultMark(r, myTeam) {
 }
 
 /** 1試合を1行で。押すとスコアの表と勝ち負けの投手が開く */
-function gameRow(G, r, heroLine, title, compact = false) {
-  const p = heroOf(G);
+function gameRow(G, r, heroLine, title, compact = false, myTeam = heroOf(G).teamId) {
   const L = G.L;
   const pname = (id) => (id && L.players[id] ? L.players[id].name : null);
-  const mine = r.home === p.teamId ? r.homeScore : r.awayScore;
-  const theirs = r.home === p.teamId ? r.awayScore : r.homeScore;
-  const opp = r.home === p.teamId ? r.away : r.home;
-  const pitchers = [r.win && `勝 ${pname(r.win)}`, r.lose && `負 ${pname(r.lose)}`, r.save && `S ${pname(r.save)}`].filter(Boolean).join("　");
+  const mine = r.home === myTeam ? r.homeScore : r.awayScore;
+  const theirs = r.home === myTeam ? r.awayScore : r.homeScore;
+  const opp = r.home === myTeam ? r.away : r.home;
+  const winNm = r.winName || pname(r.win);
+  const loseNm = r.loseName || pname(r.lose);
+  const saveNm = r.saveName || pname(r.save);
+  const pitchers = [winNm && `勝 ${winNm}`, loseNm && `負 ${loseNm}`, saveNm && `S ${saveNm}`].filter(Boolean).join("　");
   return h("details", { class: "game-row" },
     h("summary", {},
-      resultMark(r, p.teamId),
-      h("span", { class: "opp" }, `${title ? title + " " : ""}vs ${teamShort(opp)}${r.walkoff ? "（サヨナラ）" : ""}`),
+      resultMark(r, myTeam),
+      h("span", { class: "opp" }, `${title ? title + " " : ""}vs ${teamShort(opp)}${r.walkoff ? "（サヨナラ）" : r.tiebreak ? "（延長）" : ""}`),
       h("span", { class: "score" }, `${mine}-${theirs}`),
       heroLine || !compact ? h("span", { class: "line" }, `⚾ ${heroLine ? gameLine(heroLine) : "出番なし"}`) : null),
     h("div", { class: "detail" }, linescore(r), pitchers ? h("p", { class: "muted small" }, pitchers) : null));
@@ -331,6 +334,43 @@ export function gamesScreen(app) {
     }
     const line = G.ws.perf.post;
     if (appeared(line)) body.push(card("ポストシーズンの成績", h("p", {}, gameLine(line))));
+  } else if (kind === "intl") {
+    const intl = G.ws.intl;
+    const jp = CONFIG.intl.japan;
+    const fast = app.S.settings.speed === "fast";
+    const pl = intl?.placement || "group";
+    const isFinal = pl === "champion" || pl === "runnerUp";
+    const recStr = intl ? `${intl.wins}勝${intl.losses}敗${intl.ties ? `${intl.ties}分` : ""}` : "";
+    const active = intl && intl.heroSelected && isHeroIntlActive(p, intl.heroLine);
+    const badgeRow = [];
+    if (intl && intl.heroSelected) {
+      badgeRow.push(h("span", { class: "title-badge" }, itemIcon("intl-frame", 24, { color: jp.color, ink: jp.ink }), h("span", {}, "日本代表選出")));
+    }
+    if (pl === "champion") {
+      badgeRow.push(h("span", { class: "title-badge" }, itemIcon("intl-goldMedal", 26, { color: jp.color, ink: jp.ink }), h("span", {}, "国際大会 優勝！")));
+    }
+    body.push(card("🌏 国際大会",
+      sceneView({
+        sceneId: "intlStadium",
+        variant: isFinal ? "final" : "group",
+        time: isFinal ? "night" : "day",
+        color: jp.color,
+        ink: jp.ink,
+        letter: jp.letter,
+        pose: intl && intl.heroSelected ? { poseId: "nationalTeam", hero: p, color: jp.color, ink: jp.ink, letter: jp.letter } : null,
+        fast,
+        compact: true,
+      }),
+      badgeRow.length ? h("div", { class: "title-badges", style: "margin-top:6px" }, badgeRow) : null,
+      h("p", { style: "margin:6px 0 4px;font-weight:700" }, `日本代表：${intlPlacementLabel(pl)}${recStr ? `（${recStr}）` : ""}`),
+      intl && intl.heroSelected
+        ? h("p", { class: "small", style: "margin:0" }, `⚾ ${p.name}：${appeared(intl.heroLine) ? gameLine(intl.heroLine) : "出場なし"}${active ? "（大会で活躍！）" : ""}`)
+        : h("p", { class: "muted small", style: "margin:0" }, "今回は代表メンバー外として大会を見守った。")));
+    if (intl && intl.games.length) {
+      body.push(h("section", { class: "card games" },
+        h("h2", { style: "margin-top:4px" }, `試合結果（${recStr}）`),
+        intl.games.map((gm) => gameRow(G, gm, gm.heroLine, gm.stageLabel, false, jp.id))));
+    }
   } else {
     const farmGames = played.filter((g) => g.level === "farm");
     const shown = played.filter((g) => g.level !== "farm" && g.result);
@@ -418,7 +458,7 @@ export function summaryScreen(app) {
         h("div", {}, h("strong", {}, `${up ? "🎉 " : ""}${s.status.reason}`), h("br"), `${STATUS_ICON[s.status.from]} ${statusLabel(p, CONFIG, s.status.from)} → ${STATUS_ICON[s.status.to]} ${statusLabel(p, CONFIG, s.status.to)}`)));
   }
   // お知らせは大事な順に3つまで。残りは「ほか○件」を押すとその場で開く（新聞 › できごと にも残る）
-  const ORDER = { awaken: 0, injury: 1, doctor: 2, mountainCamp: 2, captain: 3, title: 4, lesson: 5, skill: 6, winter: 7, allStar: 8, coach: 9 };
+  const ORDER = { awaken: 0, injury: 1, intl: 2, doctor: 2, mountainCamp: 2, captain: 3, title: 4, lesson: 5, skill: 6, winter: 7, allStar: 8, coach: 9 };
   const news = s.news.filter((n) => n.type !== "status").sort((a, b) => (ORDER[a.type] ?? 9) - (ORDER[b.type] ?? 9));
   const room = s.status ? 2 : 3;
   if (weekScene && weekScene.target === "news" && weekScene.newsItem) {
@@ -459,7 +499,7 @@ export function summaryScreen(app) {
   // 練習と今週の成績（1枚）
   const gains = Object.entries(rep.gains);
   const perfRows = [];
-  const labels = { active: "一軍", farm: "二軍", ex: "オープン戦", post: "ポストシーズン", allStar: "オールスター" };
+  const labels = { active: "一軍", farm: "二軍", ex: "オープン戦", post: "ポストシーズン", allStar: "オールスター", intl: "国際大会" };
   for (const k of Object.keys(labels)) {
     const l = s.perf[k];
     if (appeared(l)) perfRows.push(h("dt", {}, `⚾ ${labels[k]}`), h("dd", { class: "small" }, `${gameLine(l)}${opsNote(l)}`));

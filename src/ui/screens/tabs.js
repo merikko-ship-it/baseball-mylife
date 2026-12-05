@@ -9,6 +9,7 @@ import { addStats, blankBatting, blankPitching } from "../../core/league/stats.j
 import { validateRosterPack, applyRosterPack, clearRosterPack, getActiveRoster, rosterSummary } from "../../core/roster.js";
 import { saveCustomRoster, deleteCustomRoster } from "../storage.js";
 import { team, teamShort, mascotName, mascotIcon, leagueName, avg, obp, ops, f3, eraText, statusName, abilityName, NEWS_ICON, titleIcon, itemIcon } from "../format.js";
+import { intlPlacementLabel } from "../../core/hero/intl.js";
 import { careerMilestones } from "../svgBridge.js";
 import { showExport, importDialog } from "./title.js";
 import { skillTable, tendencyTable } from "../skillview.js";
@@ -85,6 +86,8 @@ function myStats(G) {
     if (p.titles.length) {
       out.push(card(h("span", { class: "icon-label" }, itemIcon("award-mvp", 20, { teamId: p.teamId }), h("span", {}, "獲得タイトル")), titleBadgeList(p.titles, p.teamId)));
     }
+    const pIntl = intlCareerCard(p, G.L);
+    if (pIntl) out.push(pIntl);
     const ms = milestoneCard(total, true, p.teamId);
     if (ms) out.push(ms);
     return out;
@@ -94,9 +97,34 @@ function myStats(G) {
   if (p.titles.length) {
     out.push(card(h("span", { class: "icon-label" }, itemIcon("award-mvp", 20, { teamId: p.teamId }), h("span", {}, "獲得タイトル")), titleBadgeList(p.titles, p.teamId)));
   }
+  const fIntl = intlCareerCard(p, G.L);
+  if (fIntl) out.push(fIntl);
   const ms = milestoneCard(total, false, p.teamId);
   if (ms) out.push(ms);
   return out;
+}
+
+function intlCareerCard(p, L) {
+  const intl = p.life?.intl;
+  const hist = Array.isArray(L?.intlHistory) ? L.intlHistory : [];
+  if ((!intl || !intl.count) && !hist.length) return null;
+  const jp = CONFIG.intl.japan;
+  const badges = [];
+  if (intl && intl.count) {
+    badges.push(h("span", { class: "title-badge" }, itemIcon("intl-frame", 20, { color: jp.color, ink: jp.ink }), h("span", {}, `代表選出 ${intl.count}回`)));
+    if (intl.champions) {
+      badges.push(h("span", { class: "title-badge" }, itemIcon("intl-goldMedal", 22, { color: jp.color, ink: jp.ink }), h("span", {}, `世界一 ${intl.champions}回`)));
+    }
+  }
+  const recs = intl && intl.count
+    ? (intl.records || []).slice().reverse().map((r) =>
+        h("div", { class: "small muted" }, `${r.year}年目：${intlPlacementLabel(r.placement)}（${r.wins}勝${r.losses}敗${r.ties ? `${r.ties}分` : ""}）${r.active ? "・活躍" : ""}`))
+    : hist.slice(0, 5).map((r) =>
+        h("div", { class: "small muted" }, `${r.year}年目：日本代表 ${intlPlacementLabel(r.placement)}（${r.wins}勝${r.losses}敗${r.ties ? `${r.ties}分` : ""}）`));
+  return card(
+    h("span", { class: "icon-label" }, itemIcon("intl-frame", 20, { color: jp.color, ink: jp.ink }), h("span", {}, "日本代表・国際大会")),
+    badges.length ? h("div", { class: "title-badges" }, badges) : null,
+    recs.length ? h("div", { style: badges.length ? "margin-top:6px" : "" }, recs) : null);
 }
 
 /** 自分 › 年度別：一軍の全シーズン（新しい順）。いちばん上に通算 */

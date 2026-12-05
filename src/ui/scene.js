@@ -480,6 +480,41 @@ export function pickWeekScene(G, s, p) {
     };
   }
 
+  // 2.8 国際大会
+  const mainIntlIdx = findIdx((n) => n.type === "intl" && n.main);
+  const intlIdx = mainIntlIdx >= 0 ? mainIntlIdx : findIdx((n) => n.type === "intl");
+  if (s.intl || intlIdx >= 0) {
+    const intl = s.intl || {};
+    const n = intlIdx >= 0 ? news[intlIdx] : null;
+    const sel = intl.heroSelected ?? Boolean(n && n.selected);
+    const pl = intl.placement || (n && n.placement) || "group";
+    const jp = CONFIG.intl?.japan || { color: "#1b365d", ink: "#ffffff", letter: "J" };
+    const isFinal = pl === "champion" || pl === "runnerUp";
+    return {
+      target: intlIdx >= 0 ? "news" : "action",
+      newsIndex: intlIdx >= 0 ? intlIdx : undefined,
+      newsItem: n || undefined,
+      sceneOpts: sel
+        ? {
+            sceneId: isFinal ? "intlStadium" : "intlCeremony",
+            variant: isFinal ? "final" : undefined,
+            time: isFinal ? "night" : "day",
+            color: jp.color,
+            ink: jp.ink,
+            letter: jp.letter,
+            pose: { poseId: "nationalTeam", hero: p, color: jp.color, ink: jp.ink, letter: jp.letter },
+          }
+        : {
+            sceneId: "intlStadium",
+            variant: "group",
+            time: "day",
+            color: jp.color,
+            ink: jp.ink,
+            letter: jp.letter,
+          },
+    };
+  }
+
   // 3. オールスター
   const allStarIdx = findIdx((n) => n.type === "allStar");
   if (allStarIdx >= 0 || appeared(s.perf?.allStar)) {

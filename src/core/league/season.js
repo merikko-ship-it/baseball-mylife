@@ -28,6 +28,7 @@ export function createLeague(rng, cfg = CONFIG, roster = undefined) {
     post: null,
     history: [],
     retiredNotables: [],
+    intlHistory: [],
     pitcherSkills: true, // 第2弾 N5：架空の投手も特殊能力を持つ
   };
   if (pack) {

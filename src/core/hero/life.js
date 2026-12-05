@@ -6,6 +6,7 @@ import { overall } from "../league/player.js";
 import { heroKeys, abilityLabel } from "./abilities.js";
 import { teachFrom, eventRaise } from "./events.js";
 import { isCaptain } from "./captain.js";
+import { ensureIntl } from "./intl.js";
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const round10 = (v) => Math.round(v / 10) * 10;
@@ -23,6 +24,7 @@ export function ensureLife(p, cfg = CONFIG) {
   if (!Array.isArray(life.cars)) life.cars = [];
   if (!life.mates || typeof life.mates !== "object") life.mates = {};
   if (life.legendNote == null) life.legendNote = false;
+  ensureIntl(p);
   if (!life.practiceLog || typeof life.practiceLog !== "object") {
     const s = life.slotLog;
     life.practiceLog = s && typeof s === "object"

@@ -329,6 +329,16 @@ export const CONFIG = {
       runnerUp: { fans: 10000, motivation: 4, contractScore: 2 },
       semi: { fans: 4000, motivation: 2, contractScore: 1 },
     },
+    activeThreshold: {
+      batterHits: 4,
+      batterHr: 1,
+      batterRbi: 3,
+      batterOps: 0.9,
+      batterMinPA: 6,
+      pitcherOuts: 9,
+      pitcherMaxEra: 2.5,
+      pitcherWinOrSave: 1,
+    },
   },
 
   // ---- 主人公の作成 ----

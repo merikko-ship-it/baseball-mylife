@@ -1,6 +1,8 @@
 // 引退：通算成績・タイトル・年度別成績と、人生スロット風の「称号」。殿堂に入れて次の人生へ
 import { h, button, card } from "../dom.js";
+import { CONFIG } from "../../core/config.js";
 import { heroOf } from "../../core/career.js";
+import { intlPlacementLabel } from "../../core/hero/intl.js";
 import { avg, ops, era, f3, innings } from "../../core/league/stats.js";
 import { teamShort, team, titleIcon, itemIcon } from "../format.js";
 import { avatar } from "../avatar.js";
@@ -114,6 +116,20 @@ export function retireScreen(app, params) {
         h("span", { class: "icon-label" }, itemIcon("milestoneBall", 20, { number: milestones[0].number, teamId: r.teamId }), h("span", {}, "節目の記録")),
         h("div", { class: "title-badges" }, milestones.map((m) =>
           h("span", { class: "title-badge" }, itemIcon("milestoneBall", 24, { number: m.number, teamId: r.teamId }), h("span", {}, m.label))))));
+    }
+    if (r.intl && r.intl.count > 0) {
+      const jp = CONFIG.intl.japan;
+      const intlBadges = [
+        h("span", { class: "title-badge" }, itemIcon("intl-frame", 20, { color: jp.color, ink: jp.ink }), h("span", {}, `代表選出 ${r.intl.count}回`)),
+      ];
+      if (r.intl.champions > 0) {
+        intlBadges.push(h("span", { class: "title-badge" }, itemIcon("intl-goldMedal", 22, { color: jp.color, ink: jp.ink }), h("span", {}, `世界一 ${r.intl.champions}回`)));
+      }
+      body.push(card(
+        h("span", { class: "icon-label" }, itemIcon("intl-frame", 20, { color: jp.color, ink: jp.ink }), h("span", {}, "日本代表・国際大会")),
+        h("div", { class: "title-badges" }, intlBadges),
+        (r.intl.records || []).length ? h("div", { style: "margin-top:6px" }, r.intl.records.map((rec) =>
+          h("div", { class: "small muted" }, `${rec.year}年目：${intlPlacementLabel(rec.placement)}（${rec.wins}勝${rec.losses}敗${rec.ties ? `${rec.ties}分` : ""}）${rec.active ? "・活躍" : ""}`))) : null));
     }
   } else {
     const PER = 9;

@@ -2,6 +2,7 @@
 // 計算ロジック（src/core/）には触れず、画面情報から演出の有無と DOM 表示だけを担当する
 import { CONFIG } from "../core/config.js";
 import { seasonDays } from "../core/league/schedule.js";
+import { intlTeamById } from "../core/hero/intl.js";
 import { avatarSvg } from "./avatar.js";
 
 export const FX_TIMING = {
@@ -217,6 +218,12 @@ export function findOpponentPlayer(G, info) {
       if (cand && cand.name === oppName && cand.role === wantRole) return cand;
     }
   }
+  const intlOpp = G?.ws?.intl?.currentOppPlayers;
+  if (Array.isArray(intlOpp) && oppName) {
+    const found = intlOpp.find((cand) => cand && cand.name === oppName && cand.role === wantRole)
+      || intlOpp.find((cand) => cand && cand.name === oppName);
+    if (found) return found;
+  }
   return {
     id: stableHashId(`${oppTeamId}:${wantRole}:${oppName || "opp"}`),
     teamId: oppTeamId,
@@ -233,8 +240,8 @@ export function renderClashMarkup({ hero, opponent, info }) {
   const myTeamId = Array.isArray(info?.teams) && (info.my === 0 || info.my === 1)
     ? info.teams[info.my]
     : (hero?.teamId ?? 0);
-  const oppTeam = CONFIG.teams[oppTeamId] || { color: "#991b1b", ink: "#ffffff" };
-  const myTeam = CONFIG.teams[myTeamId] || { color: "#14324f", ink: "#ffffff" };
+  const oppTeam = CONFIG.teams[oppTeamId] || intlTeamById(oppTeamId) || { color: "#991b1b", ink: "#ffffff" };
+  const myTeam = CONFIG.teams[myTeamId] || intlTeamById(myTeamId) || { color: "#14324f", ink: "#ffffff" };
 
   const oppSvg = avatarSvg(opponent, { size: 52, expression: "serious", mark: "anger", blink: false });
   const heroSvg = avatarSvg(hero, { size: 52, expression: "serious", mark: "sparkle", blink: false });

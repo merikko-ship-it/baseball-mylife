@@ -71,6 +71,8 @@ function migrate(o) {
   }
   // 第2弾 2f T-029：古いセーブでも全12球団に1人ずつキャプテンを補完（rng は消費しない）
   if (o.L && Array.isArray(o.L.teams)) ensureAllCaptains(o.L, CONFIG);
+  // 第2弾 2f T-032：国際大会の履歴を補完
+  if (o.L && !Array.isArray(o.L.intlHistory)) o.L.intlHistory = [];
   return o;
 }
 

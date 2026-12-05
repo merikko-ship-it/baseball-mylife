@@ -63,6 +63,11 @@ export function retireNow(G, reason, age = null) {
       : { year: x.year, age: x.age, teamId: x.teamId, g: x.s.g, avg: f3(avg(x.s)), h: x.s.h, hr: x.s.hr, rbi: x.s.rbi, sb: x.s.sb, ops: f3(ops(x.s)) })),
     honor: honorTitle(career, counts, (p.history || []).length),
     family: familyFarewell(p), // 家族の言葉（第2弾 L3）
+    intl: {
+      count: p.life?.intl?.count || 0,
+      champions: p.life?.intl?.champions || 0,
+      records: structuredClone(p.life?.intl?.records || []),
+    },
   };
   return G.retirement;
 }

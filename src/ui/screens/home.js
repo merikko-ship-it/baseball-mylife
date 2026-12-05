@@ -6,7 +6,8 @@ import { weekInfo, weekLabel } from "../../core/calendar.js";
 import { heroOf, weekPlan, expectedGain, matesCandidates, mateMatchForAction } from "../../core/career.js";
 import { availableActions, needsConfirm, isPractice } from "../../core/hero/week.js";
 import { shouldRemindExport } from "../storage.js";
-import { abilityName, abil, rank, statusName, conditionName, team, mascotIcon, money, fatigueWord, batLine, shortLine, ACTION_ICON, ACTION_SHORT, CONDITION_ICON, STATUS_ICON, actionIcon, itemIcon } from "../format.js";
+import { abilityName, abil, rank, statusName, conditionName, team, teamShort, mascotIcon, money, fatigueWord, batLine, shortLine, ACTION_ICON, ACTION_SHORT, CONDITION_ICON, STATUS_ICON, actionIcon, itemIcon } from "../format.js";
+import { previewIntlSelection } from "../../core/hero/intl.js";
 import { avatar, numberOf } from "../avatar.js";
 import { personFace } from "../people.js";
 import { sceneView, talk, campSceneId } from "../scene.js";
@@ -263,7 +264,30 @@ export function abilityGrid(p) {
   }));
 }
 
+function showIntlRosterDialog(G, sel) {
+  if (document.querySelector(".overlay")) return;
+  const p = heroOf(G);
+  const ov = h("div", { class: "overlay", role: "dialog", "aria-modal": "true" },
+    h("div", { class: "dialog" },
+      h("h2", { style: "margin:0 0 8px" }, `🇯🇵 日本代表メンバー（${sel.players.length}人）`),
+      h("div", { class: "small", style: "max-height:55vh;overflow-y:auto" },
+        h("p", { class: "muted small", style: "margin:4px 0" }, `投手（${sel.pitchers.length}人）`),
+        h("ul", { class: "reasons", style: "margin-bottom:8px" }, sel.pitchers.map((x) =>
+          h("li", { class: x.id === p.id ? "up" : "" },
+            h("span", {}, `${x.name}${x.id === p.id ? "（あなた）" : ""}`),
+            h("span", { class: "muted small" }, teamShort(x.teamId))))),
+        h("p", { class: "muted small", style: "margin:4px 0" }, `野手（${sel.fielders.length}人）`),
+        h("ul", { class: "reasons" }, sel.fielders.map((x) =>
+          h("li", { class: x.id === p.id ? "up" : "" },
+            h("span", {}, `${x.name}（${x.pos}）${x.id === p.id ? "★" : ""}`),
+            h("span", { class: "muted small" }, teamShort(x.teamId)))))),
+      h("div", { class: "dialog-buttons", style: "margin-top:10px" },
+        button("閉じる", () => ov.remove(), "btn small"))));
+  document.body.append(ov);
+}
+
 function weekGamesText(G, plan, p) {
+  if (plan.intl) return "国際大会（4年に1度）";
   const g = plan.info.games;
   if (!g) return "試合なし";
   if (g === "allStar") return "オールスター（選ばれたら出場）";
@@ -332,6 +356,34 @@ export function homeScreen(app) {
       ? `🌏 ウインター中 あと${life.winter.weeksLeft}週・手ごたえ${life.winter.score}`
       : todo.length > 1 ? "" : "やること";
   if (todo.length || life.winter) body.push(h("div", { class: "banner banner-action" }, left ? h("span", {}, left) : null, todo.length ? h("div", { class: "todo" }, todo) : null));
+
+  if (plan.intl) {
+    const sel = previewIntlSelection(G.L, p);
+    const jp = CONFIG.intl.japan;
+    if (sel.heroSelected) {
+      body.push(h("section", { class: "card intl-home-card" },
+        sceneView({
+          sceneId: "intlCeremony",
+          time: "day",
+          color: jp.color,
+          ink: jp.ink,
+          letter: jp.letter,
+          pose: { poseId: "nationalTeam", hero: p, color: jp.color, ink: jp.ink, letter: jp.letter },
+          fast,
+          compact: true,
+        }),
+        h("div", { class: "icon-label", style: "margin-top:6px" },
+          itemIcon("intl-frame", 24, { color: jp.color, ink: jp.ink }),
+          h("strong", {}, "🇯🇵 日本代表に選出！")),
+        h("p", { class: "muted small", style: "margin:4px 0 6px" }, "4年に1度の国際大会が開幕します。行動を選ぶと予選リーグから試合が始まります。"),
+        button(`代表メンバー（${sel.players.length}人）を見る`, () => showIntlRosterDialog(G, sel), "btn small secondary")));
+    } else {
+      body.push(h("div", { class: "banner small" },
+        h("div", { class: "doctor-banner-body" },
+          h("div", { class: "small" }, "🌏 今週は4年に1度の国際大会（今回は代表選外）"),
+          button(`代表メンバー（${sel.players.length}人）を見る`, () => showIntlRosterDialog(G, sel), "btn small secondary"))));
+    }
+  }
 
   // 選手カード：アイコン・名前・立場・体調
   const heroMark = life.injury ? "sweat" : life.condition === 0 ? "gloom" : life.condition === 4 ? "sparkle" : null;

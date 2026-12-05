@@ -1,5 +1,6 @@
 // 表示用の言い回しと数字の形
 import { CONFIG, teamName } from "../core/config.js";
+import { intlTeamById } from "../core/hero/intl.js";
 import { avg, obp, ops, f3, era } from "../core/league/stats.js";
 import {
   ACTION_SVG_MAP,
@@ -15,8 +16,8 @@ import {
 export const abilityName = (k) => CONFIG.ability.names[k] || CONFIG.league.pitcherNames[k] || k;
 export const statusName = (id) => (CONFIG.statuses.find((s) => s.id === id) || {}).name || id;
 export const conditionName = (i) => CONFIG.condition.levels[i];
-export const team = (id) => teamName(id);
-export const teamShort = (id) => CONFIG.teams[id].nickname;
+export const team = (id) => (CONFIG.teams[id] ? teamName(id) : intlTeamById(id)?.name || String(id));
+export const teamShort = (id) => CONFIG.teams[id]?.nickname || intlTeamById(id)?.short || String(id);
 export const leagueName = (id) => CONFIG.leagues[id].name;
 export const mascotName = (teamId, cfg = CONFIG) => teamMascot(teamId, cfg)?.name || "";
 
@@ -160,6 +161,6 @@ export const ACTION_SHORT = {
   mental: "メンタル", special: "特打・特守", rest: "休養", play: "遊ぶ",
   mentorMeal: "先輩と食事", mentorTraining: "先輩と自主練", winter: "現地で試合", trainer: "トレーナー", care: "治療院", clinic: "野球教室", date: "デート", family: "家族と", gamble: "競馬・競艇",
 };
-export const NEWS_ICON = { injury: "🩹", doctor: "🩺", captain: "🎖️", mountainCamp: "🏔️", title: "🏆", allStar: "🌟", skill: "✨", coach: "🗣️", lesson: "🎓", winter: "🌏", awaken: "⚡", danger: "⚠️", draft: "📝", contract: "📝", retire: "🧢", fans: "📣", money: "💴", camp: "🏝️", love: "💐", family: "👪", gamble: "🏇", scandal: "📰", goal: "🎯", goalMiss: "🎯", rival: "⚔️", dilemma: "🤔", trade: "🔁", meeting: "🗣️" };
+export const NEWS_ICON = { injury: "🩹", doctor: "🩺", captain: "🎖️", mountainCamp: "🏔️", title: "🏆", allStar: "🌟", intl: "🌏", skill: "✨", coach: "🗣️", lesson: "🎓", winter: "🌏", awaken: "⚡", danger: "⚠️", draft: "📝", contract: "📝", retire: "🧢", fans: "📣", money: "💴", camp: "🏝️", love: "💐", family: "👪", gamble: "🏇", scandal: "📰", goal: "🎯", goalMiss: "🎯", rival: "⚔️", dilemma: "🤔", trade: "🔁", meeting: "🗣️" };
 export const CONDITION_ICON = ["😫", "😣", "😐", "🙂", "😆"];
 export const STATUS_ICON = { ikusei: "🌱", farm: "🏟️", bench: "🪑", starter: "🧢", core: "⭐" };

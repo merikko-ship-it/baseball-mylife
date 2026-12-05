@@ -195,6 +195,8 @@ export function weeklyIssue(G, sum) {
   const news = sum.news || [];
   const champ = L.post && L.post.done && L.post.champion !== null && sum.week >= 35 ? L.post.champion : null;
   const title = news.find((n) => n.type === "title");
+  const intlNews = news.find((n) => n.type === "intl" && n.main) || news.find((n) => n.type === "intl");
+  const intl = sum.intl || null;
   const injury = news.find((n) => n.type === "injury");
   const awaken = news.find((n) => n.type === "awaken");
   const cap = sum.paperCaptain || news.find((n) => n.type === "captain" && (n.action === "appointed" || n.action === "removed"));
@@ -225,6 +227,32 @@ export function weeklyIssue(G, sum) {
     head = `${nm} ${title.text.replace("を獲得！", "")}獲得！`;
     sub = "シーズンの表彰が決まる";
     body = [`今季の表彰が発表され、${nm}が${title.text.replace("を獲得！", "")}に輝いた。`, "「支えてくれた人たちに感謝したい」と喜びを語った。"];
+  } else if (intl || intlNews) {
+    const sel = intl ? intl.heroSelected : Boolean(intlNews && intlNews.selected);
+    const pl = intl ? intl.placement : (intlNews && intlNews.placement) || "group";
+    const plLabel = pl === "champion" ? "世界一" : pl === "runnerUp" ? "準優勝" : pl === "semi" ? "ベスト4" : "予選敗退";
+    const recStr = intl ? `${intl.wins}勝${intl.losses}敗${intl.ties ? `${intl.ties}分` : ""}` : "";
+    if (sel) {
+      pr = pl === "champion" ? 2 : 3;
+      if (pl === "champion") {
+        head = `侍 ${nm} 世界一に貢献！`;
+        sub = `日本代表が国際大会を制覇${recStr ? `（${recStr}）` : ""}`;
+        body = [`${my}の${nm}が日本代表の一員として国際大会を戦い、見事に頂点に立った。`, `${nm}「この日のために野球をやってきた。最高の仲間と勝ててうれしい」`];
+      } else if (pl === "runnerUp") {
+        head = `侍 ${nm} 国際大会で準優勝`;
+        sub = `決勝で惜敗も堂々の銀メダル${recStr ? `（${recStr}）` : ""}`;
+        body = [`日本代表に選ばれた${nm}は決勝まで勝ち上がったが、あと一歩届かなかった。`, `${nm}「悔しいけれど、世界の舞台で得たものをシーズンに持ち帰る」`];
+      } else {
+        head = `日本代表 ${nm}、世界と戦う`;
+        sub = `国際大会は${plLabel}${recStr ? `（${recStr}）` : ""}`;
+        body = [`${my}の${nm}が日本代表に選出され、4年に一度の国際大会に挑んだ。`, `${nm}「日の丸を背負った経験は必ずチームに還元したい」`];
+      }
+    } else {
+      pr = 6;
+      head = pl === "champion" ? "日本代表が国際大会で世界一！" : `日本代表は${plLabel}`;
+      sub = `${nm}は選出外「次は選ばれる選手に」`;
+      body = [`4年に一度の国際大会が行われ、日本代表は${plLabel}${recStr ? `（${recStr}）` : ""}で大会を終えた。`, `${nm}は「悔しさをバネにシーズンで結果を出したい」と前を向いた。`];
+    }
   } else if (awaken) {
     pr = 4;
     head = `${nm} 覚醒`;

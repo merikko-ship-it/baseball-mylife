@@ -1,5 +1,6 @@
 // ゲームのデータ（config / look）と SVG ジェネレーター（src/ui/svg）の橋渡し。DOM 不使用
 import { CONFIG } from "../core/config.js";
+import { intlTeamById } from "../core/hero/intl.js";
 import { itemSvg as apiItemSvg, mascotSvg as apiMascotSvg } from "./svg/index.js";
 
 export const DEFAULT_TEAM_ART = { color: "#1f4a72", ink: "#ffffff", letter: "" };
@@ -31,7 +32,7 @@ const escAttr = (x) =>
 
 /** 球団の色と頭文字（日本語の球団名は含めない。実在データで letter がなければ空） */
 export function teamArt(teamId, cfg = CONFIG) {
-  const t = cfg.teams?.[teamId];
+  const t = cfg.teams?.[teamId] || intlTeamById(teamId, cfg);
   if (!t) return { ...DEFAULT_TEAM_ART };
   return {
     color: t.color || DEFAULT_TEAM_ART.color,

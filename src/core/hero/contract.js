@@ -5,6 +5,7 @@ import { clamp } from "../league/player.js";
 import { ops, era } from "../league/stats.js";
 import { fansScore, fansText } from "./life.js";
 import { goalsCleared } from "./goals.js";
+import { intlPlacementLabel } from "./intl.js";
 
 /**
  * その年の評価点（0〜100）と内訳
@@ -27,6 +28,10 @@ export function evaluate(p, L, season, cfg = CONFIG, farm = null) {
     else add(t, S.title);
   }
   if (L.allStar && L.allStar.year === L.year && L.allStar.rosters.some((r) => r.includes(p.id))) add("オールスター出場", S.allStar);
+  const intlRec = (p.life?.intl?.records || []).find((r) => r.year === L.year);
+  if (intlRec && intlRec.contractScore) {
+    add(`日本代表（${intlPlacementLabel(intlRec.placement)}${intlRec.active ? "・活躍" : ""}）`, intlRec.contractScore);
+  }
   add(`監督の信頼度 ${Math.round(p.life.trust)}`, p.life.trust * S.trustMul);
   const gc = goalsCleared(p, L.year);
   if (gc) add(`監督の課題を${gc}つ達成`, gc * (cfg.goals ? cfg.goals.contract : 0));

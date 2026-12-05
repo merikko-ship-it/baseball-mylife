@@ -14,11 +14,14 @@ import {
   createClashOverlay,
   dismissActiveClash,
 } from "../fx.js";
+import { CONFIG } from "../../core/config.js";
 import { weekLabel } from "../../core/calendar.js";
 import { heroOf, beginGame, stepGame, nextGame, pitchOnce } from "../../core/career.js";
+import { intlTeamsMap, intlStageLabel } from "../../core/hero/intl.js";
 import { pinchInput, ZONE_NAME } from "../../core/hero/pitchcall.js";
 import { runnersText } from "../../core/league/atbat.js";
 import { teamShort, gameLine, pitchLine } from "../format.js";
+import { sceneView } from "../scene.js";
 import { linescore, finishFlow } from "./week.js";
 
 const EV_SHORT = {
@@ -90,7 +93,8 @@ function advance(app, input) {
   dismissActiveClash();
   const G = app.S.G;
   const lv = app.S.flow.live;
-  const direct = app.S.settings.gameMode === "direct";
+  const isIntl = G.ws && G.ws.session && G.ws.session.kind === "intl";
+  const direct = app.S.settings.gameMode === "direct" && !isIntl;
   const fast = app.S.settings.speed === "fast";
   const asked = !!(input && "stay" in input && input.stay);
   let e = stepGame(G, input);
@@ -164,7 +168,8 @@ function advance(app, input) {
     lv.out = e.out;
     const r = e.out && e.out.result;
     const p = heroOf(G);
-    const won = r && !r.tie && (r.home === p.teamId) === (r.homeScore > r.awayScore);
+    const myId = isIntl ? CONFIG.intl.japan.id : p.teamId;
+    const won = r && !r.tie && (r.home === myId) === (r.homeScore > r.awayScore);
     if (lv.clinchGame && !lv.clinchedFlashed && won) {
       lv.clinchedFlashed = true;
       const reduced = prefersReducedMotion();
@@ -242,7 +247,11 @@ export function liveScreen(app) {
   if (lv.phase === "init") { lv.phase = "starting"; queueMicrotask(() => startGame(app)); }
   const body = [];
   const fast = app.S.settings.speed === "fast";
-  const title = `試合 ${Math.max(1, lv.gameNo)} / ${lv.total}`;
+  const isIntl = Boolean(G.ws && (G.ws.intl || (G.ws.session && G.ws.session.kind === "intl")));
+  const intl = G.ws && G.ws.intl;
+  const title = isIntl
+    ? `国際大会 ${lv.out?.stageLabel || lv.info?.stageLabel || (intl ? intlStageLabel(intl.stage, intl.gameIndex + 1) : "")}`.trim()
+    : `試合 ${Math.max(1, lv.gameNo)} / ${lv.total}`;
 
   if (lv.phase === "starting" || (!lv.info && lv.phase !== "end")) {
     body.push(card(null, h("p", { class: "muted" }, "試合開始…")));
@@ -252,13 +261,28 @@ export function liveScreen(app) {
   if (lv.phase === "end") {
     const out = lv.out;
     const r = out.result;
+    const myId = out.kind === "intl" ? CONFIG.intl.japan.id : p.teamId;
     let endCard = null;
     if (r) {
-      const mine = r.home === p.teamId ? r.homeScore : r.awayScore;
-      const theirs = r.home === p.teamId ? r.awayScore : r.homeScore;
+      const mine = r.home === myId ? r.homeScore : r.awayScore;
+      const theirs = r.home === myId ? r.awayScore : r.homeScore;
       const res = r.tie ? "引き分け" : mine > theirs ? "勝利！" : "敗戦";
+      const jp = CONFIG.intl.japan;
+      const intlScene = out.kind === "intl"
+        ? sceneView({
+            sceneId: "intlStadium",
+            variant: out.stage === "final" ? "final" : "group",
+            time: out.stage === "final" ? "night" : "day",
+            color: jp.color,
+            ink: jp.ink,
+            letter: jp.letter,
+            fast,
+            compact: true,
+          })
+        : null;
       endCard = h("section", { class: "card" },
-        h("h2", {}, `試合終了　${res}　${mine}-${theirs}　vs ${teamShort(r.home === p.teamId ? r.away : r.home)}`),
+        intlScene,
+        h("h2", {}, `試合終了　${res}　${mine}-${theirs}　vs ${teamShort(r.home === myId ? r.away : r.home)}`),
         linescore(r),
         h("p", { class: "small", style: "margin:6px 0 0" }, `⚾ ${p.name}：${p.role === "p" ? pitchLine(out.heroLine) : gameLine(out.heroLine)}`));
       body.push(endCard);
@@ -270,8 +294,10 @@ export function liveScreen(app) {
     }
     const more = G.ws.gamesLeft > 0;
     body.push(h("div", { class: "sticky-cta" },
-      more ? button("次の試合へ", () => startGame(app)) : button("週のまとめへ", () => finishFlow(app)),
-      more ? button("今週の残りはおまかせ", () => autoRest(app), "btn secondary") : null));
+      more ? button("次の試合へ", () => startGame(app))
+        : out.kind === "intl" ? button("大会の結果を見る", () => { flow.live = null; app.go("games"); })
+          : button("週のまとめへ", () => finishFlow(app)),
+      more ? button(out.kind === "intl" ? "残りの試合はおまかせ" : "今週の残りはおまかせ", () => autoRest(app), "btn secondary") : null));
     return { title, sub: weekLabel(G.L.year, G.week), body };
   }
 
@@ -290,6 +316,7 @@ export function liveScreen(app) {
       homeTeamId,
       fieldingTeamId,
       battingTeamId,
+      teams: info.intl ? intlTeamsMap(CONFIG) : undefined,
       runners: fieldBases,
       score: fieldScore,
       ev: after ? after.ev : null,
