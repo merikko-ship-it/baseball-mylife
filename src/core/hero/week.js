@@ -1,9 +1,9 @@
-// 主人公の1週間：行動（練習・休養・遊び）→ スロット → 試合の疲れ → ケガの判定 → 体調・やる気の変化
+// 主人公の1週間：行動（練習・休養・遊び）→ 確定の伸び → 試合の疲れ → ケガの判定 → 体調・やる気の変化
 // 試合そのものは呼び出し側（M3 以降はリーグ）で行い、ここには「何試合出たか」だけを渡す
 import { CONFIG } from "../config.js";
 import { clamp } from "../league/player.js";
 import { weekInfo } from "../calendar.js";
-import { slotLuck, spinSlot, abilityGain, atCap } from "./slot.js";
+import { slotLuck, tierProbabilities, greatChance, normalBaseValue, practiceGain, atCap } from "./slot.js";
 import { practiceCue, injuryMul, recoveryBonus, conditionSwingMul } from "../league/skills.js";
 import { heroKeys, addAbility, learnPitch, learnablePitches } from "./abilities.js";
 import { restMul, playBonus, keepMotivationMul, lifeInjuryMul, lifeGrowthMul, lifeDeclineMul, lifeHealMul, lifeRecovery, gearBonus, campGrowthMul, campInjuryMul, clinicOk, holdClinic } from "./life.js";
@@ -66,9 +66,47 @@ function growsOf(a, target, p, cfg = CONFIG) {
   return a.grows || {};
 }
 
+function resolveMode(o, a, cfg) {
+  if (!isPractice(a)) return "normal";
+  const raw = o && o.mode ? o.mode : o && o.extra ? "hard" : "normal";
+  return cfg.practice.modes[raw] ? raw : "normal";
+}
+
+function practiceParams(p, week, a, o, cfg) {
+  const info = weekInfo(week, cfg);
+  const mode = resolveMode(o, a, cfg);
+  const modeCfg = cfg.practice.modes[mode];
+  const grows = growsOf(a, o && o.target, p, cfg);
+  const keys = Object.keys(grows);
+  const luck = slotLuck(p, keys.length ? keys : ["breaking"], (a.luckBonus ?? a.slotBonus ?? 0) + gearBonus(p, cfg), cfg);
+  const probs = tierProbabilities(luck, cfg);
+  const gChance = greatChance(luck, mode, cfg);
+  const baseVal = normalBaseValue(luck, mode, cfg);
+  const mul = info.growth * modeCfg.growthMul * ((o && o.mateMul) || 1) * (a.growthMul || 1) * lifeGrowthMul(p, cfg) * campGrowthMul(p, week, cfg);
+  return { info, mode, modeCfg, grows, keys, luck, probs, gChance, baseVal, mul };
+}
+
+/**
+ * 行動の伸びの目安（乱数を使わない・大成功なしのふだんの値）。ボタン表示用
+ * @param {object} G 選手生活（または主人公 p）
+ * @param {string} actionId 行動の id
+ * @param {object} opts { week?, mode?, extra?, target?, mateMul? }
+ */
+export function expectedGain(G, actionId, opts = {}, cfg = CONFIG) {
+  const p = G && G.L && G.L.players ? G.L.players[G.heroId] : G;
+  const week = opts.week ?? (G && G.week) ?? 0;
+  const a = actionById(actionId, cfg);
+  if (!isPractice(a) || a.grows === "winter" || a.grows === "newPitch") return {};
+  if (a.grows === "choose" && !heroKeys(p, cfg).includes(opts.target)) return {};
+  const { grows, keys, probs, baseVal, mul } = practiceParams(p, week, a, opts, cfg);
+  const out = {};
+  for (const k of keys) out[k] = practiceGain(p, k, baseVal, mul * grows[k], probs.rainbow, cfg);
+  return out;
+}
+
 /**
  * 1週間を進める（練習 → 試合の疲れ → 週末）。試合を別に進めるときは practiceWeek と finishHeroWeek を使う
- * @param {object} o { week, action, extra（居残り）, target（特打・特守で伸ばす能力）, pitch（投手：磨く球種・覚えたい球種）, games（この週に出た試合数） }
+ * @param {object} o { week, action, mode（"normal"|"hard"|"mates"）, extra（互換：true で hard）, target（特打・特守で伸ばす能力）, pitch（投手：磨く球種・覚えたい球種）, games（この週に出た試合数） }
  * @returns その週のできごと（画面の「週のまとめ」に使う）
  */
 export function playWeek(p, rng, o, cfg = CONFIG) {
@@ -76,7 +114,7 @@ export function playWeek(p, rng, o, cfg = CONFIG) {
   return finishHeroWeek(p, rng, rep, o.games || 0, cfg);
 }
 
-/** 週の前半：選んだ行動（練習ならスロット）。返り値は週の記録（finishHeroWeek に渡す） */
+/** 週の前半：選んだ行動（練習なら確定の伸び）。返り値は週の記録（finishHeroWeek に渡す） */
 export function practiceWeek(p, rng, o, cfg = CONFIG) {
   const life = p.life;
   const info = weekInfo(o.week, cfg);
@@ -87,10 +125,11 @@ export function practiceWeek(p, rng, o, cfg = CONFIG) {
     const av = availableActions(p, o.week, cfg).find((x) => x.action.id === a.id);
     if (!av.ok) throw new Error(`${a.name}は選べない：${av.reason}`);
   }
-  const extra = !!o.extra && isPractice(a);
+  const mode = resolveMode(o, a, cfg);
+  const extra = isPractice(a) && mode === "hard";
   const rep = {
-    week: o.week, phase: info.phase.name, action: a.id, extra, forcedRest: wasInjured,
-    spin: null, gains: {}, cost: 0,
+    week: o.week, phase: info.phase.name, action: a.id, mode: isPractice(a) ? mode : null, extra, forcedRest: wasInjured,
+    practiced: false, great: false, insight: false, gains: {}, gainFrac: {}, cost: 0,
     fatigueBefore: life.fatigue, conditionBefore: life.condition, motivationBefore: life.motivation,
     mentorBefore: life.mentor ? { id: life.mentor.id, affinity: life.mentor.affinity } : null, // 先輩との親密度の変化を週のまとめに出す
     injury: null, healed: false, games: 0,
@@ -99,41 +138,47 @@ export function practiceWeek(p, rng, o, cfg = CONFIG) {
   // ---- 行動 ----
   if (isPractice(a)) {
     if (a.grows === "choose" && !heroKeys(p, cfg).includes(o.target)) throw new Error("特打・特守で伸ばす能力を選んでいない");
-    const grows = growsOf(a, o.target, p, cfg);
-    const keys = Object.keys(grows);
-    const spin = spinSlot(rng, slotLuck(p, keys.length ? keys : ["breaking"], (a.slotBonus || 0) + gearBonus(p, cfg), cfg), cfg);
-    const mul = info.growth * (extra ? cfg.extraPractice.growthMul : 1) * (a.growthMul || 1) * lifeGrowthMul(p, cfg) * campGrowthMul(p, o.week, cfg); // 専属トレーナー・自主トレの行き先
+    const { modeCfg, grows, keys, probs, gChance, baseVal, mul } = practiceParams(p, o.week, a, o, cfg);
+    rep.practiced = true;
+    const great = rng.chance(gChance);
+    const val = great ? baseVal * cfg.practice.great.mul : baseVal;
     // ウインターリーグはその場では伸びず、手ごたえをためて最後にまとめて効かせる
-    if (a.grows === "winter") { rep.winterValue = spin.value; life.winter.score += spin.value; }
+    if (a.grows === "winter") {
+      const wv = Math.round(val * 10) / 10;
+      rep.winterValue = wv;
+      life.winter.score = Math.round((life.winter.score + wv) * 10) / 10;
+    }
     for (const k of a.grows === "winter" ? [] : keys) {
-      const g = abilityGain(p, k, spin, mul * grows[k], cfg);
+      const g = practiceGain(p, k, val, mul * grows[k], probs.rainbow, cfg);
       if (g > 0) {
         const d = addAbility(p, k, g, cfg, { pitch: o.pitch });
         if (d > 0) rep.gains[k] = d;
       }
+      rep.gainFrac[k] = p.ab[k] >= cfg.ability.max - 1e-9 ? 0 : Math.max(0, p.ab[k] - Math.floor(p.ab[k] + 1e-9));
     }
     // 投手の変化球の練習：どの球種を磨いたか
     if (keys.includes("breaking") && p.role === "p" && p.pitches) rep.pitch = (p.pitches.find((x) => x.name === o.pitch) || p.pitches.slice().sort((x, y) => y.lv - x.lv)[0]).name;
-    // 新しい球種：スロットの目（時期・居残りの倍率込み）をためて、たまったら覚える
+    // 新しい球種：確定の練習値（時期・ハードなどの倍率込み）をためて、たまったら覚える
     if (a.grows === "newPitch") {
-      life.pitchCue = (life.pitchCue || 0) + spin.value * mul;
+      life.pitchCue = (life.pitchCue || 0) + val * mul;
       rep.pitchCue = life.pitchCue;
       if (life.pitchCue >= cfg.heroPitch.learn.need) {
         const x = learnPitch(p, o.pitch, rng, cfg);
         if (x) { rep.newPitch = x.name; life.pitchCue = 0; }
       }
     }
-    rep.spin = { index: spin.index, value: spin.value, tier: spin.tier };
-    // 金・虹で特殊能力のきっかけ。今の上限に届いた能力の練習は、ふつうの目でもきっかけになることがある
+    // 大成功・ひらめきで特殊能力のきっかけ。今の上限に届いた能力の練習は、ふだんでもきっかけになることがある
     rep.atCap = a.grows !== "winter" && keys.length > 0 && keys.every((k) => atCap(p, k, cfg));
-    rep.skillEvents = practiceCue(p, rng, keys, spin, cfg, rep.atCap);
+    const insight = !great && keys.length > 0 && rng.chance(probs.gold);
+    rep.great = great;
+    rep.skillEvents = practiceCue(p, rng, keys, { great, insight, atCap: rep.atCap }, cfg);
+    rep.insight = insight && rep.skillEvents.length > 0;
     if (rep.atCap) rep.capOpening = keys.some((k) => p.pot[k] - p.ab[k] > 0.5); // まだ本当の上限ではない
-    const L = life.slotLog;
-    L.spins++;
-    if (spin.tier === "gold") L.gold++;
-    if (spin.tier === "rainbow") L.rainbow++;
-    if (spin.value <= 1) L.misses++;
-    life.fatigue += a.fatigue * (extra ? cfg.extraPractice.fatigueMul : 1);
+    const L = life.practiceLog || (life.practiceLog = { count: 0, great: 0, insight: 0, teach: 0 });
+    L.count++;
+    if (great) L.great++;
+    if (rep.insight) L.insight++;
+    life.fatigue += a.fatigue * modeCfg.fatigueMul;
     life.motivation += cfg.motivation.practice;
   } else {
     life.fatigue += a.fatigue * (a.id === "rest" ? restMul(p, cfg) + familyRestBonus(p, cfg) : 1); // 住まい・家族で休養の効き目が変わる
@@ -179,7 +224,8 @@ export function finishHeroWeek(p, rng, rep, games, cfg = CONFIG) {
   if (!wasInjured && (isPractice(a) || rep.games > 0)) {
     const I = cfg.injury;
     if (life.fatigue > I.threshold) {
-      const chance = (I.base + (life.fatigue - I.threshold) * I.perFatigue) * (a.injuryMul || 1) * injuryMul(p, cfg) * lifeInjuryMul(p, cfg) * campInjuryMul(p, rep.week, cfg);
+      const modeInj = rep.practiced && rep.mode && cfg.practice.modes[rep.mode] ? (cfg.practice.modes[rep.mode].injuryMul || 1) : 1;
+      const chance = (I.base + (life.fatigue - I.threshold) * I.perFatigue) * (a.injuryMul || 1) * modeInj * injuryMul(p, cfg) * lifeInjuryMul(p, cfg) * campInjuryMul(p, rep.week, cfg);
       if (rng.chance(chance)) rep.injury = injure(p, rng, cfg);
     }
   }

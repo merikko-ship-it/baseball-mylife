@@ -43,7 +43,7 @@ function migrate(o) {
   if (o.v > SAVE_VERSION) throw new Error("新しい版のセーブデータです。ページを更新してください");
   // 第2弾 N1：球種がまだない投手に配る（選手の番号から決まるので、何度読み込んでも同じ）
   for (const p of Object.values(o.L.players || {})) ensurePitches(p);
-  // 第2弾 2d：生活とお金（ファン数・イメージ・住まいなど）
+  // 第2弾 2d：生活とお金（ファン数・イメージ・住まいなど）／第2弾 2g：slotLog → practiceLog 引き継ぎ
   if (o.L.players && o.L.players[o.heroId]) ensureLife(o.L.players[o.heroId]);
   // 第2弾 N9 T-011：作戦の傾向が欠けている古いセーブを補う
   if (o.L.players && o.L.players[o.heroId] && (!o.L.players[o.heroId].tendencies || typeof o.L.players[o.heroId].tendencies !== "object")) {

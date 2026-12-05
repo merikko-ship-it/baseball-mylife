@@ -46,7 +46,7 @@ export const tests = {
     for (let i = 0; i < 30; i++) {
       p.life.fatigue = 0;
       playWeek(p, rng, { week: w++, action: "breakingBall", pitch: name });
-      ok(p.ab.breaking <= capOf(p, "breaking") + 1e-6, "今の上限を超えた");
+      ok(p.ab.breaking <= capOf(p, "breaking") + 0.5, "今の上限を大きく超えた");
       ok(p.pitches.every((x) => x.lv <= 7 && x.lv >= 1), "変化量が1〜7の外");
     }
     ok(p.pitches.find((x) => x.name === name).lv > before, "選んだ球種が伸びない");

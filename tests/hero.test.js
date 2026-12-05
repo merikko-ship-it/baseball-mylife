@@ -3,8 +3,9 @@ import { CONFIG, weeksPerYear } from "../src/core/config.js";
 import { weekInfo, leagueDaysForWeek, weekLabel } from "../src/core/calendar.js";
 import { createLeague } from "../src/core/league/season.js";
 import { createHero } from "../src/core/hero/create.js";
-import { slotProbabilities, abilityGain, capOf } from "../src/core/hero/slot.js";
-import { playWeek, availableActions, needsConfirm, heroYearEnd } from "../src/core/hero/week.js";
+import { slotProbabilities, abilityGain, capOf, expectedSlotValue, greatChance, normalBaseValue, practiceGain, tierProbabilities } from "../src/core/hero/slot.js";
+import { playWeek, availableActions, needsConfirm, heroYearEnd, expectedGain } from "../src/core/hero/week.js";
+import { newCareer, heroOf } from "../src/core/career.js";
 import { ok, equal } from "./assert.js";
 
 const CAMP_WEEK = 2; // 春季キャンプの最初の週
@@ -141,7 +142,7 @@ export const tests = {
     for (let i = 0; i < 10; i++) {
       p.life.fatigue = 20;
       const r = playWeek(p, rng, { week: OFF_WEEK, action: "batting" });
-      ok(r.spin !== null);
+      ok(r.practiced && r.spin === undefined);
       equal(r.fatigue, 20 + 12 - CONFIG.fatigue.weeklyRecovery);
       total += r.gains.contact || 0;
     }
@@ -196,7 +197,7 @@ export const tests = {
     const weeks = p.life.injury.weeksLeft;
     for (let i = 0; i < weeks; i++) {
       const r = playWeek(p, rng, { week: OFF_WEEK, action: "batting" });
-      ok(r.forcedRest && r.spin === null, "ケガ中に練習できてしまう");
+      ok(r.forcedRest && !r.practiced && r.spin === undefined, "ケガ中に練習できてしまう");
       if (i === weeks - 1) ok(r.healed, "治っていない");
     }
     equal(p.life.injury, null);
@@ -223,5 +224,98 @@ export const tests = {
       return JSON.stringify(p.ab) + p.life.fatigue;
     };
     equal(run(), run());
+  },
+
+  "確定の伸び：期待値と一致し、expectedGain は乱数を消費せず非大成功の伸びと一致する": () => {
+    const G = newCareer("expected-gain", { name: "山田 太郎", pos: "遊撃手", hand: "右投右打", type: "speed", draftClass: "hs1" });
+    const p = heroOf(G);
+    const rngState = JSON.stringify(G.rng.getState());
+    const abBefore = { ...p.ab };
+    const exp = expectedGain(G, "batting");
+    equal(JSON.stringify(G.rng.getState()), rngState, "expectedGain が乱数を消費した");
+    equal(JSON.stringify(p.ab), JSON.stringify(abBefore), "expectedGain が能力を変えた");
+    ok(exp.contact > 0, "期待値が正でない");
+    // 非大成功の週では expectedGain と同じ量だけ伸び、gainFrac に端数が入る
+    let checked = false;
+    for (let i = 0; i < 10 && !checked; i++) {
+      const { rng: r2, p: p2 } = newHero("eg-" + i);
+      const e2 = expectedGain(p2, "batting", { week: OFF_WEEK });
+      const rep = playWeek(p2, r2, { week: OFF_WEEK, action: "batting" });
+      if (!rep.great) {
+        ok(Math.abs(rep.gains.contact - e2.contact) < 1e-9, `${rep.gains.contact} ≠ ${e2.contact}`);
+        ok(rep.gainFrac.contact >= 0 && rep.gainFrac.contact < 1, `端数が範囲外 ${rep.gainFrac.contact}`);
+        checked = true;
+      }
+    }
+    ok(checked, "非大成功の週が出ない");
+    equal(JSON.stringify(expectedGain(G, "rest")), "{}", "休養の expectedGain が空でない");
+  },
+
+  "大成功の割り戻し：大成功込みの平均が元の期待値と一致し、大成功率も一致する": () => {
+    for (const luck of [-0.5, 0, 0.5]) {
+      for (const mode of ["normal", "hard"]) {
+        const pg = greatChance(luck, mode);
+        const base = normalBaseValue(luck, mode);
+        const avg = (1 - pg) * base + pg * base * CONFIG.practice.great.mul;
+        ok(Math.abs(avg - expectedSlotValue(luck)) < 1e-9, `luck=${luck} mode=${mode}: ${avg} ≠ ${expectedSlotValue(luck)}`);
+      }
+    }
+    // 多数回回して大成功率が greatChance に近づくこと
+    const { rng, p } = newHero("great-rate");
+    let greats = 0;
+    const N = 2000;
+    for (let i = 0; i < N; i++) {
+      p.life.fatigue = 0; p.life.injury = null; p.ab.contact = 40;
+      const rep = playWeek(p, rng, { week: OFF_WEEK, action: "batting" });
+      if (rep.great) greats++;
+    }
+    ok(greats / N > 0.02 && greats / N < 0.12, `大成功率 ${(greats / N * 100).toFixed(2)}%`);
+  },
+
+  "上限での伸び：今の上限に達すると虹確率×atCapRainbow、最大値では0": () => {
+    const { p } = newHero("cap-gain");
+    p.age = 25; p.gtype = "normal";
+    p.pot.contact = 80;
+    p.ab.contact = capOf(p, "contact");
+    const rain = tierProbabilities(0).rainbow;
+    const g = practiceGain(p, "contact", 1.5, 1, rain);
+    ok(Math.abs(g - rain * CONFIG.slot.atCapRainbow) < 1e-9, `上限での伸び ${g}`);
+    p.ab.contact = CONFIG.ability.max;
+    equal(practiceGain(p, "contact", 1.5, 1, rain), 0, "最大値を超えた");
+  },
+
+  "ハードと extra→hard 互換：伸び・疲れ×1.5、ケガ率×2、大成功基本8%": () => {
+    const { p: p1, rng: r1 } = newHero("hard-1");
+    const { p: p2, rng: r2 } = newHero("hard-1");
+    const eNorm = expectedGain(p1, "batting", { week: OFF_WEEK, mode: "normal" }).contact;
+    const eHard = expectedGain(p1, "batting", { week: OFF_WEEK, mode: "hard" }).contact;
+    const eExtra = expectedGain(p1, "batting", { week: OFF_WEEK, extra: true }).contact;
+    // ハードは大成功率が8%と高いので割り戻しにより単発のふだん値は normal×1.5 よりわずかに小さいが、期待値ベースで約1.5倍
+    ok(Math.abs(eHard - eExtra) < 1e-9, "mode:hard と extra:true が一致しない");
+    ok(eHard > eNorm * 1.35 && eHard <= eNorm * 1.5 + 1e-9, `ハードの倍率 ${eHard / eNorm}`);
+    const rep1 = playWeek(p1, r1, { week: OFF_WEEK, action: "batting", mode: "hard" });
+    const rep2 = playWeek(p2, r2, { week: OFF_WEEK, action: "batting", extra: true });
+    equal(rep1.mode, "hard");
+    equal(rep2.mode, "hard");
+    equal(rep1.extra, true);
+    equal(rep2.extra, true);
+    equal(rep1.fatigue, rep2.fatigue);
+    equal(p1.life.fatigue, 10 + 12 * 1.5 - CONFIG.fatigue.weeklyRecovery);
+    ok(greatChance(0, "hard") > greatChance(0, "normal"), "ハードの大成功率が上がらない");
+  },
+
+  "ウインターリーグと新球種：確定の練習値（大成功なら×3）がたまる": () => {
+    const { rng, p } = newHero("winter-det");
+    p.life.winter = { weeksLeft: 5, keys: ["contact", "speed"], score: 0 };
+    const r = playWeek(p, rng, { week: 36, action: "winter" });
+    ok(r.winterValue > 0 && p.life.winter.score === r.winterValue, "ウインターリーグの手ごたえがたまらない");
+    const { rng: rp, p: pit } = (() => {
+      const r0 = Rng.fromSeed("pitch-det");
+      const L = createLeague(r0);
+      const q = createHero(L, r0, { role: "p", name: "試験 投手", hand: "右投右打", type: "fastball", draftClass: "hs1" });
+      return { rng: r0, p: q };
+    })();
+    const rP = playWeek(pit, rp, { week: OFF_WEEK, action: "newPitch", pitch: "フォーク" });
+    ok(pit.life.pitchCue > 0 || rP.newPitch, "新球種の手ごたえがたまらない");
   },
 };

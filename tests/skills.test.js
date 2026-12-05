@@ -101,6 +101,22 @@ export const tests = {
     ok(skillList(p).length >= before, "覚えたのに減った");
   },
 
+  "spin なしの practiceCue（great / insight / atCap）で特殊能力のきっかけがたまる": () => {
+    const G = newCareer("cue-nospin", HERO);
+    const p = heroOf(G);
+    const rng = Rng.fromSeed("cue-nospin-rng");
+    equal(practiceCue(p, rng, ["power"], { great: false, insight: false, atCap: false }).length, 0);
+    const evIn = practiceCue(p, rng, ["power"], { great: false, insight: true, atCap: false });
+    ok(evIn.length > 0, "ひらめきできっかけがたまらない");
+    const evGr = practiceCue(p, rng, ["power"], { great: true, insight: false, atCap: false });
+    ok(evGr.length > 0, "大成功できっかけがたまらない");
+    let capHits = 0;
+    for (let i = 0; i < 60; i++) {
+      if (practiceCue(p, rng, ["speed"], { great: false, insight: false, atCap: true }).length) capHits++;
+    }
+    ok(capHits >= 2, `atCap できっかけがたまらない ${capHits}`);
+  },
+
   "マイナス型は関係する練習の金・虹で消えることがある": () => {
     const G = newCareer("minus", HERO);
     const p = heroOf(G);

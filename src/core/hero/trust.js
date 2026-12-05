@@ -107,7 +107,7 @@ export function weeklyTrust(p, perf, rep, info, cfg = CONFIG, L = null) {
   }
   if (rep.action === "special") add(p.role === "p" ? "ブルペン特訓" : "特打・特守", T.special);
   if (info.phase.id === "springCamp" || info.phase.id === "fallCamp") {
-    if (rep.spin) add("キャンプでのアピール", T.campPractice);
+    if (rep.practiced ?? Boolean(rep.spin)) add("キャンプでのアピール", T.campPractice);
     else if (!rep.forcedRest) add("キャンプで休んだ", T.campRest);
   }
   // 休養が続く（ケガの休養と、試合に出ている週の休養は数えない）

@@ -132,14 +132,14 @@ export const CONFIG = {
     { id: "newPitch", name: "新しい球種", grows: "newPitch", fatigue: 12, role: "p" },
     { id: "pWeights", name: "筋トレ", grows: { velocity: 0.7, stamina: 0.7 }, fatigue: 15, injuryMul: 1.5, role: "p" },
     { id: "mental", name: "メンタルトレーニング", grows: { mental: 1 }, fatigue: 6 },
-    { id: "special", name: "特打・特守", nameP: "ブルペン特訓", grows: "choose", fatigue: 20, campOnly: true, growthMul: 1.3, slotBonus: 0.3 },
+    { id: "special", name: "特打・特守", nameP: "ブルペン特訓", grows: "choose", fatigue: 20, campOnly: true, growthMul: 1.3, luckBonus: 0.3 },
     { id: "rest", name: "休養", grows: null, fatigue: -40, conditionUp: 0.25, motivation: 3 },
     { id: "play", name: "遊びに行く", grows: null, fatigue: -15, cost: [3, 10], motivation: 15 },
     // 先輩（ベテラン）との行動：先輩がいるときだけ
     { id: "mentorMeal", name: "先輩と食事", grows: null, fatigue: -10, cost: [5, 12], motivation: 8, mentor: 12 },
     // お金を払う行動（2026-12-03 テストプレイで「お金の使い道がない」ため追加）
     // 個人トレーナー：選んだ能力を少し効率よく、疲れにくく鍛える。治療院：疲れを大きく取り、ケガ中でも選べて治りが1週早まる
-    { id: "trainer", name: "個人トレーナー", grows: "choose", fatigue: 9, cost: [80, 120], growthMul: 1.2, slotBonus: 0.25 },
+    { id: "trainer", name: "個人トレーナー", grows: "choose", fatigue: 9, cost: [80, 120], growthMul: 1.2, luckBonus: 0.25 },
     // デート・家族と過ごす（第2弾 L3）：交際相手がいるとき・結婚したあと
     { id: "date", name: "デート", grows: null, fatigue: -10, motivation: 8, cost: [10, 50], love: "date" },
     { id: "family", name: "家族と過ごす", grows: null, fatigue: -20, motivation: 10, cost: [5, 20], love: "family" },
@@ -152,7 +152,19 @@ export const CONFIG = {
     // ウインターリーグ中は、これしか選べない（休めない）
     { id: "winter", name: "ウインターリーグ", grows: "winter", fatigue: 16, winterOnly: true },
   ],
-  extraPractice: { growthMul: 1.5, fatigueMul: 1.5 }, // 居残り練習
+  extraPractice: { growthMul: 1.5, fatigueMul: 1.5 }, // 居残り練習（旧形式互換）
+
+  // ---- 確定の練習（第2弾 2g：スロットをやめ、期待値で確定の伸びに） ----
+  practice: {
+    // 大成功：基本5%（当たりやすさ luck に応じて min〜max の範囲で上下）、出たら伸び ×mul
+    great: { base: 0.05, perLuck: 0.04, min: 0.02, max: 0.10, mul: 3 },
+    // 練習の仕方：normal（通常）/ hard（ハード、旧居残り）/ mates（仲間と、T-021 で本実装）
+    modes: {
+      normal: { growthMul: 1, fatigueMul: 1, injuryMul: 1, greatBase: 0.05, greatMin: 0.02, greatMax: 0.10 },
+      hard:   { growthMul: 1.5, fatigueMul: 1.5, injuryMul: 2, greatBase: 0.08, greatMin: 0.04, greatMax: 0.14 },
+      mates:  { growthMul: 0.9, fatigueMul: 0.7, injuryMul: 1, greatBase: 0.05, greatMin: 0.02, greatMax: 0.10 },
+    },
+  },
 
   // ---- スロット（6段階。外れの +0 はなし。2026-12-03 遊んでもらった感想で変更） ----
   slot: {
@@ -336,9 +348,9 @@ export const CONFIG = {
       { id: "trainer", name: "専属トレーナー", perYear: 1500, growthMul: 1.05, declineMul: 0.8 },
       { id: "therapist", name: "専属の治療師", perYear: 1000, healMul: 0.75, recovery: 3 },
     ],
-    // 特注の道具：1つ price、その年の終わりまで。1つごとに slotEach、3つそろうと setBonus をスロットの当たりやすさに足す
+    // 特注の道具：1つ price、その年の終わりまで。1つごとに luckEach、3つそろうと setBonus を当たりやすさに足す
     gear: {
-      price: 300, slotEach: 0.03, setBonus: 0.04,
+      price: 300, luckEach: 0.03, setBonus: 0.04,
       items: { f: [["bat", "特注バット"], ["glove", "特注グラブ"], ["spikes", "特注スパイク"]], p: [["glove", "特注グラブ"], ["spikes", "特注スパイク"], ["shirt", "特注アンダーシャツ"]] },
     },
     // 車：買ったときにファンとやる気。遊びのやる気は持っている中でいちばん良い車の play。attention は週刊誌の目（L4 で使う）

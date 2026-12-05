@@ -145,7 +145,7 @@ export function weeklyEvents(G, rep, perf, info, rng, cfg = CONFIG) {
   life.awake = life.awake || { gauge: 0, count: 0 };
 
   // ---- コーチの一言 ----
-  if (rep.spin && !rep.winterValue && rng.chance(E.coach.chance)) {
+  if ((rep.practiced ?? Boolean(rep.spin)) && !rep.winterValue && rng.chance(E.coach.chance)) {
     const a = cfg.actions.find((x) => x.id === rep.action);
     const k = a && a.grows && typeof a.grows === "object" ? Object.keys(a.grows)[0] : rep.target || null;
     if (k) {
@@ -186,9 +186,10 @@ export function weeklyEvents(G, rep, perf, info, rng, cfg = CONFIG) {
   // ---- 覚醒ゲージ ----
   const A = E.awaken;
   let g = 0;
-  // 外れ（+1）が続く
-  if (rep.spin) life.missStreak = rep.spin.value <= 1 ? (life.missStreak || 0) + 1 : 0;
-  if (rep.spin && life.missStreak >= A.missStreak) g += A.miss;
+  // 大成功・ひらめきなしの練習が続く（または旧スロットの外れ +1 が続く）
+  if (rep.practiced) life.missStreak = !rep.great && !rep.insight ? (life.missStreak || 0) + 1 : 0;
+  else if (rep.spin) life.missStreak = rep.spin.value <= 1 ? (life.missStreak || 0) + 1 : 0;
+  if ((rep.practiced || rep.spin) && life.missStreak >= A.missStreak) g += A.miss;
   const f = perf.farm;
   const pit = p.role === "p";
   const farmGood = pit

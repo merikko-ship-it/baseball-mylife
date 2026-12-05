@@ -812,14 +812,18 @@ export function rollNpcSkills(rng, p, cfg = CONFIG) {
 // ---------------------------------------------------------------- 主人公の覚え方
 
 /**
- * 練習のスロットで金・虹が出たとき、きっかけをためる。たまれば覚える（段階型は1段上がる）
+ * 大成功・ひらめき（または上限に達した練習）で特殊能力のきっかけをためる。たまれば覚える（段階型は1段上がる）
  * @param keys その練習で伸ばした能力
+ * @param opts { great?, insight?, atCap?, tier? }（tier は互換用）
  * @returns できごとの一覧 [{ type: "cue"|"learn"|"remove"|"super", id, name, text, have, need }]
  */
-export function practiceCue(p, rng, keys, spin, cfg = CONFIG, atCap = false) {
+export function practiceCue(p, rng, keys, opts = {}, cfg = CONFIG, atCapArg = false) {
   const C = cfg.skills.cue;
-  const capCue = atCap && spin.tier === "normal" && rng.chance(C.atCap);
-  if (spin.tier === "normal" && !capCue) return [];
+  const isGreat = opts ? (opts.great ?? opts.tier === "rainbow") : false;
+  const isInsight = opts ? (opts.insight ?? opts.tier === "gold") : false;
+  const atCap = (opts && opts.atCap) || atCapArg;
+  const capCue = !isGreat && !isInsight && atCap && rng.chance(C.atCap);
+  if (!isGreat && !isInsight && !capCue) return [];
   const events = [];
   p.skills = p.skills || {};
   p.life.cues = p.life.cues || {};
@@ -833,8 +837,8 @@ export function practiceCue(p, rng, keys, spin, cfg = CONFIG, atCap = false) {
       return events;
     }
   }
-  // 上位型（虹のときだけ）
-  if (spin.tier === "rainbow") {
+  // 上位型（大成功のときだけ）
+  if (isGreat) {
     for (const d of related.filter((d) => d.kind === "super" && !has(p, d.id))) {
       const base = skillDef(d.base, cfg);
       const ok = base.kind === "grade" ? grade(p, d.base, cfg) >= 2 : has(p, d.base);
@@ -851,7 +855,7 @@ export function practiceCue(p, rng, keys, spin, cfg = CONFIG, atCap = false) {
   // すでにきっかけのある能力に寄せる（散らばって、いつまでも覚えられないのを防ぐ）
   const started = cand.filter((x) => (p.life.cues[x.id] || 0) > 0).sort((a, b) => p.life.cues[b.id] - p.life.cues[a.id]);
   const d = started.length && rng.chance(C.focus) ? started[0] : rng.pick(cand);
-  const add = spin.tier === "rainbow" ? C.rainbow : spin.tier === "gold" ? C.gold : 1;
+  const add = isGreat ? C.rainbow : isInsight ? C.gold : 1;
   p.life.cues[d.id] = (p.life.cues[d.id] || 0) + add;
   if (p.life.cues[d.id] >= C.threshold) {
     p.life.cues[d.id] = 0;

@@ -20,6 +20,18 @@ export function ensureLife(p, cfg = CONFIG) {
   if (!life.staff) life.staff = {};
   if (!Array.isArray(life.gear)) life.gear = [];
   if (!Array.isArray(life.cars)) life.cars = [];
+  if (!life.practiceLog || typeof life.practiceLog !== "object") {
+    const s = life.slotLog;
+    life.practiceLog = s && typeof s === "object"
+      ? { count: s.spins || 0, great: (s.gold || 0) + (s.rainbow || 0), insight: 0, teach: 0 }
+      : { count: 0, great: 0, insight: 0, teach: 0 };
+    if ("slotLog" in life) delete life.slotLog;
+  } else {
+    if (life.practiceLog.count == null) life.practiceLog.count = 0;
+    if (life.practiceLog.great == null) life.practiceLog.great = 0;
+    if (life.practiceLog.insight == null) life.practiceLog.insight = 0;
+    if (life.practiceLog.teach == null) life.practiceLog.teach = 0;
+  }
   return p;
 }
 
@@ -50,11 +62,11 @@ export const lifeDeclineMul = (p, cfg = CONFIG) => hired(p, cfg).reduce((m, s) =
 export const lifeHealMul = (p, cfg = CONFIG) => hired(p, cfg).reduce((m, s) => m * (s.healMul || 1), 1);
 /** 毎週の疲れの回復の上乗せ（専属の治療師） */
 export const lifeRecovery = (p, cfg = CONFIG) => hired(p, cfg).reduce((m, s) => m + (s.recovery || 0), 0);
-/** スロットの当たりやすさの上乗せ（特注の道具） */
+/** 当たりやすさの上乗せ（特注の道具） */
 export function gearBonus(p, cfg = CONFIG) {
   const G = cfg.life.gear;
   const n = (p.life.gear || []).length;
-  return n * G.slotEach + (n >= gearItems(p, cfg).length ? G.setBonus : 0);
+  return n * (G.luckEach ?? G.slotEach ?? 0) + (n >= gearItems(p, cfg).length ? G.setBonus : 0);
 }
 
 // ---------------------------------------------------------------- ファン数・イメージ

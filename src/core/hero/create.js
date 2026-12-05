@@ -95,7 +95,7 @@ export function createHero(L, rng, o, cfg = CONFIG) {
     injury: null, // { id, name, weeksLeft }
     money: dc.bonus, // 契約金がそのまま最初の貯金（万円）
     salary: dc.salary,
-    slotLog: { spins: 0, gold: 0, rainbow: 0, misses: 0 },
+    practiceLog: { count: 0, great: 0, insight: 0, teach: 0 },
     cues: {}, // 特殊能力のきっかけ
     injuries: 0,
   };

@@ -78,6 +78,38 @@ export function spinSlot(rng, luck, cfg = CONFIG) {
   return { index, value: r.value, tier: r.tier, probabilities: probs };
 }
 
+/** 当たりやすさでのスロットの期待値（ふだんの練習の確定値計算に使う） */
+export function expectedSlotValue(luck, cfg = CONFIG) {
+  const probs = slotProbabilities(luck, cfg);
+  return probs.reduce((sum, pr, i) => sum + pr * cfg.slot.results[i].value, 0);
+}
+
+/** 当たりやすさごとの tier 確率合計 { normal, gold, rainbow } */
+export function tierProbabilities(luck, cfg = CONFIG) {
+  const probs = slotProbabilities(luck, cfg);
+  const out = { normal: 0, gold: 0, rainbow: 0 };
+  for (let i = 0; i < probs.length; i++) out[cfg.slot.results[i].tier] += probs[i];
+  return out;
+}
+
+/** 大成功の確率（基本確率に当たりやすさで ±、min〜max に収める） */
+export function greatChance(luck, mode = "normal", cfg = CONFIG) {
+  const G = cfg.practice.great;
+  const M = cfg.practice.modes[mode] || cfg.practice.modes.normal;
+  const base = M.greatBase ?? G.base;
+  const min = M.greatMin ?? G.min;
+  const max = M.greatMax ?? G.max;
+  return clamp(base + luck * G.perLuck, min, max);
+}
+
+/** 大成功なし（ふだん）の練習値：大成功込みの平均が expectedSlotValue(luck) と一致するよう割り戻す */
+export function normalBaseValue(luck, mode = "normal", cfg = CONFIG) {
+  const E = expectedSlotValue(luck, cfg);
+  const pg = greatChance(luck, mode, cfg);
+  const mul = cfg.practice.great.mul;
+  return E / (1 + pg * (mul - 1));
+}
+
 /** 年齢と成長の型による伸びの倍率 */
 export function growthMultiplier(p, cfg = CONFIG) {
   const S = cfg.slot;
@@ -100,4 +132,19 @@ export function abilityGain(p, key, spin, mul, cfg = CONFIG) {
   if (p.pot[key] - p.ab[key] < S.nearCapRange) g *= S.nearCapMul;
   // 上限は超えない（上限に届いたら、そこで止める）
   return clamp(g, 0, room);
+}
+
+/**
+ * 確定の伸びを計算する（能力はまだ変えない）
+ * 上限に届いている場合は、虹の確率 × atCapRainbow を毎回足す（能力の最大値は超えない）
+ */
+export function practiceGain(p, key, value, mul, rainbowProb, cfg = CONFIG) {
+  const S = cfg.slot;
+  const maxRoom = Math.max(0, cfg.ability.max - p.ab[key]);
+  if (maxRoom <= 1e-9) return 0;
+  const room = capOf(p, key, cfg) - p.ab[key];
+  if (room <= 1e-9) return Math.min(maxRoom, rainbowProb * S.atCapRainbow);
+  let g = value * mul * growthMultiplier(p, cfg);
+  if (p.pot[key] - p.ab[key] < S.nearCapRange) g *= S.nearCapMul;
+  return clamp(g, 0, Math.min(room, maxRoom));
 }

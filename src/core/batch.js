@@ -36,7 +36,7 @@ export function weeksLeftInPhase(week, cfg = CONFIG) {
 
 /**
  * 同じ行動で最大 n 週進める
- * @param choice 行動を選ぶ画面と同じ { action, extra, target, place, bet, pitch }
+ * @param choice 行動を選ぶ画面と同じ { action, mode, extra, target, place, bet, pitch }
  * @returns { weeks: [週のまとめ], stop: 止まった理由（最後まで行ったら null）, autoRest: 休養にした週の数 }
  */
 export function runWeeks(G, choice, n, cfg = CONFIG) {

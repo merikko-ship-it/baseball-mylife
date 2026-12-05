@@ -61,4 +61,25 @@ export const tests = {
     equal(s.year, 1);
     ok(s.team.length > 2);
   },
+
+  "古いセーブの slotLog が読み込み時に practiceLog へ引き継がれ、欠損でも落ちない": () => {
+    const G = newCareer("slotlog-migrate", HERO);
+    const o = JSON.parse(serialize(G));
+    const life = o.L.players[o.heroId].life;
+    delete life.practiceLog;
+    life.slotLog = { spins: 80, gold: 5, rainbow: 1, misses: 60 };
+    const restored = deserialize(JSON.stringify(o));
+    const p = heroOf(restored);
+    equal(p.life.slotLog, undefined);
+    equal(JSON.stringify(p.life.practiceLog), JSON.stringify({ count: 80, great: 6, insight: 0, teach: 0 }));
+
+    // slotLog も practiceLog もない場合でも落ちず、そのまま練習できる
+    const o2 = JSON.parse(serialize(G));
+    delete o2.L.players[o2.heroId].life.practiceLog;
+    delete o2.L.players[o2.heroId].life.slotLog;
+    const r2 = deserialize(JSON.stringify(o2));
+    equal(JSON.stringify(heroOf(r2).life.practiceLog), JSON.stringify({ count: 0, great: 0, insight: 0, teach: 0 }));
+    advanceWeek(r2, { action: "batting" });
+    equal(heroOf(r2).life.practiceLog.count, 1);
+  },
 };

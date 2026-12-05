@@ -11,6 +11,7 @@ import { overall } from "../src/core/league/player.js";
 import { createHero, meanRoom } from "../src/core/hero/create.js";
 import { playWeek, availableActions, heroYearEnd } from "../src/core/hero/week.js";
 import { heroKeys } from "../src/core/hero/abilities.js";
+import { skillList } from "../src/core/league/skills.js";
 
 const args = process.argv.slice(2);
 const opt = (name, def) => {
@@ -85,7 +86,8 @@ function runCareer(L, rng, dc, pol) {
   }
   rec.injuries = p.life.injuries;
   rec.yearsPlayed = LAST_AGE - startAge + 1;
-  rec.slot = p.life.slotLog;
+  rec.practice = p.life.practiceLog;
+  rec.skills = skillList(p).length;
   // 使い終わった主人公はリーグから外す（メモリ節約）
   L.teams[p.teamId].players.pop();
   delete L.players[p.id];
@@ -135,6 +137,6 @@ const hs = all.filter((r) => r.startAge === 18);
 const early = hs.filter((r) => r.nearAge !== null && r.nearAge <= 24);
 const early23 = hs.filter((r) => r.nearAge !== null && r.nearAge <= 23);
 console.log(`\n18歳入団で24歳までに上限近く：${pct(early.length / hs.length)}、23歳まで：${pct(early23.length / hs.length)}（目安は1〜2%。うち天才型 ${early.filter((r) => r.gtype === "genius").length}人）`);
-const s = all.reduce((a, r) => { a.spins += r.slot.spins; a.gold += r.slot.gold; a.rainbow += r.slot.rainbow; return a; }, { spins: 0, gold: 0, rainbow: 0 });
-console.log(`スロット：金 ${pct(s.gold / s.spins)} / 虹 ${pct(s.rainbow / s.spins)}（練習 年平均${(s.spins / all.reduce((a, r) => a + r.yearsPlayed, 0)).toFixed(1)}回）`);
+const s = all.reduce((a, r) => { a.count += r.practice.count; a.great += r.practice.great; a.insight += r.practice.insight; a.skills += r.skills; return a; }, { count: 0, great: 0, insight: 0, skills: 0 });
+console.log(`練習：大成功 ${pct(s.great / s.count)} / ひらめき ${pct(s.insight / s.count)} / 特能平均 ${(s.skills / all.length).toFixed(2)}個（練習 年平均${(s.count / all.reduce((a, r) => a + r.yearsPlayed, 0)).toFixed(1)}回）`);
 console.log(`かかった時間 ${((Date.now() - t0) / 1000).toFixed(1)}秒`);

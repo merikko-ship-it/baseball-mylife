@@ -1,5 +1,5 @@
 // 1人の選手生活の進行。画面から呼ぶのはここ。
-// 1週間 = startWeek（行動・スロット） → 試合の数だけ nextGame（おまかせ）か beginGame＋stepGame（実況・指示）
+// 1週間 = startWeek（行動・練習） → 試合の数だけ nextGame（おまかせ）か beginGame＋stepGame（実況・指示）
 //        → finishWeek（信頼度・起用の見直し・週を進める）
 import { CONFIG, weeksPerYear } from "./config.js";
 import { Rng } from "./rng.js";
@@ -15,7 +15,7 @@ import { sortedPitches } from "./league/pitches.js";
 import { pitchFatigueMul } from "./league/skills.js";
 import { createHero } from "./hero/create.js";
 import { applyPlan, stayChance, batterLean, isPinch, pitchMenu, newCount, throwPitch } from "./hero/pitchcall.js";
-import { practiceWeek, finishHeroWeek, heroYearEnd } from "./hero/week.js";
+import { practiceWeek, finishHeroWeek, heroYearEnd, expectedGain } from "./hero/week.js";
 import { initTrust, weeklyTrust, reviewStatus, recordWeek, blankLine, blankPitchLine, tallyPA, decidePitchRole } from "./hero/trust.js";
 import { ensureMentor, weeklyEvents, finishWinter, lastLesson } from "./hero/events.js";
 import { openContract, closeContract } from "./hero/contract.js";
@@ -213,8 +213,8 @@ export function weekPlan(G, cfg = CONFIG) {
 }
 
 /**
- * 週の始め：行動を選んで練習する（スロットを回す）
- * @param choice { action, extra, target }
+ * 週の始め：行動を選んで練習する
+ * @param choice { action, mode, extra, target }
  */
 export function startWeek(G, choice, cfg = CONFIG) {
   if (G.ws) throw new Error("前の週が終わっていない");
@@ -636,6 +636,8 @@ function nextPitchRole(p, cfg) {
 export function chooseRetire(G, reason, age) {
   return retireNow(G, reason, age);
 }
+
+export { expectedGain };
 
 /** 1週間をまとめて進める（自動プレイ・テスト用） */
 export function advanceWeek(G, choice, cfg = CONFIG) {
