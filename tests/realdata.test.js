@@ -13,7 +13,7 @@ import {
   validateRosterPack, applyRosterPack, clearRosterPack, getActiveRoster, rosterSummary,
 } from "../src/core/roster.js";
 import {
-  kmhToVelocity, gradeToMental, ageOnAprilFirst, parseHand, parseTeamHtml, convertRoster,
+  kmhToVelocity, applyAbilityShift, gradeToMental, ageOnAprilFirst, parseHand, parseTeamHtml, convertRoster,
 } from "../scripts/convert-lib.js";
 import { ok, equal, deepEqual } from "./assert.js";
 
@@ -332,5 +332,59 @@ export const tests = {
     let mapThrew = false;
     try { validateRosterPack(pack); } catch { mapThrew = true; }
     ok(mapThrew, "配列の skillNames を弾けていない");
+  },
+
+  "abilityShift による能力補正（加算・1〜100クランプ・未指定キー維持・順位保持）": () => {
+    const base = { contact: 50, power: 40, speed: 5, arm: 95, fielding: 60, mental: 55 };
+    deepEqual(applyAbilityShift(base, null), base);
+    deepEqual(applyAbilityShift(base, { contact: 10, power: -4, speed: -9, arm: 10 }), {
+      contact: 60, power: 36, speed: 1, arm: 100, fielding: 60, mental: 55,
+    });
+
+    const plainInput = buildSampleInput();
+    const { pack: plainPack } = convertRoster(plainInput);
+
+    const shiftedInput = buildSampleInput();
+    shiftedInput.meta.abilityShift = { contact: 10, power: -4, velocity: -5, speed: -9 };
+    // T0 に極端な値（ミート95・走力5、球速125km/h）を足してクランプも確かめる
+    shiftedInput.teamHtmls.T0 += "\n<hr>\n" + fielderCard({
+      name: "極端野手", num: "77", con: 95, pw: 3, spd: 5, arm: 60, fld: 60,
+    }) + "\n<hr>\n" + pitcherCard({
+      name: "極端投手", num: "78", kmh: 125, con: 50, sta: 50,
+    });
+    const { pack: shiftedPack, report } = convertRoster(shiftedInput);
+    deepEqual(report.abilityShift, { contact: 10, power: -4, velocity: -5, speed: -9 });
+
+    // 通常範囲の選手：指定キーのみ同じ幅で動き、選手間の差と未指定キーが保たれる
+    const f0Plain = plainPack.players.find((p) => p.teamId === 0 && p.name === "野手0_0");
+    const f0Shift = shiftedPack.players.find((p) => p.teamId === 0 && p.name === "野手0_0");
+    const f1Plain = plainPack.players.find((p) => p.teamId === 0 && p.name === "野手0_1");
+    const f1Shift = shiftedPack.players.find((p) => p.teamId === 0 && p.name === "野手0_1");
+    equal(f0Shift.ab.contact, f0Plain.ab.contact + 10);
+    equal(f0Shift.ab.power, f0Plain.ab.power - 4);
+    equal(f0Shift.ab.speed, f0Plain.ab.speed - 9);
+    equal(f0Shift.ab.arm, f0Plain.ab.arm);
+    equal(f0Shift.ab.fielding, f0Plain.ab.fielding);
+    equal(f0Shift.ab.mental, f0Plain.ab.mental);
+    equal(f0Shift.ab.contact - f1Shift.ab.contact, f0Plain.ab.contact - f1Plain.ab.contact);
+
+    const p0Plain = plainPack.players.find((p) => p.teamId === 0 && p.name === "投手0_0");
+    const p0Shift = shiftedPack.players.find((p) => p.teamId === 0 && p.name === "投手0_0");
+    const p1Plain = plainPack.players.find((p) => p.teamId === 0 && p.name === "投手0_1");
+    const p1Shift = shiftedPack.players.find((p) => p.teamId === 0 && p.name === "投手0_1");
+    equal(p0Shift.ab.velocity, p0Plain.ab.velocity - 5);
+    equal(p0Shift.ab.control, p0Plain.ab.control);
+    equal(p0Shift.ab.stamina, p0Plain.ab.stamina);
+    equal(p0Shift.ab.breaking, p0Plain.ab.breaking);
+    equal(p0Shift.ab.mental, p0Plain.ab.mental);
+    equal(p0Shift.ab.velocity - p1Shift.ab.velocity, p0Plain.ab.velocity - p1Plain.ab.velocity);
+
+    // 極端な値は 1〜100 に収まる
+    const extF = shiftedPack.players.find((p) => p.teamId === 0 && p.name === "極端野手");
+    equal(extF.ab.contact, 100);
+    equal(extF.ab.power, 1);
+    equal(extF.ab.speed, 1);
+    const extP = shiftedPack.players.find((p) => p.teamId === 0 && p.name === "極端投手");
+    equal(extP.ab.velocity, 1);
   },
 };

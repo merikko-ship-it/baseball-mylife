@@ -24,6 +24,19 @@ export function kmhToVelocity(kmh, cfg = CONFIG) {
   return Math.round(clamp(v, cfg.ability.min, cfg.ability.max));
 }
 
+/** 能力値マップに一律の加算補正を適用し、1〜100 の範囲に収める */
+export function applyAbilityShift(ab, shift, cfg = CONFIG) {
+  if (!shift || typeof shift !== "object" || Array.isArray(shift)) return ab;
+  const min = cfg.ability.min;
+  const max = cfg.ability.max;
+  const out = {};
+  for (const k of Object.keys(ab)) {
+    const d = Number(shift[k]);
+    out[k] = Number.isFinite(d) && d !== 0 ? Math.round(clamp(ab[k] + d, min, max)) : ab[k];
+  }
+  return out;
+}
+
 /** ランク文字（A〜G、全角も可）を精神の数値へ変換する */
 export function gradeToMental(grade) {
   if (!grade) return 55;
@@ -343,6 +356,7 @@ export function convertRoster({ teamHtmls, birthdates = [], meta, cfg = CONFIG }
   const knownKinds = cfg.league.pitches.kinds;
   const pitchMap = meta.pitchMap || {};
   const overrides = meta.overrides || [];
+  const abilityShift = meta.abilityShift || null;
   const idSets = {
     skillIdSet: new Set(cfg.skills.defs.map((d) => d.id)),
     tendencyIdSet: new Set(((cfg.tendencies && cfg.tendencies.defs) || []).map((d) => d.id)),
@@ -361,6 +375,7 @@ export function convertRoster({ teamHtmls, birthdates = [], meta, cfg = CONFIG }
   const pMentalKey = meta.mentalSkill?.p || findMappedKey(meta.skillMap?.p?.grade, "grit");
 
   const report = {
+    abilityShift: abilityShift ? { ...abilityShift } : {},
     teamCounts: [],
     pitchSubstitutions: {},
     pitchCollisions: [],
@@ -460,6 +475,8 @@ export function convertRoster({ teamHtmls, birthdates = [], meta, cfg = CONFIG }
           mental,
         };
       }
+
+      ab = applyAbilityShift(ab, abilityShift, cfg);
 
       let age = ageOnAprilFirst(birth, baseYear);
       if (age == null) {
