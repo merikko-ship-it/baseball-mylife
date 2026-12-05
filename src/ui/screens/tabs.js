@@ -13,6 +13,7 @@ import { showExport, importDialog } from "./title.js";
 import { skillTable, tendencyTable } from "../skillview.js";
 import { PAPER_NAME, issueList } from "../../core/newspaper.js";
 import { potentialCard } from "./home.js";
+import { pitchChart } from "../pitchView.js";
 import { rivalsView } from "./rivals.js";
 import { statusLabel } from "../../core/hero/trust.js";
 import { canHoldMeeting, meetingPeriodLabel } from "../../core/hero/meeting.js";
@@ -123,6 +124,7 @@ export function statsScreen(app, params) {
     const sub = params.sub === "skills" ? "skills" : "pot";
     body.push(seg([["pot", "伸びしろ"], ["skills", "特能・傾向"]], sub, (v) => go({ sub: v })));
     if (sub === "pot") {
+      if (p.role === "p") body.push(card("🌀 変化球", pitchChart(p)));
       body.push(potentialCard(p));
       const pl = p.life.practiceLog || { count: 0, great: 0, insight: 0, teach: 0 };
       body.push(card("🏋️ 練習の記録",

@@ -5,12 +5,16 @@ import { weekLabel, weekInfo } from "../../core/calendar.js";
 import { heroOf } from "../../core/career.js";
 import { runWeeks, batchTotals } from "../../core/batch.js";
 import { duelCard } from "./rivals.js";
-import { abilityName, gameLine, money, appeared, isPitchStats, eraText, ACTION_ICON, ACTION_SHORT, NEWS_ICON } from "../format.js";
+import { abilityName, rank, gameLine, money, appeared, isPitchStats, eraText, ACTION_ICON, ACTION_SHORT, NEWS_ICON } from "../format.js";
+import { velocityKmh } from "../../core/hero/abilities.js";
 
 /** 行動を選ぶ画面から：まとめて進めて、まとめの画面へ */
 export async function runBatch(app, choice, n) {
   const G = app.S.G, p = heroOf(G);
-  const before = { trust: p.life.trust, money: p.life.money, ab: { ...p.ab }, year: G.L.year, week: G.week };
+  const before = {
+    trust: p.life.trust, money: p.life.money, ab: { ...p.ab }, year: G.L.year, week: G.week,
+    pitches: p.role === "p" && Array.isArray(p.pitches) ? p.pitches.map((x) => ({ name: x.name, lv: x.lv })) : null,
+  };
   let res;
   try { res = runWeeks(G, choice, n); } catch (e) { await alertDialog(String(e.message)); app.refresh(); return; }
   const totals = batchTotals(G, res, before);
@@ -75,12 +79,31 @@ export function batchScreen(app) {
   if (news.length > 3) body.push(h("details", { class: "more-news" }, h("summary", {}, `ほか${news.length - 3}件のできごと`), ...news.slice(3).map(banner)));
 
   // 伸びた能力
-  const gains = Object.keys(totals.gains).filter((k) => Math.floor(p.ab[k] + 1e-9) > Math.floor(before.ab[k] + 1e-9) || totals.gains[k] > 0.05);
+  const gains = Object.keys(totals.gains).filter((k) => {
+    if (p.role === "p" && k === "velocity") return velocityKmh(p.ab.velocity) > velocityKmh(before.ab.velocity) || totals.gains.velocity > 0.05;
+    return Math.floor(p.ab[k] + 1e-9) > Math.floor(before.ab[k] + 1e-9) || totals.gains[k] > 0.05;
+  });
   body.push(card(`📈 ${weeks.length}週の成果`,
     gains.length
-      ? h("div", { class: "abilities-gain" }, gains.map((k) => {
+      ? h("div", { class: "abilities-gain" }, gains.flatMap((k) => {
+        if (p.role === "p" && k === "velocity") {
+          const b = velocityKmh(before.ab.velocity), a = velocityKmh(p.ab.velocity);
+          return [h("div", { class: "gain" }, `${abilityName(k)} ${a > b ? `+${a - b}km/h` : ""}`, h("span", { class: "muted small", style: "font-weight:400;margin-left:6px" }, a > b ? `（${b} → ${a}km/h）` : "（次の+1km/hに近づいた）"))];
+        }
+        if (p.role === "p" && k === "breaking") {
+          const bMap = new Map((before.pitches || []).map((x) => [x.name, x.lv]));
+          const moved = (p.pitches || []).filter((x) => bMap.has(x.name) && x.lv > bMap.get(x.name) + 1e-4);
+          if (moved.length) {
+            return moved.map((x) => {
+              const bInt = Math.floor(bMap.get(x.name) + 1e-9), aInt = Math.floor(x.lv + 1e-9);
+              return h("div", { class: "gain" }, `${x.name} ${aInt > bInt ? `+${aInt - bInt}` : ""}`, h("span", { class: "muted small", style: "font-weight:400;margin-left:6px" }, aInt > bInt ? `（${bInt} → ${aInt}）` : "（次の+1に近づいた）"));
+            });
+          }
+          const rB = rank(before.ab.breaking), rA = rank(p.ab.breaking);
+          return [h("div", { class: "gain" }, `${abilityName(k)}`, h("span", { class: "muted small", style: "font-weight:400;margin-left:6px" }, rA !== rB ? `（${rB} → ${rA}）` : `（${rA}・向上）`))];
+        }
         const b = Math.floor(before.ab[k] + 1e-9), a = Math.floor(p.ab[k] + 1e-9);
-        return h("div", { class: "gain" }, `${abilityName(k)} ${a > b ? `+${a - b}` : ""}`, h("span", { class: "muted small", style: "font-weight:400;margin-left:6px" }, a > b ? `（${b} → ${a}）` : "（次の+1に近づいた）"));
+        return [h("div", { class: "gain" }, `${abilityName(k)} ${a > b ? `+${a - b}` : ""}`, h("span", { class: "muted small", style: "font-weight:400;margin-left:6px" }, a > b ? `（${b} → ${a}）` : "（次の+1に近づいた）"))];
       }))
       : h("p", { class: "muted small" }, "能力は伸びなかった"),
     sumLine(weeks),

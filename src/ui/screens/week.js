@@ -12,20 +12,24 @@ import {
 import { CONFIG } from "../../core/config.js";
 import { weekLabel } from "../../core/calendar.js";
 import { heroOf, startWeek, nextGame, finishWeek, weekIsWatchable, chooseRetire } from "../../core/career.js";
-import { abilityName, statusName, conditionName, team, teamShort, gameLine, batLine, shortLine, leagueName, f3, money, appeared, isPitchStats, ACTION_ICON, CONDITION_ICON, STATUS_ICON, NEWS_ICON } from "../format.js";
+import { abilityName, rank, statusName, conditionName, team, teamShort, gameLine, batLine, shortLine, leagueName, f3, money, appeared, isPitchStats, ACTION_ICON, CONDITION_ICON, STATUS_ICON, NEWS_ICON } from "../format.js";
 import { avatar } from "../avatar.js";
 import { personFace } from "../people.js";
 import { duelCard } from "./rivals.js";
 import { lineOps, statusLabel } from "../../core/hero/trust.js";
 import { atCap as isAtCap } from "../../core/hero/slot.js";
+import { velocityKmh } from "../../core/hero/abilities.js";
+import { velocityDeltaKmh, velocityNextKmhProgress, pitchMeter } from "../pitchView.js";
 
 // ---------------------------------------------------------------- 週の流れ
 
 /** 行動を決めて週を始める */
 export function beginWeek(app, choice) {
   const G = app.S.G;
+  const p = heroOf(G);
+  const pitchesBefore = p.role === "p" && Array.isArray(p.pitches) ? p.pitches.map((x) => ({ name: x.name, lv: x.lv })) : null;
   const rep = startWeek(G, choice);
-  app.S.flow = { choice, rep, played: null, summary: null };
+  app.S.flow = { choice, rep, pitchesBefore, played: null, summary: null };
   afterPractice(app);
 }
 
@@ -71,14 +75,69 @@ function noGainText(rep) {
 
 /**
  * 伸びの1行。「ミート 62 → 63」のように結果を出し、その下に「次の+1まで」の進み具合のバーを出す
+ * 投手の球速は km/h、変化球は球種名と変化量＋単一メーターを出す
  */
-function gainLine(k, v, p, rep = null) {
+function gainLine(k, v, p, rep = null, pitchesBefore = null) {
   const now = p.ab[k];
-  const before = Math.floor(now - v + 1e-9), after = Math.floor(now + 1e-9);
   const full = now >= p.pot[k] - 1e-9; // 本当の伸びしろの上限
   const maxReached = full || now >= CONFIG.ability.max - 1e-9;
   const atCap = full || isAtCap(p, k); // 今の上限（年齢とともに広がる）
   const capText = full ? "伸びしろの上限" : "今の上限（年齢とともに広がる）";
+
+  if (p.role === "p" && k === "velocity") {
+    const beforeKmh = velocityKmh(now - v), afterKmh = velocityKmh(now);
+    const head = afterKmh > beforeKmh
+      ? h("div", { class: "gain-head" },
+        h("span", { class: "gain" }, `${abilityName(k)} ${beforeKmh} → ${afterKmh}km/h`),
+        h("span", { class: "gain-delta" }, `+${afterKmh - beforeKmh}km/h`))
+      : h("div", { class: "gain-head" },
+        h("span", { class: "gain-stay" }, `${abilityName(k)} ${afterKmh}km/h`));
+    const { pct } = velocityNextKmhProgress(now);
+    const bar = maxReached
+      ? h("div", { class: "gain-bar-row muted small" }, capText)
+      : h("div", { class: "gain-bar-row" },
+        h("span", { class: "gain-bar", "aria-label": `次の+1km/h まで ${pct}%` }, h("span", { style: `width:${pct}%` })),
+        h("span", { class: "muted small" }, atCap ? `${capText}（${pct}%）` : `次の+1km/h まで ${pct}%`));
+    return h("div", { class: "gain-item" }, head, bar);
+  }
+
+  if (p.role === "p" && k === "breaking") {
+    const pitches = Array.isArray(p.pitches) ? p.pitches : [];
+    if (!pitches.length) {
+      return h("div", { class: "gain-item" },
+        h("div", { class: "gain-head" }, h("span", { class: "gain-stay" }, `${abilityName(k)} ${rank(now)}`)),
+        maxReached ? h("div", { class: "gain-bar-row muted small" }, capText) : null);
+    }
+    const beforeMap = new Map((pitchesBefore || []).map((x) => [x.name, x.lv]));
+    let target = (rep && rep.pitch && pitches.find((x) => x.name === rep.pitch)) || pitches.slice().sort((a, b) => b.lv - a.lv)[0];
+    if (pitchesBefore && target && (beforeMap.get(target.name) ?? target.lv) >= target.lv - 1e-9) {
+      const moved = pitches.find((x) => (beforeMap.get(x.name) ?? x.lv) < x.lv - 1e-9);
+      if (moved) target = moved;
+    }
+    const afterLv = target.lv;
+    const beforeLv = beforeMap.has(target.name) ? beforeMap.get(target.name) : afterLv;
+    const beforeInt = Math.floor(beforeLv + 1e-9);
+    const afterInt = Math.floor(afterLv + 1e-9);
+    const head = afterInt > beforeInt
+      ? h("div", { class: "gain-head" },
+        h("span", { class: "gain" }, `${target.name} ${beforeInt} → ${afterInt}`),
+        h("span", { class: "gain-delta" }, `+${afterInt - beforeInt}`))
+      : h("div", { class: "gain-head" },
+        h("span", { class: "gain-stay" }, `${target.name} ${afterInt}`));
+    const lvFrac = Math.min(0.99, Math.max(0, afterLv - afterInt));
+    const lvPct = Math.round(lvFrac * 100);
+    const lvMax = afterLv >= 7 - 1e-9;
+    const bar = lvMax
+      ? h("div", { class: "gain-bar-row muted small" }, "最大（7）")
+      : maxReached
+        ? h("div", { class: "gain-bar-row muted small" }, capText)
+        : h("div", { class: "gain-bar-row" },
+          h("span", { class: "gain-bar", "aria-label": `次の+1まで ${lvPct}%` }, h("span", { style: `width:${lvPct}%` })),
+          h("span", { class: "muted small" }, atCap ? `${capText}（${lvPct}%）` : `次の+1まで ${lvPct}%`));
+    return h("div", { class: "gain-item" }, head, pitchMeter(target, { teamId: p.teamId, hand: p.hand }), bar);
+  }
+
+  const before = Math.floor(now - v + 1e-9), after = Math.floor(now + 1e-9);
   const head = after > before
     ? h("div", { class: "gain-head" },
       h("span", { class: "gain" }, `${abilityName(k)} ${before} → ${after}`),
@@ -325,7 +384,7 @@ export function summaryScreen(app) {
       matePlayer ? avatar(matePlayer, { size: 32, condition: 3 }) : null,
       h("span", { class: "small" }, `${rep.mate.name}と練習${rep.mate.matched ? `（得意！×${rep.mate.mul.toFixed(1)}）` : ""}`)) : null,
     gains.length
-      ? h("div", { class: "gain-list" }, gains.map(([k, v]) => gainLine(k, v, p, rep)))
+      ? h("div", { class: "gain-list" }, gains.map(([k, v]) => gainLine(k, v, p, rep, flow.pitchesBefore)))
       : rep.practiced ? h("p", { class: "muted small" }, noGainText(rep)) : null,
     skillLines,
     rep.taught ? h("div", { class: "practice-teach-row" },
@@ -411,7 +470,14 @@ export function yearEndScreen(app) {
   body.push(h("section", { class: "card info-grid" },
     h("div", {}, h("span", { class: "muted small" }, `⚾ ${y.year}年目 一軍`), h("div", {}, season ? shortLine(season.s) : "—")),
     h("div", {}, h("span", { class: "muted small" }, "🏟️ 二軍"), h("div", {}, season ? shortLine(season.fs) : "—")),
-    loss.length ? h("div", { class: "small", style: "grid-column:1/-1" }, "📉 衰え：", loss.map(([k, v]) => h("span", { class: "down", style: "margin-right:8px" }, `${abilityName(k)} ${Math.round(v * 10) / 10}`))) : null));
+    loss.length ? h("div", { class: "small", style: "grid-column:1/-1" }, "📉 衰え：", loss.map(([k, v]) => {
+      const txt = p.role === "p" && k === "velocity"
+        ? `${abilityName(k)} ${Math.round(velocityDeltaKmh(v) * 10) / 10}km/h`
+        : p.role === "p" && k === "breaking"
+          ? `${abilityName(k)} 低下`
+          : `${abilityName(k)} ${Math.round(v * 10) / 10}`;
+      return h("span", { class: "down", style: "margin-right:8px" }, txt);
+    })) : null));
 
   // 引退・ポスティングの決断
   const decision = !!(y.retire || y.posting);
@@ -476,6 +542,22 @@ export function awakenScreen(app) {
   const fast = app.S.settings.speed === "fast";
   const rows = a.map((c, i) => {
     if (c.pitch) return h("div", { class: "aw-row", style: `animation-delay:${(fast ? 0.3 : 1.4) + i * (fast ? 0.15 : 0.5)}s` }, h("span", {}, "新球種"), h("span", { class: "aw-num done" }, `${c.pitch} ${Math.round(c.lv)}`));
+    if (p.role === "p" && c.key === "breaking") {
+      const rB = rank(c.before), rA = rank(c.after);
+      return h("div", { class: "aw-row", style: `animation-delay:${(fast ? 0.3 : 1.4) + i * (fast ? 0.15 : 0.5)}s` },
+        h("span", {}, c.name),
+        h("span", {}, rA !== rB ? [h("span", { class: "aw-before" }, `${rB} →`), h("span", { class: "aw-num done" }, rA)] : h("span", { class: "aw-num done" }, `${rA} ↑`)));
+    }
+    if (p.role === "p" && c.key === "velocity") {
+      const from = velocityKmh(c.before), to = velocityKmh(c.after);
+      const num = h("span", { class: "aw-num" }, `${from}km/h`);
+      setTimeout(() => {
+        if (from >= to) { num.textContent = `${to}km/h`; num.classList.add("done"); return; }
+        let v = from;
+        const t = setInterval(() => { v++; num.textContent = `${v}km/h`; if (v >= to) { clearInterval(t); num.classList.add("done"); } }, fast ? 20 : 60);
+      }, (fast ? 400 : 1800) + i * (fast ? 200 : 700));
+      return h("div", { class: "aw-row", style: `animation-delay:${(fast ? 0.3 : 1.4) + i * (fast ? 0.15 : 0.5)}s` }, h("span", {}, c.name), h("span", {}, h("span", { class: "aw-before" }, `${from}km/h →`), num));
+    }
     const num = h("span", { class: "aw-num" }, Math.floor(c.before));
     // 数字をくるくる上げる
     setTimeout(() => {

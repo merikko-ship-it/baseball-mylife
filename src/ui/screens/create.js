@@ -12,7 +12,7 @@ const TYPE_TEXT = {
   power: "💪 パワー +8",
   speed: "👟 走力 +8",
   fielding: "🧤 守備力 +8",
-  fastball: "🔥 球速 +8",
+  fastball: "🔥 球速 +3km/h",
   control: "🎯 コントロール +8",
   breaker: "🌀 変化球が1つ多い",
   stamina: "🫁 スタミナ +8",

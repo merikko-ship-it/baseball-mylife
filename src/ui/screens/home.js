@@ -15,7 +15,8 @@ import { meetingPending } from "../../core/hero/meeting.js";
 import { capOf, potOpenRate, atCap } from "../../core/hero/slot.js";
 import { showExport } from "./title.js";
 import { campOptions, chooseCamp } from "../../core/hero/life.js";
-import { heroKeys } from "../../core/hero/abilities.js";
+import { heroKeys, velocityKmh } from "../../core/hero/abilities.js";
+import { formatVelocity, velocityDeltaKmh, breakingLvGain, pitchChart } from "../pitchView.js";
 import { statusLabel } from "../../core/hero/trust.js";
 import { familyTodo, scandalDialog } from "./family.js";
 import { runBatch } from "./batch.js";
@@ -131,16 +132,38 @@ export function potGauge(p, k, cls = "pot-gauge") {
 
 /** 成績 › 自分：能力ごとに、今の値・ゲージ・今の上限まであといくつ */
 export function potentialCard(p) {
+  const isPitcher = p.role === "p";
   const rows = heroKeys(p).map((k) => {
     const left = Math.floor(capOf(p, k) + 1e-9) - abil(p.ab[k]);
     const full = p.ab[k] >= p.pot[k] - 1e-9;
     const opening = p.potBase && potOpenRate(p) < 1;
-    const note = left > 0 ? `あと+${left}` : full ? "上限" : opening ? "今の上限" : "上限";
-    return h("div", { class: "pot-row" },
-      h("span", { class: "pot-name" }, abilityName(k)),
-      h("span", { class: "pot-num" }, abil(p.ab[k])),
+    let nameEl = abilityName(k);
+    let numEl = abil(p.ab[k]);
+    let note = left > 0 ? `あと+${left}` : full ? "上限" : opening ? "今の上限" : "上限";
+    let noteAccent = left > 0;
+
+    if (isPitcher && k === "velocity") {
+      const capKmh = velocityKmh(capOf(p, k));
+      const curKmh = velocityKmh(p.ab[k]);
+      const leftKmh = capKmh - curKmh;
+      const rawLeft = capOf(p, k) - p.ab[k];
+      numEl = formatVelocity(p.ab[k]);
+      note = full ? "上限" : leftKmh > 0 ? `あと+${leftKmh}km/h` : rawLeft > 0.05 ? "あと少し" : opening ? "今の上限" : "上限";
+      noteAccent = !full && (leftKmh > 0 || rawLeft > 0.05);
+    } else if (isPitcher && k === "breaking") {
+      const curR = rank(p.ab[k]);
+      const capR = rank(capOf(p, k));
+      numEl = h("span", { class: `rank rank-${curR}` }, curR);
+      note = full ? "上限" : left > 0 ? (capR !== curR ? `→ ${capR}` : "余地あり") : opening ? "今の上限" : "上限";
+    } else if (isPitcher && k === "control") {
+      nameEl = "制球";
+    }
+
+    return h("div", { class: isPitcher ? "pot-row is-pitcher" : "pot-row" },
+      h("span", { class: "pot-name" }, nameEl),
+      h("span", { class: isPitcher && k === "velocity" ? "pot-num kmh" : "pot-num" }, numEl),
       potGauge(p, k, "pot-gauge big"),
-      h("span", { class: "pot-left" + (left > 0 ? "" : " muted") }, note));
+      h("span", { class: "pot-left" + (noteAccent ? "" : " muted") }, note));
   });
   const opening = p.potBase && potOpenRate(p) < 1;
   return card("📈 能力と伸びしろ", rows,
@@ -153,6 +176,24 @@ export function potentialCard(p) {
 const GRID_NAME = { control: "制球" };
 
 export function abilityGrid(p) {
+  if (p.role === "p") {
+    const keys = ["velocity", "control", "stamina", "mental"];
+    const grid = h("div", { class: "abilities abilities-pitcher" }, keys.map((k) => {
+      if (k === "velocity") {
+        return h("div", { class: "ability" },
+          h("span", { class: "name" }, abilityName(k)),
+          h("span", { class: "num kmh" }, formatVelocity(p.ab[k])),
+          potGauge(p, k));
+      }
+      const r = rank(p.ab[k]);
+      return h("div", { class: "ability" },
+        h("span", { class: "name" }, GRID_NAME[k] || abilityName(k)),
+        h("span", { class: `rank rank-${r}` }, r),
+        h("span", { class: "num" }, abil(p.ab[k])),
+        potGauge(p, k));
+    }));
+    return [grid, h("div", { class: "pitch-chart-section" }, pitchChart(p))];
+  }
   return h("div", { class: "abilities" }, heroKeys(p).map((k) => {
     const r = rank(p.ab[k]);
     return h("div", { class: "ability" },
@@ -264,6 +305,15 @@ function formatGainText(G, p, actionId, opts = {}, compact = false) {
   return entries.map(([k, v]) => {
     const label = compact ? (SHORT_ABIL[k] || abilityName(k)) : abilityName(k);
     if (atCap(p, k) && v < 0.05) return compact ? `${label}上限` : `${label} 上限`;
+    if (p && p.role === "p" && k === "velocity") {
+      const kmh = velocityDeltaKmh(v);
+      return compact ? `${label}+${kmh.toFixed(1)}km/h` : `${label} +${kmh.toFixed(1)}km/h`;
+    }
+    if (p && p.role === "p" && k === "breaking") {
+      const lvG = breakingLvGain(p, v);
+      const topPitch = Array.isArray(p.pitches) && p.pitches.length ? p.pitches.slice().sort((a, b) => b.lv - a.lv)[0].name : null;
+      return compact ? `${label}+${lvG.toFixed(1)}` : `${topPitch || "変化量"} +${lvG.toFixed(1)}`;
+    }
     const val = `+${v.toFixed(1)}`;
     return compact ? `${label}${val}` : `${label} ${val}`;
   }).join(compact ? " " : "・");
@@ -429,12 +479,16 @@ export function actionsScreen(app) {
       const box = h("div", { class: "choices" });
       for (const k of heroKeys(p)) {
         const gainVal = expectedGain(G, a.id, practiceOptsFor(a.id, k))[k];
+        const subGain = gainVal == null ? null
+          : p.role === "p" && k === "velocity" ? `+${velocityDeltaKmh(gainVal).toFixed(1)}km/h`
+          : p.role === "p" && k === "breaking" ? `+${breakingLvGain(p, gainVal).toFixed(1)}`
+          : `+${gainVal.toFixed(1)}`;
         const b = h("button", { class: "choice", type: "button", "aria-pressed": String(sel.target === k), onclick: () => {
           sel.target = k;
           renderDetail();
           renderExtras();
           refreshTilePreview();
-        } }, abilityName(k), gainVal != null ? h("span", { class: "sub" }, `+${gainVal.toFixed(1)}`) : null);
+        } }, abilityName(k), subGain != null ? h("span", { class: "sub" }, subGain) : null);
         box.append(b);
       }
       extras.append(h("div", { class: "cta-extra" }, h("div", { class: "small muted" }, "どの能力を鍛える？"), box));
@@ -492,7 +546,7 @@ export function actionsScreen(app) {
           avatar(c.player, { size: 44, condition: 3 }),
           h("div", { class: "mate-info" },
             h("div", { class: "mate-top" }, h("strong", {}, c.name), h("span", { class: "chip gray mate-kind" }, c.label)),
-            h("div", { class: "muted small mate-sub" }, `得意：${abilityName(c.bestKey)} ${Math.floor(c.bestVal)}・親密度 ${Math.round(c.affinity)}`)),
+            h("div", { class: "muted small mate-sub" }, `得意：${abilityName(c.bestKey)} ${c.player && c.player.role === "p" && c.bestKey === "velocity" ? formatVelocity(c.bestVal) : c.player && c.player.role === "p" && c.bestKey === "breaking" ? rank(c.bestVal) : Math.floor(c.bestVal)}・親密度 ${Math.round(c.affinity)}`)),
           h("div", { class: "mate-badge" },
             match.matched
               ? h("span", { class: "mate-match" }, `得意！×${match.mul.toFixed(1)}`)

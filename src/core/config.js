@@ -916,9 +916,13 @@ export const CONFIG = {
     // 投手の球種（第2弾 N1）。ストレートのほかに変化球を1〜5つ、変化量1〜7で持つ
     pitches: {
       kinds: {
-        スライダー: { group: "side" }, カットボール: { group: "side" }, シュート: { group: "side" },
-        フォーク: { group: "drop" }, チェンジアップ: { group: "drop" }, シンカー: { group: "drop" },
-        カーブ: { group: "slow" },
+        スライダー: { group: "side", dir: "R", short: "スラ" },
+        カットボール: { group: "side", dir: "UR", short: "カッ" },
+        シュート: { group: "side", dir: "L", short: "シュ" },
+        フォーク: { group: "drop", dir: "D", short: "フォ" },
+        チェンジアップ: { group: "drop", dir: "D", short: "チェ" },
+        シンカー: { group: "drop", dir: "DL", short: "シン" },
+        カーブ: { group: "slow", dir: "DR", short: "カー" },
       },
       // 能力の「変化球」＝ base ＋ per ×（変化量の重みつき合計。大きい球種から順に weights の重み）
       derive: { base: 21, per: 5, weights: [1, 0.8, 0.6, 0.45, 0.35] },
