@@ -70,7 +70,7 @@ export function createHero(L, rng, o, cfg = CONFIG) {
   if (rng.chance(0.2)) p.skills[rng.pick(cfg.skills.defs.filter((d) => d.kind === "minus" && forRole(d, role))).id] = true;
   p.tendencies = {};
 
-  p.name = o.name || "主人公";
+  p.name = (o.name && String(o.name).trim()) || "主人公";
   p.gender = gender;
   const baseLook = lookFromSeed(p.id, { gender, age, role }, cfg);
   p.look = o.look ? normalizeLook({ ...o.look, gender }, baseLook, cfg) : baseLook;

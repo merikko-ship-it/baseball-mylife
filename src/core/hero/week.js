@@ -7,7 +7,7 @@ import { slotLuck, tierProbabilities, greatChance, normalBaseValue, practiceGain
 import { practiceCue, injuryMul, recoveryBonus, conditionSwingMul } from "../league/skills.js";
 import { heroKeys, addAbility, learnPitch, learnablePitches } from "./abilities.js";
 import { restMul, playBonus, keepMotivationMul, lifeInjuryMul, lifeGrowthMul, lifeDeclineMul, lifeHealMul, lifeRecovery, gearBonus, campGrowthMul, campInjuryMul, clinicOk, holdClinic } from "./life.js";
-import { partnerOf, isMarried, goOnDate, familyRestBonus, familyKeepMul } from "./family.js";
+import { partnerOf, isMarried, dateOptions, goOnDate, familyRestBonus, familyKeepMul } from "./family.js";
 import { goGamble } from "./scandal.js";
 import { mateBestKey, mateMatch, addMateAffinity, tryTeachSkill, isMateRival, applyRivalPracticeGain } from "./mates.js";
 
@@ -44,6 +44,8 @@ export function availableActions(p, week, cfg = CONFIG) {
       if (a.id === "rest") { hidden = false; reason = null; }
       else if (a.injuryOk && !hidden) reason = life.money < a.cost[1] ? "お金が足りない" : null;
       else if (!hidden) reason = "ケガで休養中";
+    } else if (!hidden && !reason && a.love === "date") {
+      if (!dateOptions(p, cfg).some((o) => o.ok)) reason = "お金が足りない";
     } else if (!hidden && !reason && a.cost && life.money < (a.gamble ? a.cost[0] : a.cost[1])) reason = "お金が足りない"; // 競馬・競艇はいちばん安い賭けができればよい
     if (!hidden && !reason && a.grows === "newPitch" && (!learnablePitches(p, cfg).length || (p.pitches || []).length >= cfg.heroPitch.learn.max)) reason = "変化球はこれ以上覚えられない";
     return { action: a, ok: !hidden && !reason, reason: reason || (hidden ? "この時期は選べない" : null), hidden };
@@ -244,6 +246,7 @@ export function practiceWeek(p, rng, o, cfg = CONFIG) {
     const d = goOnDate(p, o.place, rng, cfg);
     rep.cost = d.cost;
     rep.place = d.place;
+    rep.date = { place: d.place, reaction: d.reaction, gain: d.gain, affinityBefore: d.affinityBefore, affinityAfter: d.affinityAfter };
     life.money -= rep.cost;
     rep.lifeNews = [...(rep.lifeNews || []), ...d.news];
   } else

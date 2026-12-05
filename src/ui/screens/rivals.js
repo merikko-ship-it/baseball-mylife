@@ -8,9 +8,9 @@ import { heroRivals, rivalPlayer, renameRival, h2hText, catName, catValue, raceL
 import { teamShort, f3, itemIcon } from "../format.js";
 import { avatar } from "../avatar.js";
 import { peekName, linkPlayerNames } from "../peek.js";
+import { familyName } from "../../core/names.js";
 
 const EV_NAME = { "1B": "ヒット", "2B": "二塁打", "3B": "三塁打", HR: "ホームラン", BB: "四球", K: "三振", OUT: "凡退", ROE: "エラーで出塁", SAC: "犠打", SF: "犠牲フライ", BUNT_HIT: "バントヒット", BUNT_FAIL: "バント失敗", DP: "併殺打", GIDP: "併殺打" };
-const family = (name) => String(name).split(" ")[0];
 
 /** 今季の成績を1行に */
 function seasonText(p) {
@@ -70,7 +70,7 @@ export function rivalsView(app, G) {
       if (years.length) rows.push(h("p", { class: "muted small", style: "margin:2px 0 0" }, years.map((y) => `${y}年目 ${h2hText(r.years[y])}`).join("／")));
       rows.push(h("p", { class: "muted small", style: "margin:4px 0 0" }, hero.role === "p" ? "（ライバルの打撃成績。一軍の公式戦とポストシーズン）" : "（一軍の公式戦とポストシーズン）"));
     } else if (p) {
-      rows.push(h("p", { class: "small", style: "margin:8px 0 0" }, h("strong", {}, `今季の${catName(r.cat)}：自分 ${catValue(r.cat, hero.s)} ／ `, peekName(p.id, family(r.name)), ` ${catValue(r.cat, p.s)}`)));
+      rows.push(h("p", { class: "small", style: "margin:8px 0 0" }, h("strong", {}, `今季の${catName(r.cat)}：自分 ${catValue(r.cat, hero.s)} ／ `, peekName(p.id, familyName(r.name)), ` ${catValue(r.cat, p.s)}`)));
     }
     out.push(card(head, ...rows));
   }
@@ -126,5 +126,5 @@ export function raceCell(app, G) {
   if (!x) return null;
   return h("button", { class: "grid-link", type: "button", onclick: () => app.go("stats", { view: "rivals" }) },
     h("span", { class: "small link" }, `⚔️ ${x.catName}争い ›`),
-    h("div", {}, `自分 ${x.me} ／ ${family(x.name)} ${x.them}`));
+    h("div", {}, `自分 ${x.me} ／ ${familyName(x.name)} ${x.them}`));
 }

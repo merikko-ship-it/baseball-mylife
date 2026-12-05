@@ -5,6 +5,7 @@ import { newCareer, heroOf } from "../../core/career.js";
 import { classForAge } from "../../core/hero/create.js";
 import { forteEligibleKeys, abilityLabel, formatForteSummary, normalizeForte } from "../../core/hero/abilities.js";
 import { lookFromSeed, normalizeLook } from "../../core/look.js";
+import { familyName, givenName, joinName } from "../../core/names.js";
 import { team, money } from "../format.js";
 import { avatar } from "../avatar.js";
 import { sceneView } from "../scene.js";
@@ -136,7 +137,7 @@ function forteCard(d) {
     summary);
 }
 
-function lookCard(d, nameInput) {
+function lookCard(d, givenInput) {
   const L = CONFIG.look;
   const previewBox = h("div", { class: "look-preview" });
   const tabBar = h("div", { class: "seg", role: "group" });
@@ -275,7 +276,7 @@ function lookCard(d, nameInput) {
       d.gender = v;
       const base = lookFromSeed(`create-${d.lookSeq || 1}`, { gender: v, role: d.role });
       d.look = normalizeLook({ ...d.look, gender: v, beard: v === "female" ? "none" : d.look.beard }, base);
-      nameInput.placeholder = v === "female" ? "例：山田 陽菜" : "例：山田 太郎";
+      givenInput.placeholder = v === "female" ? "例：陽菜" : "例：太郎";
       renderPreview();
       renderTabBody();
     },
@@ -297,8 +298,11 @@ function lookCard(d, nameInput) {
 }
 
 export function createScreen(app) {
-  const d = app.S.newHero || (app.S.newHero = { role: "f", name: "", pos: "遊撃手", hand: "右投右打", type: "contact", pitches: [], forte: { strong: [], weak: [] }, gender: "male", lookSeq: 1 });
+  const d = app.S.newHero || (app.S.newHero = { role: "f", name: "", familyName: "", givenName: "", pos: "遊撃手", hand: "右投右打", type: "contact", pitches: [], forte: { strong: [], weak: [] }, gender: "male", lookSeq: 1 });
   d.role = d.role || "f";
+  if (d.familyName === undefined) d.familyName = familyName(d.name);
+  if (d.givenName === undefined) d.givenName = givenName(d.name);
+  d.name = joinName(d.familyName, d.givenName);
   d.forte = normalizeForte(d.forte, d.role);
   d.gender = d.gender === "female" ? "female" : "male";
   d.lookSeq = d.lookSeq || 1;
@@ -308,17 +312,20 @@ export function createScreen(app) {
   d.look = d.look ? normalizeLook({ ...d.look, gender: d.gender }, baseLook) : baseLook;
 
   const pit = d.role === "p";
-  const name = h("input", { class: "input", type: "text", maxLength: 10, value: d.name, placeholder: d.gender === "female" ? "例：山田 陽菜" : "例：山田 太郎", autocomplete: "off", oninput: (e) => { d.name = e.target.value; } });
-  const err = h("p", { class: "down small", hidden: true }, "名前を入れてください（10文字まで）");
+  const familyInput = h("input", { class: "input", type: "text", maxLength: 6, value: d.familyName, placeholder: "例：山田", autocomplete: "off", oninput: (e) => { d.familyName = e.target.value; d.name = joinName(d.familyName, d.givenName); } });
+  const givenInput = h("input", { class: "input", type: "text", maxLength: 6, value: d.givenName, placeholder: d.gender === "female" ? "例：陽菜" : "例：太郎", autocomplete: "off", oninput: (e) => { d.givenName = e.target.value; d.name = joinName(d.familyName, d.givenName); } });
+  const err = h("p", { class: "down small", hidden: true }, "苗字と名前をどちらも入れてください（各6文字まで）");
   const types = pit ? CONFIG.pitcherTypes : CONFIG.heroTypes;
   if (!types.some((t) => t.id === d.type)) d.type = types[0].id;
   const picker = pit ? pitchPicker(d) : null;
   return {
     title: "選手を作る",
     body: [
-      lookCard(d, name),
+      lookCard(d, givenInput),
       card(null,
-        h("label", { class: "field" }, h("span", {}, "名前"), name),
+        h("div", { class: "name-fields" },
+          h("label", { class: "field" }, h("span", {}, "苗字"), familyInput),
+          h("label", { class: "field" }, h("span", {}, "名前"), givenInput)),
         h("div", { class: "field" }, h("span", {}, "野手か投手か"),
           choiceGroup([{ value: "f", label: "🧤 野手" }, { value: "p", label: "⚾ 投手" }], d.role, (v) => { if (v !== d.role) { d.role = v; d.forte = { strong: [], weak: [] }; app.refresh(); } }, "choices two")),
         pit ? null : h("div", { class: "field" }, h("span", {}, "ポジション"),
@@ -333,8 +340,14 @@ export function createScreen(app) {
       h("div", { class: "btn-row wide-right" },
         button("もどる", () => app.go("slots", { mode: "new" }), "btn secondary"),
         button("ドラフト会議へ", () => {
-          d.name = d.name.trim();
-          if (!d.name || d.name.length > 10) { err.hidden = false; name.focus(); return; }
+          const fam = String(d.familyName || "").replace(/[\s\u3000]+/g, "");
+          const giv = String(d.givenName || "").replace(/[\s\u3000]+/g, "");
+          if (!fam || fam.length > 6) { err.hidden = false; familyInput.focus(); return; }
+          if (!giv || giv.length > 6) { err.hidden = false; givenInput.focus(); return; }
+          err.hidden = true;
+          d.familyName = fam;
+          d.givenName = giv;
+          d.name = `${fam} ${giv}`;
           app.go("draft");
         })),
     ],

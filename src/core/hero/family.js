@@ -1,8 +1,10 @@
 // 交際・結婚・家族（第2弾 L3）。イベント中心で軽め。DOM は使わない。数値は config の life.love と life.family
 //   出会い（年に1〜2回の知らせ）→ 会う → デートで親密度 → 交際 → プロポーズ（指輪）→ 結婚式 → 子ども
 import { CONFIG } from "../config.js";
+import { Rng } from "../rng.js";
 import { weekInfo } from "../calendar.js";
 import { SURNAMES, PARTNER_NAMES, CHILD_NAMES } from "../league/names.js";
+import { familyName } from "../names.js";
 import { addFans, addImage } from "./life.js";
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -37,8 +39,9 @@ export function weeklyFamily(G, rep, rng, cfg = CONFIG) {
   if (!isMarried(p) && !life.partner && !life.meetOffer && p.age >= V.meetMinAge && rng.chance(V.meetChance)) {
     const kind = rng.pick(V.kinds), trait = rng.pick(V.traits);
     const name = `${rng.pick(SURNAMES)} ${rng.pick(PARTNER_NAMES)}`;
-    life.meetOffer = { name, kind: kind.id, trait: trait.id };
-    news.push({ type: "love", text: kind.text.replace("{name}", name.split(" ")[0]) });
+    const { favorite, dislike } = pickDatePrefs(`love-pref-${G.seed}-${L.year}-${G.week}-${name}`, trait.id, cfg);
+    life.meetOffer = { name, kind: kind.id, trait: trait.id, favorite, dislike };
+    news.push({ type: "love", text: kind.text.replace("{name}", familyName(name)) });
   }
   // ---- 交際：デートしない週が続くと親密度が下がる ----
   const x = life.partner;
@@ -86,12 +89,99 @@ export function weeklyFamily(G, rep, rng, cfg = CONFIG) {
 
 // ---------------------------------------------------------------- 出会い・デート
 
+/** 出会った人のデートの好み（好き1つ・苦手1つ）をシードから決める */
+export function pickDatePrefs(seedKey, traitId, cfg = CONFIG) {
+  const V = LV(cfg);
+  const rng = Rng.fromSeed(seedKey);
+  const trait = traitDef(traitId, cfg);
+  const pool = new Set(Array.isArray(trait?.likePool) ? trait.likePool : trait?.likes ? [trait.likes] : []);
+  const bias = V.likeBiasWeight || 3;
+  const weights = V.dates.map((d) => (pool.has(d.id) ? bias : 1));
+  const favorite = (V.dates[rng.weighted(weights)] || V.dates[0]).id;
+  const others = V.dates.filter((d) => d.id !== favorite);
+  const dislike = (others.length ? rng.pick(others) : V.dates[0]).id;
+  return { favorite, dislike };
+}
+
+/** 交際相手・出会い候補に好き・苦手・行った場所の記録がなければ補完する（古いセーブ互換） */
+export function ensurePartnerPrefs(x, cfg = CONFIG) {
+  if (!x || typeof x !== "object") return x;
+  const V = LV(cfg);
+  const ids = V.dates.map((d) => d.id);
+  if (!ids.includes(x.favorite)) {
+    const traitLike = traitDef(x.trait, cfg)?.likes;
+    x.favorite = ids.includes(traitLike)
+      ? traitLike
+      : Rng.fromSeed(`love-fav-${x.name || ""}-${x.kind || ""}-${x.trait || ""}`).pick(ids);
+  }
+  if (!ids.includes(x.dislike) || x.dislike === x.favorite) {
+    const others = ids.filter((id) => id !== x.favorite);
+    x.dislike = others.length
+      ? Rng.fromSeed(`love-dis-${x.name || ""}-${x.kind || ""}-${x.trait || ""}`).pick(others)
+      : x.favorite;
+  }
+  if (!Array.isArray(x.visited)) x.visited = [];
+  return x;
+}
+
+/** デートの行き先が解放されているか */
+export function dateUnlockStatus(partner, date, cfg = CONFIG) {
+  if (!partner || !date) return { unlocked: false, reason: null };
+  const u = date.unlock;
+  if (!u) return { unlocked: true, reason: null };
+  const isDating = partner.stage === "dating" || partner.stage === "engaged";
+  if (u.stage === "dating") {
+    if (!isDating) return { unlocked: false, reason: u.label };
+    if (u.minWeeks != null && (partner.weeks || 0) < u.minWeeks) return { unlocked: false, reason: u.label };
+    return { unlocked: true, reason: null };
+  }
+  if (u.minAffinity != null) {
+    if (isDating || (partner.affinity || 0) >= u.minAffinity) return { unlocked: true, reason: null };
+    return { unlocked: false, reason: u.label };
+  }
+  return { unlocked: true, reason: null };
+}
+
+/** デート先の選択肢一覧（解放状態・費用・一度行ったかの印つき） */
+export function dateOptions(p, cfg = CONFIG) {
+  const x = partnerOf(p);
+  if (!x) return [];
+  ensurePartnerPrefs(x, cfg);
+  const money = p.life?.money || 0;
+  return LV(cfg).dates.map((d) => {
+    const st = dateUnlockStatus(x, d, cfg);
+    const affordable = money >= d.cost[1];
+    const visited = x.visited.includes(d.id);
+    const mark = visited ? (x.favorite === d.id ? "like" : x.dislike === d.id ? "dislike" : null) : null;
+    return {
+      date: d,
+      unlocked: st.unlocked,
+      affordable,
+      ok: st.unlocked && affordable,
+      lockReason: st.reason,
+      visited,
+      mark,
+    };
+  });
+}
+
 /** 出会った人と会ってみる（気になる人になる） */
 export function acceptMeet(p, cfg = CONFIG) {
   const m = p.life.meetOffer;
   if (!m) throw new Error("出会いの話はない");
   p.life.meetOffer = null;
-  p.life.partner = { name: m.name, kind: m.kind, trait: m.trait, stage: "met", affinity: LV(cfg).metStart, idle: 0, weeks: 0 };
+  p.life.partner = ensurePartnerPrefs({
+    name: m.name,
+    kind: m.kind,
+    trait: m.trait,
+    favorite: m.favorite,
+    dislike: m.dislike,
+    visited: [],
+    stage: "met",
+    affinity: LV(cfg).metStart,
+    idle: 0,
+    weeks: 0,
+  }, cfg);
   return `${m.name}さんと連絡を取り合うようになった。${traitDef(m.trait, cfg).name}らしい`;
 }
 
@@ -99,30 +189,43 @@ export function declineMeet(p) {
   p.life.meetOffer = null;
 }
 
-/** デートの親密度の上がり方（相手の好きな行き先なら多め） */
+/** デートの親密度の上がり方（好きで ×2、苦手で -5） */
 export function dateGain(p, placeId, cfg = CONFIG) {
   const x = partnerOf(p), d = dateDef(placeId, cfg);
   if (!x || !d) return 0;
-  return d.aff * (traitDef(x.trait, cfg).likes === d.id ? LV(cfg).likeMul : 1);
+  ensurePartnerPrefs(x, cfg);
+  const V = LV(cfg);
+  if (x.favorite === d.id) return d.aff * V.likeMul;
+  if (x.dislike === d.id) return V.dislikeAff;
+  return d.aff;
 }
 
-/** デートした週（week.js から）：親密度を上げ、費用を返す。交際が始まったらできごと */
+/** デートした週（week.js から）：親密度を上下させ、費用を返す。行った場所を記録する */
 export function goOnDate(p, placeId, rng, cfg = CONFIG) {
   const x = partnerOf(p);
   const d = dateDef(placeId, cfg) || LV(cfg).dates[0];
   if (!x) throw new Error("デートの相手がいない");
+  ensurePartnerPrefs(x, cfg);
+  const st = dateUnlockStatus(x, d, cfg);
+  if (!st.unlocked) throw new Error(`まだこの行き先は選べない（${st.reason || ""}）`);
   const V = LV(cfg);
-  const liked = traitDef(x.trait, cfg).likes === d.id;
-  x.affinity = Math.min(V.full, x.affinity + dateGain(p, d.id, cfg));
+  const liked = x.favorite === d.id;
+  const disliked = x.dislike === d.id;
+  const reaction = liked ? "like" : disliked ? "dislike" : "normal";
+  const gain = dateGain(p, d.id, cfg);
+  const affinityBefore = x.affinity;
+  x.affinity = clamp(x.affinity + gain, 0, V.full);
   x.idle = 0;
+  if (!x.visited.includes(d.id)) x.visited.push(d.id);
   const news = [];
-  if (liked) news.push({ type: "love", text: `${x.name}さんと${d.name}へ。とても喜んでくれた` });
+  if (liked) news.push({ type: "love", reaction: "like", place: d.id, text: `${x.name}さんと${d.name}へ。すごく喜んでくれた！` });
+  else if (disliked) news.push({ type: "love", reaction: "dislike", place: d.id, text: `${x.name}さんと${d.name}へ。あまり楽しそうではなかった…` });
   if (x.stage === "met" && x.affinity >= V.datingAt) {
     x.stage = "dating";
     x.weeks = 0;
     news.push({ type: "love", text: `${x.name}さんと付き合うことになった！` });
   }
-  return { cost: rng.int(d.cost[0], d.cost[1]), news, place: d.id };
+  return { cost: rng.int(d.cost[0], d.cost[1]), news, place: d.id, reaction, gain, affinityBefore, affinityAfter: x.affinity };
 }
 
 /** プロポーズできるか */

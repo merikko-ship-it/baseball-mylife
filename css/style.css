@@ -1609,3 +1609,49 @@ body.sheet-open {
   color: var(--warn, #b45309);
   font-weight: 600;
 }
+.name-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.name-fields .field {
+  margin-bottom: 0;
+}
+.cta-extra .choices.date-choices {
+  grid-template-columns: 1fr 1fr;
+}
+.choice.date-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 48px;
+  padding: 6px 4px;
+  line-height: 1.25;
+}
+.choice.date-choice.is-locked:disabled {
+  opacity: 0.62;
+  background: #eeede8;
+  color: var(--muted);
+  border-color: #dcd8cd;
+}
+.date-choice-name {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-weight: 700;
+}
+.date-mark {
+  font-size: 13px;
+  line-height: 1;
+}
+.date-mark.like { color: #e11d48; }
+.date-mark.dislike { color: #64748b; }
+.practice-badge.date-dislike {
+  background: #f3f4f6;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+}

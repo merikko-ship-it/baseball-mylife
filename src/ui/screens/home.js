@@ -31,7 +31,7 @@ import { doctorTodo } from "./doctor.js";
 import { captainTodo } from "./captain.js";
 import { mountainCampTodo } from "./mountainCamp.js";
 import { weeksLeftInPhase } from "../../core/batch.js";
-import { partnerOf, traitDef } from "../../core/hero/family.js";
+import { partnerOf, traitDef, dateOptions } from "../../core/hero/family.js";
 import { peekName } from "../peek.js";
 
 const COND_CHIP = ["red", "red", "gray", "green", "gold"];
@@ -506,7 +506,7 @@ function actionEffect(a, p) {
   if (a.id === "winter") return `現地の試合で手ごたえをためる（${(p.life.winter.keys || []).map(abilityName).join("・")}、あと${p.life.winter.weeksLeft}週）`;
   if (a.id === "care") return p.life.injury ? "ケガの治りが1週早まる。疲れもよく取れる" : "疲れが大きく取れて、体調が戻りやすい。ケガ中でも通える";
   if (a.id === "trainer") return "選んだ能力を、少し効率よく・疲れにくく鍛える";
-  if (a.id === "date") { const x = partnerOf(p); return x ? `${x.name}さんと出かける（親密度 ${Math.round(x.affinity)}/100・${traitDef(x.trait).name}）。疲れが取れて、やる気も上がる` : ""; }
+  if (a.id === "date") { const x = partnerOf(p); return x ? `${x.name}さんと出かける（親密度 ${Math.round(x.affinity)}/100${x.stage === "dating" ? `・交際${x.weeks || 0}週` : ""}・${traitDef(x.trait).name}）。疲れが取れて、やる気も上がる` : ""; }
   if (a.id === "family") return "家族とゆっくり過ごす。疲れが取れて、やる気が上がる。お金が少しかかる";
   if (a.id === "gamble") return "競馬・競艇で一発勝負。やる気が上がる。払い戻しは平均すると賭けた額より少ない。通いつめると週刊誌に目をつけられる";
   if (a.id === "clinic") return "子どもたちに野球を教える。ファンとイメージが上がり、社会貢献賞に近づく（オフと二軍の週だけ）";
@@ -645,8 +645,8 @@ export function actionsScreen(app) {
     const updateGo = () => {
       if (a.gamble) { go.disabled = !sel.bet; return; }
       if (a.id === "date") {
-        const d = CONFIG.life.love.dates.find((x) => x.id === sel.place);
-        go.disabled = !d || life.money < d.cost[1];
+        const opt = dateOptions(p).find((o) => o.date.id === sel.place);
+        go.disabled = !opt || !opt.ok;
         return;
       }
       if (a.grows === "choose" && !sel.target) { go.disabled = true; return; }
@@ -672,14 +672,33 @@ export function actionsScreen(app) {
         return;
       }
       if (a.id === "date") {
-        // デートの行き先（相手の好きな行き先だと親密度がよく上がる）
-        const box = h("div", { class: "choices three" });
-        for (const d of CONFIG.life.love.dates) {
-          const b = h("button", { class: "choice", type: "button", "aria-pressed": String(sel.place === d.id), onclick: () => {
-            sel.place = d.id;
-            for (const x of box.children) x.setAttribute("aria-pressed", String(x === b));
-            updateGo();
-          } }, h("span", {}, d.name), h("span", { class: "small muted", style: "display:block" }, `${d.cost[0]}〜${d.cost[1]}万`));
+        // デートの行き先（親しさで段階解放。行った場所には好き♥・苦手✕が付く）
+        const box = h("div", { class: "choices two date-choices" });
+        for (const o of dateOptions(p)) {
+          const d = o.date;
+          const markEl = o.mark === "like"
+            ? h("span", { class: "date-mark like", "aria-label": "好き" }, "♥")
+            : o.mark === "dislike"
+              ? h("span", { class: "date-mark dislike", "aria-label": "苦手" }, "✕")
+              : null;
+          const subText = !o.unlocked
+            ? o.lockReason
+            : o.affordable
+              ? `${d.cost[0]}〜${d.cost[1]}万`
+              : `${d.cost[0]}〜${d.cost[1]}万（不足）`;
+          const b = h("button", {
+            class: "choice date-choice" + (!o.unlocked ? " is-locked" : ""),
+            type: "button",
+            disabled: !o.ok,
+            "aria-pressed": String(sel.place === d.id),
+            onclick: () => {
+              sel.place = d.id;
+              for (const x of box.children) x.setAttribute("aria-pressed", String(x === b));
+              updateGo();
+            },
+          },
+          h("span", { class: "date-choice-name" }, d.name, markEl),
+          h("span", { class: "sub" }, subText));
           box.append(b);
         }
         extras.append(h("div", { class: "cta-extra" }, h("div", { class: "small muted" }, "どこに行く？"), box));

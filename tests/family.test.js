@@ -2,37 +2,139 @@ import { CONFIG } from "../src/core/config.js";
 import { Rng } from "../src/core/rng.js";
 import { newCareer, heroOf, advanceWeek } from "../src/core/career.js";
 import { availableActions } from "../src/core/hero/week.js";
-import { acceptMeet, declineMeet, dateGain, canPropose, propose, holdWedding, familyCost, familyFarewell, isMarried } from "../src/core/hero/family.js";
+import { acceptMeet, declineMeet, dateGain, dateOptions, goOnDate, canPropose, propose, holdWedding, familyCost, familyFarewell, isMarried } from "../src/core/hero/family.js";
+import { serialize, deserialize } from "../src/core/save.js";
 import { ok, equal } from "./assert.js";
 
 const HERO = { name: "山田 太郎", pos: "遊撃手", hand: "右投右打", type: "contact", draftClass: "col1" };
 const V = CONFIG.life.love;
 const hasAction = (p, G, id) => availableActions(p, G.week).find((x) => x.action.id === id).ok;
-const meet = (p, trait = "gourmet") => { p.life.meetOffer = { name: "佐藤 陽菜", kind: "shop", trait }; return acceptMeet(p); };
+const meet = (p, trait = "gourmet", extra = {}) => {
+  p.life.meetOffer = { name: "佐藤 陽菜", kind: "shop", trait, ...extra };
+  return acceptMeet(p);
+};
 
 export const tests = {
-  "出会い：1年のうちにだいたい1回は知らせが来る": () => {
+  "出会い：1年のうちにだいたい1回は知らせが来る。好きと苦手が別々に決まる": () => {
     let n = 0;
+    const seenOffers = [];
     for (let s = 0; s < 6; s++) {
       const G = newCareer(`fam-meet-${s}`, HERO);
       const p = heroOf(G);
-      for (let w = 0; w < 41; w++) { advanceWeek(G, { action: "rest" }); if (p.life.meetOffer) { n++; declineMeet(p); } }
+      for (let w = 0; w < 41; w++) {
+        advanceWeek(G, { action: "rest" });
+        if (p.life.meetOffer) {
+          seenOffers.push(p.life.meetOffer);
+          n++;
+          declineMeet(p);
+        }
+      }
     }
     ok(n >= 3 && n <= 18, `6年で${n}回`);
+    const ids = new Set(V.dates.map((d) => d.id));
+    for (const o of seenOffers) {
+      ok(ids.has(o.favorite) && ids.has(o.dislike), "好き・苦手が8つの行き先に含まれない");
+      ok(o.favorite !== o.dislike, "好きと苦手が同じになった");
+    }
   },
 
-  "デート：相手がいるときだけ選べる。好きな行き先だと多く上がり、50で交際": () => {
+  "デート先8つ・段階解放：親密度と交際週数に応じて選べる行き先が増える": () => {
+    equal(V.dates.length, 8);
+    const G = newCareer("fam-unlock", HERO);
+    const p = heroOf(G);
+    p.life.money = 1000;
+    meet(p, "gourmet", { favorite: "meal", dislike: "walk" });
+
+    // 出会ってすぐ（親密度20）：3つだけ
+    let opts = dateOptions(p);
+    equal(opts.filter((o) => o.unlocked).map((o) => o.date.id).join(","), "cafe,meal,walk");
+    equal(opts.find((o) => o.date.id === "movie").lockReason, "親しくなってから");
+    equal(opts.find((o) => o.date.id === "park").lockReason, "交際してから");
+    equal(opts.find((o) => o.date.id === "onsen").lockReason, "交際して10週から");
+
+    // 未解放を選んだらエラー
+    let threw = false;
+    try { goOnDate(p, "movie", G.rng); } catch { threw = true; }
+    ok(threw, "未解放の行き先でエラーにならない");
+
+    // 親密度 35〜：映画・水族館が解放（5つ）
+    p.life.partner.affinity = 35;
+    opts = dateOptions(p);
+    equal(opts.filter((o) => o.unlocked).map((o) => o.date.id).join(","), "cafe,meal,walk,movie,aquarium");
+
+    // 交際開始（50〜・0週）：テーマパーク・小旅行が解放（7つ）、温泉はまだ
+    p.life.partner.stage = "dating";
+    p.life.partner.affinity = 50;
+    p.life.partner.weeks = 0;
+    opts = dateOptions(p);
+    equal(opts.filter((o) => o.unlocked).map((o) => o.date.id).join(","), "cafe,meal,walk,movie,aquarium,park,trip");
+    equal(opts.find((o) => o.date.id === "onsen").unlocked, false);
+
+    // 交際10週〜：温泉旅行も解放（8つ）
+    p.life.partner.weeks = 10;
+    opts = dateOptions(p);
+    equal(opts.filter((o) => o.unlocked).length, 8);
+  },
+
+  "デート：好きで×2、苦手で-5（費用はかかる）、一度行くと印が付く": () => {
     const G = newCareer("fam-date", HERO);
     const p = heroOf(G);
     p.life.money = 1000;
     ok(!hasAction(p, G, "date"), "相手がいないのに選べた");
-    meet(p, "gourmet");
+    meet(p, "gourmet", { favorite: "meal", dislike: "walk" });
     ok(hasAction(p, G, "date"), "相手がいるのに選べない");
-    ok(dateGain(p, "meal") > dateGain(p, "park"), "好きな行き先が効いていない");
-    let started = false;
-    for (let i = 0; i < 4 && !started; i++) started = advanceWeek(G, { action: "date", place: "meal" }).news.some((n) => n.text.includes("付き合う"));
-    ok(started, "交際が始まらない");
+
+    // 行く前は印がない
+    for (const o of dateOptions(p)) equal(o.mark, null);
+
+    // 親密度計算の確認：好き ×2、普通 そのまま、苦手 -5
+    equal(dateGain(p, "meal"), 24);
+    equal(dateGain(p, "cafe"), 8);
+    equal(dateGain(p, "walk"), -5);
+
+    // 苦手に行くと親密度 -5 かつ費用はかかる、✕印が付く
+    p.life.partner.affinity = 25;
+    const beforeMoney = p.life.money;
+    const badRes = advanceWeek(G, { action: "date", place: "walk" });
+    ok(badRes.news.some((n) => n.text.includes("あまり楽しそうではなかった")), "苦手のメッセージが出ない");
+    equal(p.life.partner.affinity, 20);
+    const monthDelta = (badRes.money || []).reduce((a, b) => a + b.amount, 0);
+    ok(badRes.rep.cost >= 0 && badRes.rep.cost <= 2 && p.life.money === beforeMoney - badRes.rep.cost + monthDelta, "苦手でも費用がかかる");
+    equal(dateOptions(p).find((o) => o.date.id === "walk").mark, "dislike");
+    equal(dateOptions(p).find((o) => o.date.id === "meal").mark, null);
+
+    // 好きに行くと ×2 で44になり（20 + 24 = 44）、♥印が付く
+    const goodRes = advanceWeek(G, { action: "date", place: "meal" });
+    ok(goodRes.news.some((n) => n.text.includes("すごく喜んでくれた")), "好きのメッセージが出ない");
+    equal(dateOptions(p).find((o) => o.date.id === "meal").mark, "like");
+
+    // もう1回好きに行くと50以上で交際開始
+    const startRes = advanceWeek(G, { action: "date", place: "meal" });
+    ok(startRes.news.some((n) => n.text.includes("付き合う")), "交際が始まらない");
     equal(p.life.partner.stage, "dating");
+
+    // 所持金 5万円ならカフェ（3〜5万）や散歩（0〜2万）に行けるので「デート」行動自体が選べる
+    p.life.money = 5;
+    ok(hasAction(p, G, "date"), "5万円あるのにデート行動が選べない");
+    // 所持金 1万円だと 0〜2万の散歩も上限未満なので「お金が足りない」
+    p.life.money = 1;
+    ok(!hasAction(p, G, "date"), "1万円しかないのにデートが選べた");
+  },
+
+  "古いセーブ：好き・苦手・行った場所がない相手でも読み込み時に補われる": () => {
+    const G = newCareer("fam-legacy", HERO);
+    const p = heroOf(G);
+    p.life.partner = { name: "高橋 美咲", kind: "fan", trait: "active", stage: "met", affinity: 20, idle: 0, weeks: 0 };
+    const saved = serialize(G);
+    const loaded = deserialize(saved);
+    const lp = heroOf(loaded).life.partner;
+    equal(lp.favorite, "park"); // trait "active" の likes
+    ok(V.dates.some((d) => d.id === lp.dislike) && lp.dislike !== lp.favorite, "苦手が別々に補われていない");
+    ok(Array.isArray(lp.visited) && lp.visited.length === 0, "visited が補われていない");
+
+    // 同じセーブをもう一度読み込んでも同じ苦手になる（シード決定）
+    const loaded2 = deserialize(saved);
+    equal(heroOf(loaded2).life.partner.dislike, lp.dislike);
   },
 
   "交際：デートしないと親密度が下がり、0で自然消滅": () => {

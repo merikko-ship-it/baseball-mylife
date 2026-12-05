@@ -12,6 +12,7 @@ import {
   talkHtml,
   weddingChapelVariant,
   campSceneId,
+  dateSceneId,
   pickWeekScene,
 } from "../src/ui/scene.js";
 import { personSvg } from "../src/ui/people.js";
@@ -481,5 +482,26 @@ export const tests = {
 
     // オフ2週目（week 39）で何もなければ null
     equal(pickWeekScene(G, { year: 1, week: 39, rep: { action: "rest" }, news: [], perf: {} }, p), null);
+  },
+
+  "デートの場面背景：テーマパークと温泉・小旅行で専用シーン、他はproposal": () => {
+    equal(dateSceneId("park"), "themePark");
+    equal(dateSceneId("onsen"), "onsen");
+    equal(dateSceneId("trip"), "onsen");
+    equal(dateSceneId("cafe"), "proposal");
+    equal(dateSceneId("meal"), "proposal");
+    equal(dateSceneId("walk"), "proposal");
+    equal(dateSceneId("movie"), "proposal");
+    equal(dateSceneId("aquarium"), "proposal");
+
+    const G = { seed: "date-scene", L: { players: {} } };
+    const p = { ...SAMPLE_HERO, life: { ...SAMPLE_HERO.life, partner: { name: "花", kind: "shop" } } };
+    const sPark = pickWeekScene(G, { year: 1, week: 10, rep: { action: "date", place: "park", date: { reaction: "like" } }, news: [], perf: {} }, p);
+    equal(sPark.sceneOpts.sceneId, "themePark");
+    equal(sPark.sceneOpts.people[0].opts.mark, "heart");
+    const sOnsen = pickWeekScene(G, { year: 1, week: 10, rep: { action: "date", place: "onsen", date: { reaction: "dislike" } }, news: [], perf: {} }, p);
+    equal(sOnsen.sceneOpts.sceneId, "onsen");
+    equal(sOnsen.sceneOpts.people[0].opts.expression, "sad");
+    equal(sOnsen.sceneOpts.people[0].opts.mark, "sweat");
   },
 };

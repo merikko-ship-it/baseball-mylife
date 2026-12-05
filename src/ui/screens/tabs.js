@@ -23,6 +23,7 @@ import { canHoldMeeting, meetingPeriodLabel } from "../../core/hero/meeting.js";
 import { peekName, linkPlayerNames, findPlayerIdByName } from "../peek.js";
 import { teamRosterView } from "./teamRoster.js";
 import { heroRivals, rivalPlayer } from "../../core/hero/rivals.js";
+import { familyName } from "../../core/names.js";
 
 // ---------------------------------------------------------------- 成績
 
@@ -330,7 +331,7 @@ function issueInside(G, x) {
     out.push(card(x.leaders[0] && x.leaders[0][0] === "era" ? "📊 投手部門" : "📊 打撃部門", h("div", { class: "leaders3" }, x.leaders.map(([cat, list]) =>
       h("div", {}, h("div", { class: "muted small" }, NAME[cat]), list.map(([name, t, v, me]) => {
         const pid = me ? p.id : findPlayerIdByName(G.L, name, t);
-        const fam = String(name).split(" ")[0];
+        const fam = familyName(name);
         return h("div", { class: me ? "small up" : "small" }, peekName(pid, fam), ` ${v}`);
       }))))));
   }

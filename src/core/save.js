@@ -11,6 +11,7 @@ import { rollNpcSkills, pickRivalTeam } from "./league/skills.js";
 import { lookFromSeed, normalizeLook } from "./look.js";
 import { ensureAllCaptains } from "./hero/captain.js";
 import { normalizeForte } from "./hero/abilities.js";
+import { ensurePartnerPrefs } from "./hero/family.js";
 
 export const SAVE_VERSION = 1;
 const EXPORT_PREFIX = "YML1."; // 書き出した文字列の頭につける目印
@@ -74,6 +75,8 @@ function migrate(o) {
       if (!my || typeof my !== "object" || !my.years || !my.left || my.left <= 0) {
         hero.life.multiYear = null;
       }
+      if (hero.life.partner) ensurePartnerPrefs(hero.life.partner, CONFIG);
+      if (hero.life.meetOffer) ensurePartnerPrefs(hero.life.meetOffer, CONFIG);
     }
     hero.forte = hero.forte && typeof hero.forte === "object"
       ? normalizeForte(hero.forte, hero.role, CONFIG)

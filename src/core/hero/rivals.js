@@ -12,7 +12,6 @@ import { f3 } from "../league/stats.js";
 
 const RV = (cfg) => cfg.rivals;
 const blankH2H = () => ({ pa: 0, ab: 0, h: 0, hr: 0, so: 0, bb: 0 });
-const family = (name) => String(name).split(" ")[0];
 const teamShort = (id, cfg) => (id == null ? "" : cfg.teams[id].nickname);
 
 /** タイトル争いで比べる部門（主人公のタイプから） */

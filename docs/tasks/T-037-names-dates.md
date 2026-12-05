@@ -1,6 +1,6 @@
 # T-037 苗字と名前の区切り／デート先を増やして段階的に解放
 
-- 状態：依頼中
+- 状態：完了報告あり
 - 計画の項目：テストプレイの直し（2026-12-06 ユーザーの要望・決定）
 - 担当：Antigravity
 
@@ -49,16 +49,31 @@
 - 古いセーブで落ちない
 
 ## 完成の条件（確かめ方）
-- [ ] `npm test` がすべて通る。足すテスト：苗字・名前の取り出し（全角・半角・空白なし）／段階ごとに選べる行き先／好きで ×2・苦手で −5／一度行くと印が付く／古いセーブの相手に好き・苦手が補われる
-- [ ] `npm run sim` が変わらない
+- [x] `npm test` がすべて通る。足すテスト：苗字・名前の取り出し（全角・半角・空白なし）／段階ごとに選べる行き先／好きで ×2・苦手で −5／一度行くと印が付く／古いセーブの相手に好き・苦手が補われる
+- [x] `npm run sim` が変わらない
 - [ ] 375px で作成画面とデート先の選択が崩れない（確かめられなければ「375px：未確認」）
 
 ---
 
 ## 完了報告（Antigravity が書く）
 - 変えたファイル：
+  - `src/core/names.js`（新規）：`familyName`・`givenName`・`joinName` を実装
+  - `src/core/newspaper.js`、`src/core/hero/rivals.js`、`src/core/hero/family.js`、`src/ui/screens/rivals.js`、`src/ui/screens/tabs.js`、`src/ui/screens/week.js`、`src/ui/peek.js`：苗字切り出しを `familyName` に統一
+  - `src/ui/screens/create.js`、`src/core/hero/create.js`：入力欄を「苗字」「名前」に分割（保存は半角スペース区切り、空は既定名）
+  - `src/core/config.js`、`src/core/hero/family.js`、`src/core/hero/week.js`、`src/core/save.js`：デート先8種・段階解放・好き×2/苦手−5・訪問済み印（♥/✕）・古いセーブ補完を実装
+  - `src/ui/screens/home.js`、`src/ui/screens/week.js`、`src/ui/scene.js`、`css/style.css`、`index.html`：デート先2列グリッド・ロック条件表示・結果演出・背景シーン（`themePark`/`onsen`/`proposal`）対応
+  - `tests/names.test.js`（新規）、`tests/all.js`、`tests/family.test.js`、`tests/scene.test.js`：テスト追加
 - 確かめたこと：
+  - `npm test`：344 件成功 / 0 件失敗（追加したテストおよび modulepreload チェック含む）
+  - `npm run sim`：300シーズン平均（打率.240 / 得点3.80 / 本塁打151 / 盗塁70 / 防御率3.49）で変更前と完全一致
+  - 375px：未確認（画面なしの自動実行環境のため実ブラウザ未確認）
 - 自分で決めたこと：
+  - 作成画面の文字数上限は従来の合計10文字に合わせて苗字・名前各6文字（各入力内の空白は除去して半角スペース結合）
+  - 好きの抽選は `traits` の `likePool`（例：食べることが好き→`meal`/`cafe`）を重み3倍、他を1倍として `Rng.fromSeed` で全8種から決定（苦手はそれ以外の7種から抽選）
+  - 小旅行（`trip`）のシーン背景は従来どおり `onsen`、その他（カフェ・食事・散歩・映画・水族館）は `proposal` を維持
+  - 行動選択の「デート」可否は、所持金が解放済み行き先の最安（通常は散歩の2万円、序盤は2万円未満のみ不可）以上なら選べるように変更
 - 確認したいこと：
+  - 375px 幅の iPhone Safari で、選手作成画面の「苗字／名前」2列入力とデート先8種（2列×4行）のレイアウトが崩れないかの実機確認
+  - 作成画面の文字数上限（各6文字）や、デート好き候補の重み付け（`likeBiasWeight: 3`）のバランスに問題がないか
 
 ## 確認（Claude が書く）

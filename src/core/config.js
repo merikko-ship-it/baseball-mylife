@@ -142,7 +142,7 @@ export const CONFIG = {
     // 個人トレーナー：選んだ能力を少し効率よく、疲れにくく鍛える。治療院：疲れを大きく取り、ケガ中でも選べて治りが1週早まる
     { id: "trainer", name: "個人トレーナー", grows: "choose", fatigue: 9, cost: [80, 120], growthMul: 1.2, luckBonus: 0.25 },
     // デート・家族と過ごす（第2弾 L3）：交際相手がいるとき・結婚したあと
-    { id: "date", name: "デート", grows: null, fatigue: -10, motivation: 8, cost: [10, 50], love: "date" },
+    { id: "date", name: "デート", grows: null, fatigue: -10, motivation: 8, cost: [0, 80], love: "date" },
     { id: "family", name: "家族と過ごす", grows: null, fatigue: -20, motivation: 10, cost: [5, 20], love: "family" },
     // 競馬・競艇（第2弾 L4）：賭ける額を選ぶ。お金は賭け金。のめりこむと週刊誌に撮られやすい
     { id: "gamble", name: "競馬・競艇に行く", grows: null, fatigue: -5, motivation: 6, cost: [10, 1000], gamble: true },
@@ -519,17 +519,24 @@ export const CONFIG = {
         { id: "friend", name: "友人の紹介", text: "友人の紹介で、{name}さんと食事をすることになった" },
       ],
       traits: [
-        { id: "gourmet", name: "食べることが好き", likes: "meal" },
-        { id: "active", name: "体を動かすのが好き", likes: "park" },
-        { id: "travel", name: "旅が好き", likes: "trip" },
+        { id: "gourmet", name: "食べることが好き", likes: "meal", likePool: ["meal", "cafe"] },
+        { id: "active", name: "体を動かすのが好き", likes: "park", likePool: ["park", "walk", "aquarium"] },
+        { id: "travel", name: "旅が好き", likes: "trip", likePool: ["trip", "onsen", "movie"] },
       ],
-      // デートの行き先。aff は親密度の上がり方、相手の好きな行き先なら likeMul 倍
+      // デートの行き先。aff は親密度の上がり方、相手の好きな行き先なら likeMul 倍、苦手なら dislikeAff
       dates: [
-        { id: "meal", name: "食事", cost: [10, 20], aff: 12 },
-        { id: "park", name: "テーマパーク", cost: [20, 30], aff: 15 },
-        { id: "trip", name: "小旅行", cost: [40, 50], aff: 20 },
+        { id: "cafe", name: "カフェ", cost: [3, 5], aff: 8, unlock: null },
+        { id: "meal", name: "食事", cost: [10, 20], aff: 12, unlock: null },
+        { id: "walk", name: "公園を散歩", cost: [0, 2], aff: 7, unlock: null },
+        { id: "movie", name: "映画", cost: [5, 8], aff: 11, unlock: { minAffinity: 35, label: "親しくなってから" } },
+        { id: "aquarium", name: "水族館", cost: [8, 12], aff: 13, unlock: { minAffinity: 35, label: "親しくなってから" } },
+        { id: "park", name: "テーマパーク", cost: [20, 30], aff: 15, unlock: { stage: "dating", label: "交際してから" } },
+        { id: "trip", name: "小旅行", cost: [40, 50], aff: 20, unlock: { stage: "dating", label: "交際してから" } },
+        { id: "onsen", name: "温泉旅行", cost: [60, 80], aff: 26, unlock: { stage: "dating", minWeeks: 10, label: "交際して10週から" } },
       ],
-      likeMul: 1.5,
+      likeMul: 2,
+      dislikeAff: -5,
+      likeBiasWeight: 3,
       dateFatigue: -10, dateMotivation: 8,
       metStart: 20, datingAt: 50, full: 100, // 親密度：会うと20から、50で交際、100でプロポーズできる
       proposeAfterWeeks: 10, // 交際してからこの週数がたつとプロポーズできる

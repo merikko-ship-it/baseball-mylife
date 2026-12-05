@@ -11,6 +11,7 @@ import { addStats, blankBatting, blankPitching } from "../core/league/stats.js";
 import { fitPitches } from "../core/league/pitches.js";
 import { teamDepthChart, pitcherRoleOf } from "../core/league/lineup.js";
 import { statusLabel } from "../core/hero/trust.js";
+import { familyName } from "../core/names.js";
 
 export const PEEK_HOLD_MS = 450;
 export const PEEK_MOVE_PX = 10;
@@ -76,12 +77,12 @@ export function findPlayerIdByName(L, name, teamId = null) {
   if (teamId != null) {
     const exactTeam = list.find((p) => p && p.teamId === teamId && p.name === raw);
     if (exactTeam) return exactTeam.id;
-    const famTeam = list.find((p) => p && p.teamId === teamId && String(p.name).split(/\s+/)[0] === raw);
+    const famTeam = list.find((p) => p && p.teamId === teamId && familyName(p) === raw);
     if (famTeam) return famTeam.id;
   }
   const exact = list.find((p) => p && p.name === raw);
   if (exact) return exact.id;
-  const fam = list.find((p) => p && String(p.name).split(/\s+/)[0] === raw);
+  const fam = list.find((p) => p && familyName(p) === raw);
   return fam ? fam.id : null;
 }
 
@@ -137,7 +138,7 @@ export function linkPlayerNames(text, G, opts = {}) {
   for (const p of ctx) {
     if (!p || p.id == null || !p.name) continue;
     if (p.name.length >= 2) nameToId.set(p.name, p.id);
-    const fam = String(p.name).split(/\s+/)[0];
+    const fam = familyName(p);
     if (fam && fam.length >= 2 && !nameToId.has(fam)) {
       nameToId.set(fam, p.id);
     }

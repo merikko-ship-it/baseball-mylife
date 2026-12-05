@@ -27,6 +27,8 @@ import { velocityKmh } from "../../core/hero/abilities.js";
 import { velocityDeltaKmh, velocityNextKmhProgress, pitchMeter } from "../pitchView.js";
 import { sceneView, talk, heroPose, pickWeekScene } from "../scene.js";
 import { peekName, linkPlayerNames } from "../peek.js";
+import { familyName } from "../../core/names.js";
+import { dateDef } from "../../core/hero/family.js";
 
 // ---------------------------------------------------------------- 週の流れ
 
@@ -166,7 +168,7 @@ function gainLine(k, v, p, rep = null, pitchesBefore = null) {
 function mentorRow(p, rep) {
   const m = p.life.mentor, b = rep.mentorBefore;
   if (!m || !b || b.id !== m.id || Math.round(b.affinity) === Math.round(m.affinity) || m.affinity < b.affinity) return null;
-  return [h("dt", {}, "🍜 先輩・", peekName(m.id, m.name.split(" ")[0])), h("dd", {}, `親密度 ${Math.round(b.affinity)} → ${Math.round(m.affinity)}`)];
+  return [h("dt", {}, "🍜 先輩・", peekName(m.id, familyName(m))), h("dd", {}, `親密度 ${Math.round(b.affinity)} → ${Math.round(m.affinity)}`)];
 }
 
 const actionName = (id, p = null) => {
@@ -178,6 +180,10 @@ const actionName = (id, p = null) => {
 function actionHeading(p, rep) {
   if (rep.forcedRest) return rep.action === "care" ? "ケガの治療（治療院）" : "ケガで休養";
   const base = actionName(rep.action, p);
+  if (rep.action === "date" && rep.place) {
+    const d = dateDef(rep.place);
+    if (d) return `${base}（${d.name}）`;
+  }
   if (rep.mode === "hard" || (!rep.mode && rep.extra)) return `${base}（ハード）`;
   if (rep.mode === "mates") return rep.mate ? [base, "（", peekName(rep.mate.id, rep.mate.name), "と）"] : `${base}（仲間と）`;
   return base;
@@ -425,7 +431,9 @@ function newsFace(G, p, n, year, week, rep = null) {
   }
   if (n.type === "love") {
     const target = p.life.meetOffer || p.life.partner;
-    return target ? personFace("partner", { seed: target.name, variant: target.kind, teamId: p.teamId, expression: "smile", size: 40 }) : null;
+    const expression = n.reaction === "dislike" ? "sad" : "smile";
+    const mark = n.reaction === "like" ? "heart" : n.reaction === "dislike" ? "sweat" : null;
+    return target ? personFace("partner", { seed: target.name, variant: target.kind, teamId: p.teamId, expression, mark, size: 40 }) : null;
   }
   if (n.type === "family") {
     return p.life.spouse ? personFace("spouse", { seed: p.life.spouse.name, variant: p.life.spouse.kind, teamId: p.teamId, expression: "smile", size: 40 }) : null;
@@ -523,9 +531,17 @@ export function summaryScreen(app) {
   const actionScene = weekScene && weekScene.target === "action"
     ? sceneView({ ...weekScene.sceneOpts, fast, compact: true })
     : null;
+  const dateBadge = rep.date?.reaction === "like"
+    ? h("div", { class: "practice-badge great" }, `♥ 大成功！ すごく喜んでくれた！（親密度 +${rep.date.gain}）`)
+    : rep.date?.reaction === "dislike"
+      ? h("div", { class: "practice-badge date-dislike" }, `✕ あまり楽しそうではなかった…（親密度 ${rep.date.gain}）`)
+      : rep.date?.reaction === "normal"
+        ? h("p", { class: "small muted" }, `親密度 ${Math.round(rep.date.affinityBefore)} → ${Math.round(rep.date.affinityAfter)}（+${rep.date.gain}）`)
+        : null;
   const perfCard = card(
     h("span", { class: "icon-label" }, rep.forcedRest ? "🩹" : actionIcon(rep.action, 22), h("span", {}, actionHeading(p, rep))),
     actionScene,
+    dateBadge,
     rep.great ? h("div", { class: "practice-badge great" }, "✨ 大成功！ 練習の伸びが3倍") : null,
     rep.mate ? h("div", { class: "practice-mate-row" },
       matePlayer ? avatar(matePlayer, { size: 32, condition: 3 }) : null,

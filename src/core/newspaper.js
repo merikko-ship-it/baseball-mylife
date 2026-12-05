@@ -6,6 +6,7 @@
 import { CONFIG } from "./config.js";
 import { standings, leaders } from "./league/season.js";
 import { avg, f3, era } from "./league/stats.js";
+import { familyName } from "./names.js";
 
 export const PAPER_NAME = "コマイスポーツ";
 const SEASON_MILESTONES = { h: [100, 150, 200], hr: [10, 20, 30, 40, 50, 60], rbi: [100], sb: [30, 50] };
@@ -17,7 +18,6 @@ const P_CAREER = { w: [50, 100, 150, 200], so: [500, 1000, 1500, 2000, 2500, 300
 const P_NAME = { w: "勝", so: "奪三振", sv: "セーブ", hld: "ホールド" };
 
 const teamShort = (id) => CONFIG.teams[id].nickname;
-const family = (name) => String(name).split(" ")[0];
 
 /** 不要な undefined キーを除いた小さな art メタ情報を組み立てる（DOM・SVG 文字列なし） */
 function compactArt(obj) {
@@ -126,7 +126,7 @@ export function gameIssue(G, game) {
   const opp = teamShort(r.home === p.teamId ? r.away : r.home);
   const my = teamShort(p.teamId);
   const won = mine > theirs, tie = mine === theirs;
-  const nm = family(p.name);
+  const nm = familyName(p.name);
   const score = `${mine}-${theirs}`;
   let pr = 9, head, sub, body, art;
 
@@ -206,7 +206,7 @@ export function weeklyIssue(G, sum) {
   const P = paper(G);
   const id = ++P.seq;
   const rng = seeded(id + L.year * 1000);
-  const nm = family(p.name), my = teamShort(p.teamId);
+  const nm = familyName(p.name), my = teamShort(p.teamId);
   const lg = CONFIG.teams[p.teamId].league;
   let pr = 9, head, sub, body, art;
   const st = sum.status;
@@ -362,7 +362,7 @@ function rivalIssue(G, P, id, rng, sum, n, nm, my, lg) {
   const L = G.L, p = L.players[G.heroId];
   const R = p.life.rivals, d = R && R.list.find((x) => x.kind === "duel");
   const rv = n.big === "series" ? (n.text.match(/ライバルの(.+?)の/) || [])[1] || "ライバル" : d ? d.name : "ライバル";
-  const rf = family(rv);
+  const rf = familyName(rv);
   let head, sub, body, art;
   if (n.big === "hr") {
     head = `宿命の対決 ${nm}、${rf}から一発`;
@@ -405,7 +405,7 @@ export function captainIssue(G, opts = {}) {
   const L = G.L, p = L.players[G.heroId];
   const P = paper(G);
   const id = ++P.seq;
-  const nm = family(p.name);
+  const nm = familyName(p.name);
   const tId = opts.teamId ?? p.teamId;
   const my = teamShort(tId);
   const lg = CONFIG.teams[p.teamId].league;
@@ -439,7 +439,7 @@ export function mountainCampIssue(G, res) {
   const L = G.L, p = L.players[G.heroId];
   const P = paper(G);
   const id = ++P.seq;
-  const nm = family(p.name);
+  const nm = familyName(p.name);
   const my = teamShort(p.teamId);
   const lg = CONFIG.teams[p.teamId].league;
   let pr = 5, head, sub, body;
@@ -514,7 +514,7 @@ export function contractIssue(G, opts = {}) {
   const L = G.L, p = L.players[G.heroId];
   const P = paper(G);
   const id = ++P.seq;
-  const nm = family(p.name);
+  const nm = familyName(p.name);
   const my = teamShort(p.teamId);
   const lg = CONFIG.teams[p.teamId].league;
   let pr = 8, head, sub, body, art;

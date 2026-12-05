@@ -360,17 +360,23 @@ export function campSceneId(campId) {
   return "tropicalField";
 }
 
-function partnerOptsFor(target, p, expression = "smile") {
+/** デート先 id を背景シーン id へ変換する */
+export function dateSceneId(place) {
+  if (place === "park") return "themePark";
+  if (place === "onsen" || place === "trip") return "onsen";
+  return "proposal";
+}
+
+function partnerOptsFor(target, p, expression = "smile", mark = null) {
   if (!target) return null;
-  return {
-    kind: "partner",
-    opts: {
-      seed: target.name,
-      variant: target.kind,
-      teamId: p.teamId,
-      expression,
-    },
+  const opts = {
+    seed: target.name,
+    variant: target.kind,
+    teamId: p.teamId,
+    expression,
   };
+  if (mark) opts.mark = mark;
+  return { kind: "partner", opts };
 }
 
 function spouseScenePeople(p, childOnly = false) {
@@ -567,19 +573,20 @@ export function pickWeekScene(G, s, p) {
   const loveIdx = findIdx((n) => n.type === "love");
   if (loveIdx >= 0) {
     const target = p.life?.meetOffer || p.life?.partner;
-    const loveScene = rep.action === "date" && rep.place === "park"
-      ? "themePark"
-      : rep.action === "date" && rep.place === "trip"
-        ? "onsen"
-        : "proposal";
+    const loveNews = news[loveIdx];
+    const loveScene = rep.action === "date" ? dateSceneId(rep.place) : "proposal";
+    const reaction = rep.action === "date" ? (loveNews.reaction || rep.date?.reaction) : null;
+    const pExpr = reaction === "dislike" ? "sad" : "smile";
+    const pMark = reaction === "like" ? "heart" : reaction === "dislike" ? "sweat" : null;
+    const hCond = reaction === "like" ? 4 : reaction === "dislike" ? 1 : 3;
     const people = [];
-    const pSlot = partnerOptsFor(target, p, "smile");
+    const pSlot = partnerOptsFor(target, p, pExpr, pMark);
     if (pSlot) people.push({ pos: "left", ...pSlot });
-    people.push({ pos: pSlot ? "right" : "center", kind: "hero", player: p, opts: { wearCap: false, condition: 3 } });
+    people.push({ pos: pSlot ? "right" : "center", kind: "hero", player: p, opts: { wearCap: false, condition: hCond } });
     return {
       target: "news",
       newsIndex: loveIdx,
-      newsItem: news[loveIdx],
+      newsItem: loveNews,
       sceneOpts: {
         sceneId: loveScene,
         time: loveScene === "proposal" ? "evening" : "day",
@@ -815,11 +822,15 @@ export function pickWeekScene(G, s, p) {
 
   if (rep.action === "date" && !rep.forcedRest) {
     const target = p.life?.partner;
-    const dateScene = rep.place === "park" ? "themePark" : rep.place === "trip" ? "onsen" : "proposal";
+    const dateScene = dateSceneId(rep.place);
+    const reaction = rep.date?.reaction;
+    const pExpr = reaction === "dislike" ? "sad" : "smile";
+    const pMark = reaction === "like" ? "heart" : reaction === "dislike" ? "sweat" : null;
+    const hCond = reaction === "like" ? 4 : reaction === "dislike" ? 1 : 3;
     const people = [];
-    const pSlot = partnerOptsFor(target, p, "smile");
+    const pSlot = partnerOptsFor(target, p, pExpr, pMark);
     if (pSlot) people.push({ pos: "left", ...pSlot });
-    people.push({ pos: pSlot ? "right" : "center", kind: "hero", player: p, opts: { wearCap: false, condition: 3 } });
+    people.push({ pos: pSlot ? "right" : "center", kind: "hero", player: p, opts: { wearCap: false, condition: hCond } });
     return {
       target: "action",
       sceneOpts: {
