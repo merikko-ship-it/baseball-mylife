@@ -103,3 +103,124 @@ export function learnPitch(p, name, rng, cfg = CONFIG) {
   p.ab.breaking = breakingRaw(p.pitches, cfg);
   return x;
 }
+
+// ---------------------------------------------------------------- 得意・苦手（特化型）
+
+/** 得意・苦手に選べる能力のキー（野手5種・投手4種、精神は対象外） */
+export function forteEligibleKeys(role, cfg = CONFIG) {
+  const keys = role === "p" ? cfg.league.pitcherKeys : cfg.ability.keys;
+  const excluded = new Set(cfg.hero?.forte?.excludeKeys || ["mental"]);
+  return keys.filter((k) => !excluded.has(k));
+}
+
+/** 得意・苦手オブジェクトを正規化する。strict: true のときは不正入力で Error */
+export function normalizeForte(raw, role, cfg = CONFIG, { strict = false } = {}) {
+  const F = cfg.hero?.forte || {};
+  const maxS = F.maxStrong ?? 2;
+  const maxW = F.maxWeak ?? 2;
+  const eligible = new Set(forteEligibleKeys(role, cfg));
+  if (raw == null) return { strong: [], weak: [] };
+  if (typeof raw !== "object" || Array.isArray(raw)) {
+    if (strict) throw new Error("得意・苦手の指定が正しくありません");
+    return { strong: [], weak: [] };
+  }
+  const clean = (arr, limit, label) => {
+    if (arr === undefined) return [];
+    if (!Array.isArray(arr)) {
+      if (strict) throw new Error(`${label}の指定が正しくありません`);
+      return [];
+    }
+    const out = [];
+    for (const k of arr) {
+      if (!eligible.has(k)) {
+        if (strict) throw new Error(`${label}に選べない能力が含まれています: ${k}`);
+        continue;
+      }
+      if (out.includes(k)) {
+        if (strict) throw new Error(`${label}に同じ能力が重複しています: ${k}`);
+        continue;
+      }
+      out.push(k);
+    }
+    if (strict && out.length > limit) {
+      throw new Error(`${label}は${limit}個までしか選べません`);
+    }
+    return out.slice(0, limit);
+  };
+  const strong = clean(raw.strong, maxS, "得意");
+  let weak = clean(raw.weak, maxW, "苦手");
+  const strongSet = new Set(strong);
+  if (strict && weak.some((k) => strongSet.has(k))) {
+    throw new Error("同じ能力を得意と苦手の両方には選べません");
+  }
+  weak = weak.filter((k) => !strongSet.has(k));
+  return { strong, weak };
+}
+
+/** 選手の特定能力が得意・苦手・無印のいずれか（"strong" | "weak" | null） */
+export function forteTag(p, key) {
+  const f = p?.forte;
+  if (!f) return null;
+  if (Array.isArray(f.strong) && f.strong.includes(key)) return "strong";
+  if (Array.isArray(f.weak) && f.weak.includes(key)) return "weak";
+  return null;
+}
+
+/** 得意・苦手による練習・イベントの伸び倍率 */
+export function forteGrowthMul(p, key, cfg = CONFIG) {
+  const F = cfg.hero?.forte;
+  if (!F) return 1;
+  const tag = forteTag(p, key);
+  if (tag === "strong") return F.strongGrowthMul ?? 1.3;
+  if (tag === "weak") return F.weakGrowthMul ?? 0.6;
+  return 1;
+}
+
+/** 得意・苦手による伸びしろへの加算・減算（苦手1つごとに得意がさらに+5） */
+export function fortePotDelta(forte, key, cfg = CONFIG) {
+  const F = cfg.hero?.forte;
+  if (!F || !forte) return 0;
+  const strong = Array.isArray(forte.strong) ? forte.strong : [];
+  const weak = Array.isArray(forte.weak) ? forte.weak : [];
+  if (strong.includes(key)) return (F.strongPot ?? 10) + weak.length * (F.weakBonusPerWeak ?? 5);
+  if (weak.includes(key)) return F.weakPot ?? -15;
+  return 0;
+}
+
+/** 得意・苦手による初期能力への加算・減算 */
+export function forteStartDelta(forte, key, cfg = CONFIG) {
+  const F = cfg.hero?.forte;
+  if (!F || !forte) return 0;
+  const strong = Array.isArray(forte.strong) ? forte.strong : [];
+  const weak = Array.isArray(forte.weak) ? forte.weak : [];
+  if (strong.includes(key)) return F.strongStart ?? 3;
+  if (weak.includes(key)) return F.weakStart ?? -8;
+  return 0;
+}
+
+/** 作成画面に表示する、得意・苦手の伸びしろ変化の一言 */
+export function formatForteSummary(forte, role, cfg = CONFIG) {
+  const F = cfg.hero?.forte || {};
+  const norm = normalizeForte(forte, role, cfg);
+  const { strong, weak } = norm;
+  if (!strong.length && !weak.length) {
+    return "得意・苦手なし（選んだ能力の伸びしろと成長の速さが変わります）";
+  }
+  const strongBonus = (F.strongPot ?? 10) + weak.length * (F.weakBonusPerWeak ?? 5);
+  const weakDelta = Math.abs(F.weakPot ?? -15);
+  const parts = [];
+  if (strong.length) {
+    const names = strong.map((k) => abilityLabel(k, cfg)).join("・");
+    parts.push(`${names}の伸びしろ ＋${strongBonus}`);
+  }
+  if (weak.length) {
+    const names = weak.map((k) => abilityLabel(k, cfg)).join("・");
+    const head = strong.length ? `${names} −${weakDelta}` : `${names}の伸びしろ −${weakDelta}`;
+    parts.push(head);
+  }
+  let text = parts.join("／");
+  if (!strong.length && weak.length) {
+    text += `（得意を選ぶと伸びしろがさらに＋${weak.length * (F.weakBonusPerWeak ?? 5)}）`;
+  }
+  return text;
+}

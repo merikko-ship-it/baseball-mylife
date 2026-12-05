@@ -350,8 +350,21 @@ export const CONFIG = {
     typePotentialBonus: 3, // タイプで選んだ能力の伸びしろ
     // 大器：区分に関係なく同じ確率で、素質が飛び抜ける。遅く入団した大器は、伸びる期間が短い分だけ伸びが速い（18歳から1歳ごとに +lateBoost 倍）
     star: { chance: 0.03, talent: [93, 99], lateBoost: 0.12 },
-    potentialSpread: 4, // 伸びしろは「素質」（区分の幅から1つ選ぶ）を中心に、能力ごとに ±この幅でばらつく
+    potentialSpread: 10, // 伸びしろは「素質」（区分の幅から1つ選ぶ）を中心に、能力ごとに ±この幅でばらつく
     potentialMinRoom: 5, // 伸びしろは初期能力より最低これだけ上
+    // 得意・苦手（特化型を作るため。精神は対象外）
+    forte: {
+      maxStrong: 2,            // 得意の最大選択数（0〜2個）
+      maxWeak: 2,              // 苦手の最大選択数（0〜2個）
+      excludeKeys: ["mental"], // 選べない能力（精神は対象外）
+      strongPot: 10,           // 得意の伸びしろ加算（基本）
+      weakPot: -15,            // 苦手の伸びしろ加算
+      weakBonusPerWeak: 5,     // 苦手1つごとに得意の伸びしろへさらに加算（苦手2つで+20）
+      strongGrowthMul: 1.3,    // 得意の練習・イベントの伸び倍率
+      weakGrowthMul: 0.6,      // 苦手の練習・イベントの伸び倍率
+      strongStart: 3,          // 得意の初期能力加算
+      weakStart: -8,           // 苦手の初期能力加算
+    },
     // 伸びしろは年齢とともに開く：[年齢, 開いている割合]（入団時の能力から本当の伸びしろまでのうち、どこまで伸ばせるか。間は直線でつなぐ）
     // 20代前半で頭打ちになりすぎたため（2026-12-03）。早熟は早く開ききり、晩成は20代後半まで開き続ける
     potOpen: {
@@ -1103,7 +1116,8 @@ export const CONFIG = {
       goodBonus: 6, // 得意な能力
       min: 20, max: 95,
       // 年齢から伸びしろを決める：(28 − 年齢) × perYear ＋ ばらつき
-      potentialPeakAge: 28, potentialPerYear: [1.0, 2.6], potentialSd: 3,
+      potentialPeakAge: 28, potentialPerYear: [1.0, 2.6], potentialSd: 7,
+      realPotentialSd: 3, // 実在データ読み込み時の伸びしろ計算は従来のばらつきを保つ
       typeWeights: [25, 50, 23, 2], // 早熟・普通・晩成・天才
     },
 

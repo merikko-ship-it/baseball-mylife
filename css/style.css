@@ -159,6 +159,9 @@ body.no-tabs .sticky-cta { bottom: calc(var(--safe-b) + 8px); }
   cursor: pointer;
 }
 .choice[aria-pressed="true"] { border-color: var(--grass); background: #e3f1e8; color: var(--grass-2); font-weight: 700; box-shadow: inset 0 0 0 1px var(--grass); }
+.choice.weak-choice[aria-pressed="true"] { border-color: var(--danger); background: #fdecea; color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger); }
+.choice:disabled { opacity: 0.35; cursor: default; }
+.forte-summary { margin-top: 8px; padding: 7px 10px; border-radius: 8px; background: #f6f4ee; font-size: 13px; color: var(--ink); line-height: 1.45; }
 .choice .sub { display: block; font-size: 11px; color: var(--muted); font-weight: 400; }
 .info-grid-plain { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 10px; font-size: 14px; font-weight: 700; }
 .info-grid-plain .muted { font-weight: 400; }
@@ -191,7 +194,13 @@ textarea.input { min-height: 120px; font-size: 13px; font-family: ui-monospace, 
 .abilities { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 10px; }
 .abilities.abilities-pitcher { grid-template-columns: repeat(2, 1fr); gap: 8px 14px; }
 .ability { display: flex; align-items: center; gap: 8px; }
+.ability .name-wrap { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; line-height: 1.15; }
 .ability .name { flex: 1; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.ability .name-wrap .name { flex: none; }
+.forte-badge { display: inline-block; font-size: 9px; font-weight: 700; line-height: 1.25; padding: 0 4px; border-radius: 4px; white-space: nowrap; }
+.forte-badge.strong { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+.forte-badge.weak { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+.pitch-forte-head { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
 .ability .rank { width: 22px; height: 22px; border-radius: 5px; display: grid; place-items: center; font-weight: 800; font-size: 12px; color: #fff; background: #9aa3ad; }
 .ability .num { width: 22px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; font-size: 14px; }
 .ability .num.kmh { width: auto; min-width: 58px; font-size: 14px; white-space: nowrap; }
@@ -203,7 +212,7 @@ textarea.input { min-height: 120px; font-size: 13px; font-family: ui-monospace, 
 .pot-gauge .pg-now { background: var(--grass); }
 .pot-gauge.big { position: relative; bottom: auto; flex: 1; height: 10px; border-radius: 5px; }
 .pot-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
-.pot-name { width: 3.5em; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.pot-name { width: 3.5em; font-size: 13px; color: var(--muted); white-space: nowrap; display: inline-flex; flex-direction: column; align-items: flex-start; gap: 1px; line-height: 1.2; }
 .pot-num { width: 24px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
 .pot-left { width: 4.2em; text-align: right; font-size: 12px; font-weight: 700; color: var(--up); white-space: nowrap; }
 .pot-left.muted { color: var(--muted); font-weight: 400; }

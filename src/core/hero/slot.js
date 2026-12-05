@@ -2,6 +2,7 @@
 // 当たりやすさは体調・やる気・年齢・伸びしろまでの残りで変わる
 import { CONFIG } from "../config.js";
 import { clamp } from "../league/player.js";
+import { forteGrowthMul } from "./abilities.js";
 
 function byAge(table, age) {
   for (const [max, v] of table) if (age <= max) return v;
@@ -128,7 +129,7 @@ export function abilityGain(p, key, spin, mul, cfg = CONFIG) {
   // 伸びが鈍るのは本当の伸びしろの近くだけ。年齢でまだ開いていない上限は、そこで止めるだけ
   const room = capOf(p, key, cfg) - p.ab[key];
   if (room <= 0) return spin.tier === "rainbow" ? S.atCapRainbow : 0;
-  let g = spin.value * mul * growthMultiplier(p, cfg);
+  let g = spin.value * mul * growthMultiplier(p, cfg) * forteGrowthMul(p, key, cfg);
   if (p.pot[key] - p.ab[key] < S.nearCapRange) g *= S.nearCapMul;
   // 上限は超えない（上限に届いたら、そこで止める）
   return clamp(g, 0, room);
@@ -144,7 +145,7 @@ export function practiceGain(p, key, value, mul, rainbowProb, cfg = CONFIG) {
   if (maxRoom <= 1e-9) return 0;
   const room = capOf(p, key, cfg) - p.ab[key];
   if (room <= 1e-9) return Math.min(maxRoom, rainbowProb * S.atCapRainbow);
-  let g = value * mul * growthMultiplier(p, cfg);
+  let g = value * mul * growthMultiplier(p, cfg) * forteGrowthMul(p, key, cfg);
   if (p.pot[key] - p.ab[key] < S.nearCapRange) g *= S.nearCapMul;
   return clamp(g, 0, Math.min(room, maxRoom));
 }

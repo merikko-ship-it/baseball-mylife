@@ -7,7 +7,7 @@ import { Rng } from "../rng.js";
 import { weekInfo } from "../calendar.js";
 import { clamp, overall } from "../league/player.js";
 import { teamPlayers } from "../league/season.js";
-import { heroKeys, addAbility, abilityLabel } from "./abilities.js";
+import { heroKeys, addAbility, abilityLabel, forteGrowthMul } from "./abilities.js";
 import { addFans, addImage } from "./life.js";
 import { injure } from "./week.js";
 import { maybeOfferDoctor } from "./doctor.js";
@@ -21,7 +21,7 @@ const city = (id, cfg) => cfg.teams[id].city;
 /** 伸びしろの中で上げる（足りなければ伸びしろまで） */
 function grow(p, k, amount, cfg) {
   const room = Math.max(0, p.pot[k] - p.ab[k]);
-  return addAbility(p, k, Math.min(amount, room), cfg);
+  return addAbility(p, k, Math.min(amount * forteGrowthMul(p, k, cfg), room), cfg);
 }
 
 /** いちばん低い能力 */

@@ -2,7 +2,7 @@
 import { h, button } from "./dom.js";
 import { prefersReducedMotion } from "./fx.js";
 import { CONFIG } from "../core/config.js";
-import { abil, abilityName, rank, team, mascotIcon, avg, ops, f3, eraText } from "./format.js";
+import { abil, abilityName, rank, team, mascotIcon, avg, ops, f3, eraText, forteBadge } from "./format.js";
 import { avatar } from "./avatar.js";
 import { pitchChart, formatVelocity } from "./pitchView.js";
 import { skillList, tendencyList } from "../core/league/skills.js";
@@ -171,14 +171,15 @@ function peekAbilityGrid(p) {
   if (p.role === "p") {
     const keys = ["velocity", "control", "stamina", "mental"];
     const grid = h("div", { class: "abilities abilities-pitcher" }, keys.map((k) => {
+      const nameWrap = h("span", { class: "name-wrap" }, h("span", { class: "name" }, GRID_NAME[k] || abilityName(k)), forteBadge(p, k));
       if (k === "velocity") {
         return h("div", { class: "ability" },
-          h("span", { class: "name" }, abilityName(k)),
+          nameWrap,
           h("span", { class: "num kmh" }, formatVelocity(p.ab[k])));
       }
       const r = rank(p.ab[k]);
       return h("div", { class: "ability" },
-        h("span", { class: "name" }, GRID_NAME[k] || abilityName(k)),
+        nameWrap,
         h("span", { class: `rank rank-${r}` }, r),
         h("span", { class: "num" }, abil(p.ab[k])));
     }));
@@ -189,14 +190,15 @@ function peekAbilityGrid(p) {
       h("div", { class: "pitch-chart-section" },
         h("div", { class: "peek-sec-title", style: "margin-bottom:4px" },
           h("span", {}, "変化球"),
-          h("span", { class: `rank rank-mini rank-${brRank}` }, brRank)),
+          h("span", { class: `rank rank-mini rank-${brRank}` }, brRank),
+          forteBadge(p, "breaking")),
         pitchChart(pForChart)),
     ];
   }
   return h("div", { class: "abilities" }, CONFIG.ability.keys.map((k) => {
     const r = rank(p.ab[k]);
     return h("div", { class: "ability" },
-      h("span", { class: "name" }, abilityName(k)),
+      h("span", { class: "name-wrap" }, h("span", { class: "name" }, abilityName(k)), forteBadge(p, k)),
       h("span", { class: `rank rank-${r}` }, r),
       h("span", { class: "num" }, abil(p.ab[k])));
   }));

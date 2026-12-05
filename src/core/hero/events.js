@@ -6,7 +6,7 @@ import { teamPlayers } from "../league/season.js";
 import { skillDef, grade, has, forRole, pickRivalTeam } from "../league/skills.js";
 import { lineOps, ra9 } from "./trust.js";
 import { breakWall } from "./slot.js";
-import { heroKeys, abilityLabel, addAbility, learnPitch, learnablePitches } from "./abilities.js";
+import { heroKeys, abilityLabel, addAbility, learnPitch, learnablePitches, forteGrowthMul } from "./abilities.js";
 import { grantLegendNote } from "./mountainCamp.js";
 
 const abilityName = (k, cfg) => abilityLabel(k, cfg);
@@ -19,6 +19,7 @@ const room = (p, k) => p.pot[k] - p.ab[k]; // 本当の伸びしろまでの残�
 function raise(p, k, amount, cfg) {
   const cap = Math.max(p.pot[k], p.ab[k]);
   const before = p.ab[k];
+  amount *= forteGrowthMul(p, k, cfg);
   if (p.pot[k] - before < cfg.slot.nearCapRange) amount *= cfg.slot.nearCapMul;
   addAbility(p, k, Math.min(amount, Math.max(0, Math.min(cap, cfg.ability.max) - before)), cfg);
   breakWall(p, k, p.ab[k] - before);
@@ -112,7 +113,7 @@ function awaken(p, rng, cfg) {
   for (const k of keys) {
     const before = p.ab[k];
     p.pot[k] = Math.min(99, p.pot[k] + A.potBonus);
-    addAbility(p, k, rng.int(A.gain[0], A.gain[1]), cfg);
+    addAbility(p, k, rng.int(A.gain[0], A.gain[1]) * forteGrowthMul(p, k, cfg), cfg);
     p.pot[k] = Math.max(p.pot[k], p.ab[k]);
     breakWall(p, k, p.ab[k] - before); // 覚醒の後も、練習で伸ばせる残りは減らない
     changes.push({ key: k, name: abilityName(k, cfg), before, after: p.ab[k] });

@@ -133,7 +133,8 @@ export function populateLeagueFromRoster(L, rng, pack, cfg = CONFIG) {
     const ab = {};
     for (const k of keys) ab[k] = clamp(Math.round(raw.ab[k]), cfg.ability.min, cfg.ability.max);
     const pot = {};
-    for (const k of keys) pot[k] = rollPotential(rng, ab[k], raw.age, gtype, cfg);
+    const potOpts = { sd: G.realPotentialSd ?? 3, perYear: G.realPotentialPerYear ?? G.potentialPerYear };
+    for (const k of keys) pot[k] = rollPotential(rng, ab[k], raw.age, gtype, cfg, potOpts);
 
     const p = {
       id: L.nextId++,

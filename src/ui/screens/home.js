@@ -6,7 +6,7 @@ import { weekInfo, weekLabel } from "../../core/calendar.js";
 import { heroOf, weekPlan, expectedGain, matesCandidates, mateMatchForAction } from "../../core/career.js";
 import { availableActions, needsConfirm, isPractice } from "../../core/hero/week.js";
 import { shouldRemindExport } from "../storage.js";
-import { abilityName, abil, rank, statusName, conditionName, team, teamShort, mascotIcon, money, fatigueWord, batLine, shortLine, ACTION_ICON, ACTION_SHORT, CONDITION_ICON, STATUS_ICON, actionIcon, itemIcon } from "../format.js";
+import { abilityName, abil, rank, statusName, conditionName, team, teamShort, mascotIcon, money, fatigueWord, batLine, shortLine, ACTION_ICON, ACTION_SHORT, CONDITION_ICON, STATUS_ICON, actionIcon, itemIcon, forteBadge } from "../format.js";
 import { previewIntlSelection } from "../../core/hero/intl.js";
 import { avatar, numberOf } from "../avatar.js";
 import { personFace } from "../people.js";
@@ -221,7 +221,7 @@ export function potentialCard(p) {
     }
 
     return h("div", { class: isPitcher ? "pot-row is-pitcher" : "pot-row" },
-      h("span", { class: "pot-name" }, nameEl),
+      h("span", { class: "pot-name" }, h("span", {}, nameEl), forteBadge(p, k)),
       h("span", { class: isPitcher && k === "velocity" ? "pot-num kmh" : "pot-num" }, numEl),
       potGauge(p, k, "pot-gauge big"),
       h("span", { class: "pot-left" + (noteAccent ? "" : " muted") }, note));
@@ -240,25 +240,29 @@ export function abilityGrid(p) {
   if (p.role === "p") {
     const keys = ["velocity", "control", "stamina", "mental"];
     const grid = h("div", { class: "abilities abilities-pitcher" }, keys.map((k) => {
+      const nameWrap = h("span", { class: "name-wrap" }, h("span", { class: "name" }, GRID_NAME[k] || abilityName(k)), forteBadge(p, k));
       if (k === "velocity") {
         return h("div", { class: "ability" },
-          h("span", { class: "name" }, abilityName(k)),
+          nameWrap,
           h("span", { class: "num kmh" }, formatVelocity(p.ab[k])),
           potGauge(p, k));
       }
       const r = rank(p.ab[k]);
       return h("div", { class: "ability" },
-        h("span", { class: "name" }, GRID_NAME[k] || abilityName(k)),
+        nameWrap,
         h("span", { class: `rank rank-${r}` }, r),
         h("span", { class: "num" }, abil(p.ab[k])),
         potGauge(p, k));
     }));
-    return [grid, h("div", { class: "pitch-chart-section" }, pitchChart(p))];
+    const brBadge = forteBadge(p, "breaking");
+    return [grid, h("div", { class: "pitch-chart-section" },
+      brBadge ? h("div", { class: "pitch-forte-head" }, h("span", {}, "変化球"), brBadge) : null,
+      pitchChart(p))];
   }
   return h("div", { class: "abilities" }, heroKeys(p).map((k) => {
     const r = rank(p.ab[k]);
     return h("div", { class: "ability" },
-      h("span", { class: "name" }, GRID_NAME[k] || abilityName(k)),
+      h("span", { class: "name-wrap" }, h("span", { class: "name" }, GRID_NAME[k] || abilityName(k)), forteBadge(p, k)),
       h("span", { class: `rank rank-${r}` }, r),
       h("span", { class: "num" }, abil(p.ab[k])),
       potGauge(p, k));

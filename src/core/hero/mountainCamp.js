@@ -3,7 +3,7 @@ import { CONFIG } from "../config.js";
 import { Rng } from "../rng.js";
 import { clamp } from "../league/player.js";
 import { forRole, grade, has, pickRivalTeam, skillDisplayName } from "../league/skills.js";
-import { heroKeys, abilityLabel, addAbility } from "./abilities.js";
+import { heroKeys, abilityLabel, addAbility, forteGrowthMul } from "./abilities.js";
 import { breakWall } from "./slot.js";
 import { mountainCampIssue } from "../newspaper.js";
 
@@ -193,7 +193,7 @@ export function answerMountainCamp(GOrP, choiceOrOpts, rng = null, cfg = CONFIG)
     if (pickAbility) {
       const withRoom = abCand.filter((k) => ((p.pot && p.pot[k]) ?? 0) - p.ab[k] > 1e-9);
       const key = useRng.pick(withRoom.length ? withRoom : abCand);
-      const rawGain = useRng.int(M.abilityGain[0], M.abilityGain[1]);
+      const rawGain = useRng.int(M.abilityGain[0], M.abilityGain[1]) * forteGrowthMul(p, key, cfg);
       const before = p.ab[key];
       const gain = addAbility(p, key, rawGain, cfg);
       breakWall(p, key, gain);

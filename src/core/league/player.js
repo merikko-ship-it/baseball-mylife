@@ -71,11 +71,13 @@ function rollHands(rng, role) {
 }
 
 /** 年齢から1項目の伸びしろを決める */
-export function rollPotential(rng, value, age, gtype, cfg = CONFIG) {
+export function rollPotential(rng, value, age, gtype, cfg = CONFIG, opts = {}) {
   const g = cfg.league.generate;
   const years = Math.max(0, g.potentialPeakAge - age);
-  const per = g.potentialPerYear[0] + rng.next() * (g.potentialPerYear[1] - g.potentialPerYear[0]);
-  let pot = value + years * per + rng.gauss() * g.potentialSd;
+  const perRange = opts.perYear || g.potentialPerYear;
+  const sd = opts.sd ?? g.potentialSd;
+  const per = perRange[0] + rng.next() * (perRange[1] - perRange[0]);
+  let pot = value + years * per + rng.gauss() * sd;
   if (gtype === "genius") pot += cfg.genius.potentialBonus;
   return Math.round(clamp(Math.max(pot, value), cfg.ability.min, gtype === "genius" ? cfg.genius.potentialCap : 99));
 }
@@ -106,8 +108,8 @@ export function createPlayer(L, rng, o, cfg = CONFIG) {
     if (role === "f") v += (cfg.league.positionProfile[pos] || {})[k] || 0;
     ab[k] = Math.round(clamp(v, g.min, g.max));
   });
-  // 先発がつとまらないほどスタミナが低い投手ばかりにならないように
-  if (role === "p" && ab.stamina < 35) ab.stamina = 35 + rng.int(0, 10);
+  // 先発がつとまらないほどスタミナが低い投手ばかりにならないように（主人公のスタミナ苦手時は除外）
+  if (role === "p" && !o.skipStaminaFloor && ab.stamina < 35) ab.stamina = 35 + rng.int(0, 10);
 
   const gtype = cfg.growthTypes[rng.weighted(o.typeWeights || g.typeWeights)];
   const pot = {};

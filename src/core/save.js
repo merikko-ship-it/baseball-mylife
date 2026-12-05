@@ -10,6 +10,7 @@ import { ensureLife } from "./hero/life.js";
 import { rollNpcSkills, pickRivalTeam } from "./league/skills.js";
 import { lookFromSeed, normalizeLook } from "./look.js";
 import { ensureAllCaptains } from "./hero/captain.js";
+import { normalizeForte } from "./hero/abilities.js";
 
 export const SAVE_VERSION = 1;
 const EXPORT_PREFIX = "YML1."; // 書き出した文字列の頭につける目印
@@ -74,6 +75,9 @@ function migrate(o) {
         hero.life.multiYear = null;
       }
     }
+    hero.forte = hero.forte && typeof hero.forte === "object"
+      ? normalizeForte(hero.forte, hero.role, CONFIG)
+      : { strong: [], weak: [] };
   }
   // 第2弾 2f T-029：古いセーブでも全12球団に1人ずつキャプテンを補完（rng は消費しない）
   if (o.L && Array.isArray(o.L.teams)) ensureAllCaptains(o.L, CONFIG);

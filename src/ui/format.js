@@ -1,5 +1,7 @@
 // 表示用の言い回しと数字の形
 import { CONFIG, teamName } from "../core/config.js";
+import { forteTag } from "../core/hero/abilities.js";
+import { h } from "./dom.js";
 import { intlTeamById } from "../core/hero/intl.js";
 import { avg, obp, ops, f3, era } from "../core/league/stats.js";
 import {
@@ -14,6 +16,13 @@ import {
 } from "./svgBridge.js";
 
 export const abilityName = (k) => CONFIG.ability.names[k] || CONFIG.league.pitcherNames[k] || k;
+
+/** 得意・苦手の小さな印（なければ null） */
+export function forteBadge(p, key) {
+  const tag = forteTag(p, key);
+  if (!tag) return null;
+  return h("span", { class: `forte-badge ${tag}` }, tag === "strong" ? "得意" : "苦手");
+}
 export const statusName = (id) => (CONFIG.statuses.find((s) => s.id === id) || {}).name || id;
 export const conditionName = (i) => CONFIG.condition.levels[i];
 export const team = (id) => (CONFIG.teams[id] ? teamName(id) : intlTeamById(id)?.name || String(id));

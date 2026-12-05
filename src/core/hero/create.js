@@ -3,7 +3,7 @@ import { CONFIG } from "../config.js";
 import { forRole } from "../league/skills.js";
 import { createPlayer, clamp } from "../league/player.js";
 import { fitPitches } from "../league/pitches.js";
-import { breakingRaw } from "./abilities.js";
+import { breakingRaw, normalizeForte, fortePotDelta, forteStartDelta } from "./abilities.js";
 import { ensureLife } from "./life.js";
 import { lookFromSeed, normalizeLook } from "../look.js";
 
@@ -27,6 +27,7 @@ export function createHero(L, rng, o, cfg = CONFIG) {
   if (!base) throw new Error(`ドラフト区分がない: ${o.draftClass}`);
   const dc = classForAge(base, o.age && base.ages.includes(o.age) ? o.age : base.ages[0]);
   const role = o.role === "p" ? "p" : "f";
+  const forte = normalizeForte(o.forte, role, cfg, { strict: true });
   const type = (role === "p" ? cfg.pitcherTypes : cfg.heroTypes).find((t) => t.id === o.type);
   if (!type) throw new Error(`タイプがない: ${o.type}`);
   if (role === "f" && !cfg.positions.includes(o.pos)) throw new Error(`守備位置がない: ${o.pos}`);
@@ -36,7 +37,7 @@ export function createHero(L, rng, o, cfg = CONFIG) {
   const gender = o.gender === "female" || o.look?.gender === "female" ? "female" : "male";
 
   // 架空選手と同じ形で作ってから、主人公用に上書きする
-  const p = createPlayer(L, rng, { role, pos: o.pos, age, level: dc.avg, typeWeights: dc.typeWeights, gender }, cfg);
+  const p = createPlayer(L, rng, { role, pos: o.pos, age, level: dc.avg, typeWeights: dc.typeWeights, gender, skipStaminaFloor: role === "p" && forte.weak.includes("stamina") }, cfg);
   const profile = role === "f" ? cfg.league.positionProfile[o.pos] || {} : {};
   // 素質：伸びしろの中心を選手ごとに1つ決める（当たり外れを大きくする）
   const [lo, hi] = dc.potential;
@@ -47,16 +48,19 @@ export function createHero(L, rng, o, cfg = CONFIG) {
   p.talent = talent;
   p.startAge = age;
   p.longevity = dc.longevity || 0;
+  p.forte = forte;
   for (const k of keys) {
-    let v = dc.avg + rng.gauss() * H.abilitySd + (profile[k] || 0) + (type.bonus[k] || 0);
+    const isWeak = forte.weak.includes(k);
+    let v = dc.avg + rng.gauss() * H.abilitySd + (profile[k] || 0) + (type.bonus[k] || 0) + forteStartDelta(forte, k, cfg);
     p.ab[k] = Math.round(clamp(v, cfg.ability.min, 95));
     const genius = p.gtype === "genius";
-    let pot = talent + rng.int(-H.potentialSpread, H.potentialSpread) + (type.bonus[k] ? H.typePotentialBonus : 0);
+    let pot = talent + rng.int(-H.potentialSpread, H.potentialSpread) + (type.bonus[k] ? H.typePotentialBonus : 0) + fortePotDelta(forte, k, cfg);
     if (genius) pot += cfg.genius.potentialBonus;
-    p.pot[k] = Math.round(clamp(Math.max(pot, p.ab[k] + H.potentialMinRoom), cfg.ability.min, genius ? cfg.genius.potentialCap : 99));
+    const minPot = isWeak ? p.ab[k] : p.ab[k] + H.potentialMinRoom;
+    p.pot[k] = Math.round(clamp(Math.max(pot, minPot), cfg.ability.min, genius ? cfg.genius.potentialCap : 99));
   }
 
-  if (role === "p") startPitches(p, rng, o.pitches, type, cfg);
+  if (role === "p") startPitches(p, rng, o.pitches, type, cfg, forte);
 
   p.potBase = { ...p.ab }; // 伸びしろが年齢とともに開くときの起点（hero/slot.js の capOf）
 
@@ -108,7 +112,7 @@ export function createHero(L, rng, o, cfg = CONFIG) {
  * 投手の最初の球種：変化球2つ（変化球派は3つ）。能力の「変化球」に合わせて変化量を決め、変化球派は決め球を+1。
  * そのあと、能力の「変化球」を球種から計算し直す（伸びしろは、少なくとも今より上に残す）
  */
-function startPitches(p, rng, names, type, cfg) {
+function startPitches(p, rng, names, type, cfg, forte) {
   const n = cfg.heroPitch.startPitches + (type.extraPitch || 0);
   const all = Object.keys(cfg.league.pitches.kinds);
   const chosen = (Array.isArray(names) ? names.filter((x, i) => all.includes(x) && names.indexOf(x) === i) : []).slice(0, n);
@@ -117,7 +121,8 @@ function startPitches(p, rng, names, type, cfg) {
   fitPitches(p, cfg, { fixedCount: true });
   if (type.lvBonus) p.pitches[0].lv = Math.min(7, p.pitches[0].lv + type.lvBonus);
   p.ab.breaking = breakingRaw(p.pitches, cfg);
-  p.pot.breaking = Math.max(p.pot.breaking, Math.round(p.ab.breaking) + cfg.hero.potentialMinRoom);
+  const minRoom = forte && forte.weak.includes("breaking") ? 0 : cfg.hero.potentialMinRoom;
+  p.pot.breaking = Math.max(p.pot.breaking, Math.round(p.ab.breaking) + minRoom);
 }
 
 function parseHand(h) {

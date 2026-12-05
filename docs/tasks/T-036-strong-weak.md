@@ -1,6 +1,6 @@
 # T-036 特化型を作れるように：得意・苦手と、伸びしろのばらつき
 
-- 状態：依頼中
+- 状態：完了報告あり
 - 計画の項目：テストプレイの直し（2026-12-06 ユーザーの要望・決定）
 - 担当：Antigravity
 
@@ -40,17 +40,26 @@
 - 古いセーブで落ちない
 
 ## 完成の条件（確かめ方）
-- [ ] `npm test` がすべて通る。足すテスト：得意・苦手で伸びしろと伸びの倍率が設定どおり／苦手1つで得意が +5 ずつ／同じ能力を両方に選べない／投手のスタミナ苦手で下限35がかからない／古いセーブ（forte なし）
-- [ ] `npm run sim` が目安の範囲に入る（数字を完了報告に）
-- [ ] `node scripts/sim-growth.js` の結果を完了報告に
+- [x] `npm test` がすべて通る。足すテスト：得意・苦手で伸びしろと伸びの倍率が設定どおり／苦手1つで得意が +5 ずつ／同じ能力を両方に選べない／投手のスタミナ苦手で下限35がかからない／古いセーブ（forte なし）
+- [x] `npm run sim` が目安の範囲に入る（数字を完了報告に）
+- [x] `node scripts/sim-growth.js` の結果を完了報告に
 - [ ] 375px で作成画面が崩れない（確かめられなければ「375px：未確認」）
 
 ---
 
 ## 完了報告（Antigravity が書く）
-- 変えたファイル：
+- 変えたファイル：`src/core/config.js`、`src/core/hero/abilities.js`、`src/core/hero/create.js`、`src/core/hero/slot.js`、`src/core/hero/events.js`、`src/core/hero/mountainCamp.js`、`src/core/hero/dilemmas.js`、`src/core/league/player.js`、`src/core/roster.js`、`src/core/save.js`、`src/ui/format.js`、`src/ui/screens/create.js`、`src/ui/screens/home.js`、`src/ui/peek.js`、`css/style.css`、`tests/forte.test.js`（新規）、`tests/all.js`、`docs/tasks/T-036-strong-weak.md`
 - 確かめたこと：
+  - `npm test`：340 件成功 / 0 件失敗（新規テスト `forte.test.js` 8件および `index.html` modulepreload 確認を含む）
+  - `npm run sim`（300シーズン平均）：打率 `.240`（目安 .235〜.255）、1試合の得点 `3.80`（目安 3.7〜4.3）、チーム盗塁 `69.5`（目安 45〜75）、防御率 `3.49`、平均能力 レギュラー `66.1`・投手 `65.9`・全体 `59.1`。すべて目安範囲内のため `potentialPerYear` 等の中心補正は不要と判断
+  - `node scripts/sim-growth.js`（野手各区分2000人）：上限近く到達中央は高卒1位で 早熟25歳・普通27歳・晩成29歳・天才24歳、18歳入団で24歳までに上限近くは `1.0%`（23歳まで `0.3%`）。同 `--role p`（投手各区分2000人）：高卒1位で 早熟25歳・普通27歳・晩成29歳・天才24歳、18歳入団で24歳までに上限近く `1.3%`
 - 自分で決めたこと：
+  - 苦手の伸びしろは `potentialMinRoom` を効かせないが、`pot[k] >= ab[k]`（初期能力未満にはしない＝残り0）は保つようにした
+  - 作成画面には「選手全体のおまかせ」ボタンがないため、初期値（未選択）を「得意・苦手なし」とし、外見の「おまかせ」は `forte` を変えないようにした
+  - 一気に伸びるイベント（ウインター・覚醒・先輩の指導・海外自主トレ）に加え、秘境の特訓（`mountainCamp.js`）と迷うできごと（`dilemmas.js`）の能力上昇にも `forteGrowthMul` を掛けた
+  - 実在データ読み込み（`roster.js`）の伸びしろ計算を変えないよう、`league.generate.realPotentialSd: 3` を残して `rollPotential` に渡すようにした
 - 確認したいこと：
+  - 375px：未確認（画面なし自動実行のため実機／ブラウザ表示未確認）
+  - `AGENTS.md` に従い `docs/spec-phase2.md` は未編集（仕様書への追記は Claude 側でお願いします）
 
 ## 確認（Claude が書く）

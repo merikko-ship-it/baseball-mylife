@@ -3,6 +3,7 @@ import { h, button, card, sleep, setChildren } from "../dom.js";
 import { CONFIG } from "../../core/config.js";
 import { newCareer, heroOf } from "../../core/career.js";
 import { classForAge } from "../../core/hero/create.js";
+import { forteEligibleKeys, abilityLabel, formatForteSummary, normalizeForte } from "../../core/hero/abilities.js";
 import { lookFromSeed, normalizeLook } from "../../core/look.js";
 import { team, money } from "../format.js";
 import { avatar } from "../avatar.js";
@@ -70,6 +71,69 @@ function pitchPicker(d) {
   }
   sync();
   return { box, note, sync };
+}
+
+/** 得意（0〜2個）・苦手（0〜2個）を選ぶカード。同じ能力は両方に選べない */
+function forteCard(d) {
+  const F = CONFIG.hero.forte;
+  const keys = forteEligibleKeys(d.role);
+  d.forte = normalizeForte(d.forte, d.role);
+  const gridCls = d.role === "p" ? "choices two" : "choices three";
+  const strongBox = h("div", { class: gridCls });
+  const weakBox = h("div", { class: gridCls });
+  const summary = h("div", { class: "forte-summary" });
+
+  const toggle = (side, k) => {
+    const other = side === "strong" ? "weak" : "strong";
+    if (d.forte[other].includes(k)) return;
+    const list = d.forte[side];
+    const limit = side === "strong" ? F.maxStrong : F.maxWeak;
+    const idx = list.indexOf(k);
+    if (idx >= 0) list.splice(idx, 1);
+    else if (list.length < limit) list.push(k);
+    else { list.shift(); list.push(k); }
+    sync();
+  };
+
+  const buildButtons = (side, box) => {
+    const cls = side === "weak" ? "choice weak-choice" : "choice";
+    for (const k of keys) {
+      box.append(h("button", {
+        class: cls,
+        type: "button",
+        "data-k": k,
+        onclick: () => toggle(side, k),
+      }, abilityLabel(k)));
+    }
+  };
+
+  const sync = () => {
+    for (const b of strongBox.children) {
+      const k = b.dataset.k;
+      b.setAttribute("aria-pressed", String(d.forte.strong.includes(k)));
+      b.disabled = d.forte.weak.includes(k);
+    }
+    for (const b of weakBox.children) {
+      const k = b.dataset.k;
+      b.setAttribute("aria-pressed", String(d.forte.weak.includes(k)));
+      b.disabled = d.forte.strong.includes(k);
+    }
+    summary.textContent = formatForteSummary(d.forte, d.role);
+  };
+
+  buildButtons("strong", strongBox);
+  buildButtons("weak", weakBox);
+  sync();
+
+  return card("得意・苦手（特化型・任意）",
+    h("p", { class: "muted small", style: "margin:0 0 8px" }, "選ばなければ標準のまま。苦手を1つ選ぶごとに、得意の伸びしろがさらに+5されます"),
+    h("div", { class: "field" },
+      h("span", {}, `得意（0〜${F.maxStrong}個・初期+${F.strongStart}／伸び×${F.strongGrowthMul}）`),
+      strongBox),
+    h("div", { class: "field" },
+      h("span", {}, `苦手（0〜${F.maxWeak}個・初期${F.weakStart}／伸び×${F.weakGrowthMul}）`),
+      weakBox),
+    summary);
 }
 
 function lookCard(d, nameInput) {
@@ -233,8 +297,9 @@ function lookCard(d, nameInput) {
 }
 
 export function createScreen(app) {
-  const d = app.S.newHero || (app.S.newHero = { role: "f", name: "", pos: "遊撃手", hand: "右投右打", type: "contact", pitches: [], gender: "male", lookSeq: 1 });
+  const d = app.S.newHero || (app.S.newHero = { role: "f", name: "", pos: "遊撃手", hand: "右投右打", type: "contact", pitches: [], forte: { strong: [], weak: [] }, gender: "male", lookSeq: 1 });
   d.role = d.role || "f";
+  d.forte = normalizeForte(d.forte, d.role);
   d.gender = d.gender === "female" ? "female" : "male";
   d.lookSeq = d.lookSeq || 1;
   d.lookTab = d.lookTab || "body";
@@ -255,7 +320,7 @@ export function createScreen(app) {
       card(null,
         h("label", { class: "field" }, h("span", {}, "名前"), name),
         h("div", { class: "field" }, h("span", {}, "野手か投手か"),
-          choiceGroup([{ value: "f", label: "🧤 野手" }, { value: "p", label: "⚾ 投手" }], d.role, (v) => { if (v !== d.role) { d.role = v; app.refresh(); } }, "choices two")),
+          choiceGroup([{ value: "f", label: "🧤 野手" }, { value: "p", label: "⚾ 投手" }], d.role, (v) => { if (v !== d.role) { d.role = v; d.forte = { strong: [], weak: [] }; app.refresh(); } }, "choices two")),
         pit ? null : h("div", { class: "field" }, h("span", {}, "ポジション"),
           choiceGroup(CONFIG.positions.map((p) => ({ value: p, label: p.replace("手", "") })), d.pos, (v) => { d.pos = v; }, "choices four")),
         h("div", { class: "field" }, h("span", {}, "投打"),
@@ -263,6 +328,7 @@ export function createScreen(app) {
         h("div", { class: "field" }, h("span", {}, "タイプ"),
           choiceGroup(types.map((t) => ({ value: t.id, label: t.name, sub: TYPE_TEXT[t.id] })), d.type, (v) => { d.type = v; if (picker) picker.sync(); }, "choices two")),
         pit ? h("div", { class: "field" }, h("span", {}, "最初の変化球"), picker.box, picker.note) : null),
+      forteCard(d),
       err,
       h("div", { class: "btn-row wide-right" },
         button("もどる", () => app.go("slots", { mode: "new" }), "btn secondary"),
@@ -353,9 +419,10 @@ export function revealScreen(app) {
   // 乱数のシードは、遊ぶたびに変わるように時刻などから作る。描き直しても同じ指名になるよう、作った結果は残す
   if (!d.pending) {
     const seed = `${Date.now()}-${Math.floor(Math.random() * 1e9)}`;
+    const forte = d.forte ? { strong: [...d.forte.strong], weak: [...d.forte.weak] } : { strong: [], weak: [] };
     const o = d.role === "p"
-      ? { role: "p", name: d.name, hand: d.hand, type: d.type, pitches: d.pitches || [], draftClass: d.draftClass, age: d.age, gender: d.gender || "male", look: d.look ? structuredClone(d.look) : undefined }
-      : { name: d.name, pos: d.pos, hand: d.hand, type: d.type, draftClass: d.draftClass, age: d.age, gender: d.gender || "male", look: d.look ? structuredClone(d.look) : undefined };
+      ? { role: "p", name: d.name, hand: d.hand, type: d.type, pitches: d.pitches || [], forte, draftClass: d.draftClass, age: d.age, gender: d.gender || "male", look: d.look ? structuredClone(d.look) : undefined }
+      : { name: d.name, pos: d.pos, hand: d.hand, type: d.type, forte, draftClass: d.draftClass, age: d.age, gender: d.gender || "male", look: d.look ? structuredClone(d.look) : undefined };
     if (d.teamId != null) o.teamId = d.teamId;
     d.pending = { G: newCareer(seed, o), round: pickRound(dc, Math.random) };
   }
