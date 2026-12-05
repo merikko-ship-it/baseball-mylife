@@ -3,6 +3,7 @@
 import { h } from "./dom.js";
 import { loadSettings, saveSettings, saveToSlot, loadCustomRoster, deleteCustomRoster } from "./storage.js";
 import { initSfx, setSfxEnabled } from "./sfx.js";
+import { dismissActiveClash } from "./fx.js";
 import { applyRosterPack } from "../core/roster.js";
 import { titleScreen, slotsScreen, manageScreen } from "./screens/title.js";
 import { createScreen, draftScreen, revealScreen } from "./screens/create.js";
@@ -38,6 +39,7 @@ export const app = {
 
   /** 画面を切り替える */
   go(screen, params = {}) {
+    dismissActiveClash();
     this.S.screen = screen;
     this.S.params = params;
     initSfx({ enabled: app.S.settings.sound !== false });

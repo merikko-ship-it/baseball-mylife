@@ -1,7 +1,19 @@
 // 試合（実況・指示）：1試合ずつ、主人公の打席ごとに進める
 import { h, button, card } from "../dom.js";
 import { fieldMini } from "../fieldMini.js";
-import { playAtBatSfx } from "../sfx.js";
+import { playAtBatSfx, playSfx } from "../sfx.js";
+import {
+  FX_TIMING,
+  prefersReducedMotion,
+  isClinchGame,
+  detectBigMoment,
+  shouldShowClash,
+  findOpponentPlayer,
+  cardShake,
+  whiteFlash,
+  createClashOverlay,
+  dismissActiveClash,
+} from "../fx.js";
 import { weekLabel } from "../../core/calendar.js";
 import { heroOf, beginGame, stepGame, nextGame, pitchOnce } from "../../core/career.js";
 import { pinchInput, ZONE_NAME } from "../../core/hero/pitchcall.js";
@@ -51,31 +63,68 @@ function pick(label, options, value, onpick) {
 
 /** 次の試合を始めて、最初の区切りまで進める */
 function startGame(app) {
+  dismissActiveClash();
   const G = app.S.G;
   const lv = app.S.flow.live;
   if (!beginGame(G, { interactive: true })) return;
   lv.gameNo++;
   lv.log = [];
   lv.note = null;
+  lv.clinchedFlashed = false;
+  lv.bigMoment = null;
+  lv.clash = null;
+  lv.clinchGame = false;
+  const kind = G.ws.session && G.ws.session.kind;
+  if ((kind === "league" || kind === "interleague") && G.L && Array.isArray(G.L.sched)) {
+    const p = heroOf(G);
+    const dayPairs = G.L.sched[G.L.day] || [];
+    const pair = dayPairs.find(([hId, aId]) => hId === p.teamId || aId === p.teamId);
+    const oppTeamId = pair ? (pair[0] === p.teamId ? pair[1] : pair[0]) : null;
+    if (oppTeamId !== null) lv.clinchGame = isClinchGame(G.L, p.teamId, oppTeamId);
+  }
   advance(app, null);
 }
 
 /** 次の区切り（指示なら打席の前、実況なら打席の後、または試合の終わり）まで進める */
 function advance(app, input) {
+  dismissActiveClash();
   const G = app.S.G;
   const lv = app.S.flow.live;
   const direct = app.S.settings.gameMode === "direct";
+  const fast = app.S.settings.speed === "fast";
   const asked = !!(input && "stay" in input && input.stay);
   let e = stepGame(G, input);
   // 「もう1イニング」の答え（頼んだときだけ）
   if (asked) lv.note = e.type !== "end" && e.info && e.info.stay ? "監督「よし、任せた！」" : "監督「今日はここまでだ」…マウンドを降りた";
-  // 実況では打席の前で止まらずに結果まで進める
-  if (e.type === "pa" && !direct) e = stepGame(G, null);
+  // 実況では打席の前で止まらずに結果まで進める（勝負どころだけカットインで一時停止）
+  if (e.type === "pa" && !direct) {
+    if (shouldShowClash(e.info, { fast })) {
+      lv.phase = "clash";
+      lv.info = e.info;
+      lv.bigMoment = null;
+      lv.clash = {
+        hero: heroOf(G),
+        opponent: findOpponentPlayer(G, e.info),
+        info: e.info,
+        autoAdvance: true,
+        shown: false,
+      };
+      app.refresh();
+      return;
+    }
+    e = stepGame(G, null);
+  }
   if (e.type === "pull") {
     lv.phase = "pull";
     lv.info = e.info;
+    lv.bigMoment = null;
+    lv.clash = null;
   } else if (e.type === "pa" && e.info.pitching) {
     lv.info = e.info;
+    lv.bigMoment = null;
+    lv.clash = shouldShowClash(e.info, { fast })
+      ? { hero: heroOf(G), opponent: findOpponentPlayer(G, e.info), info: e.info, autoAdvance: false, shown: false }
+      : null;
     if (e.info.pinch && app.S.settings.pinchAuto !== true) {
       lv.phase = "pinch";
       lv.count = null;
@@ -87,19 +136,52 @@ function advance(app, input) {
   } else if (e.type === "pa") {
     lv.phase = "pa";
     lv.info = e.info;
+    lv.bigMoment = null;
+    lv.clash = shouldShowClash(e.info, { fast })
+      ? { hero: heroOf(G), opponent: findOpponentPlayer(G, e.info), info: e.info, autoAdvance: false, shown: false }
+      : null;
     lv.input = { pitch: null, loc: null, style: null, tactic: null };
   } else if (e.type === "paResult") {
     lv.phase = "result";
     lv.info = e.info;
     lv.lines = e.lines;
+    lv.clash = null;
     lv.log.push(`${e.info.inning}回 ${EV_SHORT[e.info.after.ev] || e.info.after.ev}`);
     playAtBatSfx(e.info.after.ev);
+    const moment = detectBigMoment(e.info, {
+      clinchGame: !!lv.clinchGame,
+      fast,
+      reducedMotion: prefersReducedMotion(),
+    });
+    lv.bigMoment = moment.trigger ? { ...moment, shown: false } : null;
+    if (moment.reason === "clinch") lv.clinchedFlashed = true;
   } else {
+    lv.clash = null;
     app.S.flow.played.push(e.out);
     // 投手の主人公が投げなかった試合は、止まらずに次の試合へ
     if (heroOf(G).role === "p" && !(e.out.heroLine && e.out.heroLine.g) && G.ws.gamesLeft > 0) { startGame(app); return; }
     lv.phase = "end";
     lv.out = e.out;
+    const r = e.out && e.out.result;
+    const p = heroOf(G);
+    const won = r && !r.tie && (r.home === p.teamId) === (r.homeScore > r.awayScore);
+    if (lv.clinchGame && !lv.clinchedFlashed && won) {
+      lv.clinchedFlashed = true;
+      const reduced = prefersReducedMotion();
+      lv.bigMoment = reduced
+        ? null
+        : {
+          trigger: true,
+          reason: "clinch",
+          shake: !fast,
+          flash: true,
+          shakeMs: fast ? 0 : FX_TIMING.shakeMs,
+          flashMs: fast ? FX_TIMING.flashFastMs : FX_TIMING.flashNormalMs,
+          shown: false,
+        };
+    } else {
+      lv.bigMoment = null;
+    }
   }
   app.refresh();
 }
@@ -116,8 +198,11 @@ function throwOne(app) {
 
 /** この試合を最後まで（以降は打席で止めずに） */
 function finishGame(app) {
+  dismissActiveClash();
   const G = app.S.G;
   const lv = app.S.flow.live;
+  lv.clash = null;
+  lv.bigMoment = null;
   let e;
   while ((e = stepGame(G, null)).type !== "end");
   lv.note = null;
@@ -129,8 +214,13 @@ function finishGame(app) {
 
 /** 今週の残りはおまかせ */
 function autoRest(app) {
+  dismissActiveClash();
   const G = app.S.G;
   const flow = app.S.flow;
+  if (flow.live) {
+    flow.live.clash = null;
+    flow.live.bigMoment = null;
+  }
   if (G.ws.session) {
     let e;
     while ((e = stepGame(G, null)).type !== "end");
@@ -162,14 +252,21 @@ export function liveScreen(app) {
   if (lv.phase === "end") {
     const out = lv.out;
     const r = out.result;
+    let endCard = null;
     if (r) {
       const mine = r.home === p.teamId ? r.homeScore : r.awayScore;
       const theirs = r.home === p.teamId ? r.awayScore : r.homeScore;
       const res = r.tie ? "引き分け" : mine > theirs ? "勝利！" : "敗戦";
-      body.push(h("section", { class: "card" },
+      endCard = h("section", { class: "card" },
         h("h2", {}, `試合終了　${res}　${mine}-${theirs}　vs ${teamShort(r.home === p.teamId ? r.away : r.home)}`),
         linescore(r),
-        h("p", { class: "small", style: "margin:6px 0 0" }, `⚾ ${p.name}：${p.role === "p" ? pitchLine(out.heroLine) : gameLine(out.heroLine)}`)));
+        h("p", { class: "small", style: "margin:6px 0 0" }, `⚾ ${p.name}：${p.role === "p" ? pitchLine(out.heroLine) : gameLine(out.heroLine)}`));
+      body.push(endCard);
+    }
+    if (endCard && lv.bigMoment && !lv.bigMoment.shown) {
+      lv.bigMoment.shown = true;
+      if (lv.bigMoment.shake) cardShake(endCard, { durationMs: lv.bigMoment.shakeMs });
+      if (lv.bigMoment.flash) whiteFlash(endCard, { fast, durationMs: lv.bigMoment.flashMs });
     }
     const more = G.ws.gamesLeft > 0;
     body.push(h("div", { class: "sticky-cta" },
@@ -182,28 +279,57 @@ export function liveScreen(app) {
   const after = lv.phase === "result" ? info.after : null;
   if (lv.note) body.push(h("div", { class: "banner small" }, lv.note));
   if (info.rival) body.push(h("div", { class: "banner rival-banner" }, info.pitching ? `⚔️ 宿命の対決！ 打席にはライバルの${info.rival}` : `⚔️ 宿命の対決！ マウンドにはライバルの${info.rival}`));
-  body.push(scoreboard(info, after));
   const fieldBases = after ? (after.outs >= 3 ? [null, null, null] : after.bases) : info.bases;
   const fieldScore = after ? after.score : info.score;
   const homeTeamId = info.teams[1];
   const battingTeamId = info.top ? info.teams[0] : info.teams[1];
   const fieldingTeamId = info.top ? info.teams[1] : info.teams[0];
-  body.push(fieldMini({
-    homeTeamId,
-    fieldingTeamId,
-    battingTeamId,
-    runners: fieldBases,
-    score: fieldScore,
-    ev: after ? after.ev : null,
-    lines: after ? lv.lines : null,
-    paNo: lv.log.length,
-    seed: `${G.seed ?? ""}-${G.L.year}-${G.week}-${lv.gameNo}`,
-    timeOfDay: "night",
-    fast,
-  }));
+  const stage = h("div", { class: "live-stage" },
+    scoreboard(info, after),
+    fieldMini({
+      homeTeamId,
+      fieldingTeamId,
+      battingTeamId,
+      runners: fieldBases,
+      score: fieldScore,
+      ev: after ? after.ev : null,
+      lines: after ? lv.lines : null,
+      paNo: lv.log.length,
+      seed: `${G.seed ?? ""}-${G.L.year}-${G.week}-${lv.gameNo}`,
+      timeOfDay: "night",
+      fast,
+    }));
+  body.push(stage);
   const subRow = () => h("div", { class: "btn-row" },
     button("試合を最後まで", () => finishGame(app), "btn small secondary"),
     button("残りはおまかせ", () => autoRest(app), "btn small secondary"));
+
+  const maybeAttachClash = () => {
+    if (!lv.clash || lv.clash.shown) return;
+    lv.clash.shown = true;
+    playSfx("clash");
+    const c = lv.clash;
+    const ov = createClashOverlay({
+      hero: c.hero,
+      opponent: c.opponent,
+      info: c.info,
+      reducedMotion: prefersReducedMotion(),
+      onDone: () => {
+        const auto = c.autoAdvance;
+        if (lv.clash === c) lv.clash = null;
+        if (auto && app.S.screen === "live" && app.S.flow && app.S.flow.live === lv && lv.phase === "clash") {
+          advance(app, null);
+        }
+      },
+    });
+    if (ov) body.push(ov);
+  };
+
+  if (lv.phase === "clash") {
+    body.push(card(null, h("p", { class: "muted", style: "margin:0" }, info.rival ? "宿命の対決…！" : "勝負どころ…！")));
+    maybeAttachClash();
+    return { title, sub: weekLabel(G.L.year, G.week), body };
+  }
 
   // 投手：監督がマウンドへ
   if (lv.phase === "pull") {
@@ -229,6 +355,7 @@ export function liveScreen(app) {
       pick("コース", [["in", "内角を攻める"], ["out", "外角中心"], [null, "おまかせ"]], pl.loc, (v) => { pl.loc = v; }),
       pick("勝負", [[null, "勝負する"], ["careful", "歩かせてもいい"]], pl.approach, (v) => { pl.approach = v; })));
     body.push(h("div", { class: "sticky-cta" }, button("この方針で投げる", () => advance(app, { plan: { ...pl } })), subRow()));
+    maybeAttachClash();
     return { title, sub: weekLabel(G.L.year, G.week), body };
   }
 
@@ -250,6 +377,7 @@ export function liveScreen(app) {
       h("div", { class: "pick-row" }, h("span", { class: "pick-label" }, "球種"), pitchBtns),
       pick("コース", [["in", "内角"], ["out", "外角"], ["high", "高め"], ["low", "低め"], ["ball", "ボール"]], th.zone, (v) => { th.zone = v; })));
     body.push(h("div", { class: "sticky-cta" }, button(`${st.log.length + 1}球目を投げる`, () => throwOne(app)), subRow()));
+    maybeAttachClash();
     return { title, sub: weekLabel(G.L.year, G.week), body };
   }
 
@@ -257,7 +385,12 @@ export function liveScreen(app) {
     const step = fast ? 0.12 : 0.55;
     const feed = h("section", { class: "card feed" }, lv.lines.map((t, i) =>
       h("p", { class: "feed-line", style: `animation-delay:${step * i}s` }, t)));
-    body.push(feed);
+    stage.append(feed);
+    if (lv.bigMoment && !lv.bigMoment.shown) {
+      lv.bigMoment.shown = true;
+      if (lv.bigMoment.shake) cardShake(stage, { durationMs: lv.bigMoment.shakeMs });
+      if (lv.bigMoment.flash) whiteFlash(stage, { fast, durationMs: lv.bigMoment.flashMs });
+    }
     // 実況が流れている途中で押したら、まず全文を出す（結果を見逃さないように）
     const shownAt = Date.now() + (step * (lv.lines.length - 1) + 0.35) * 1000;
     const nextPA = () => {
@@ -286,6 +419,7 @@ export function liveScreen(app) {
       h("div", { class: "btn-row" },
         button("試合を最後まで", () => finishGame(app), "btn small secondary"),
         button("残りはおまかせ", () => autoRest(app), "btn small secondary"))));
+    maybeAttachClash();
   }
   return { title, sub: weekLabel(G.L.year, G.week), body };
 }

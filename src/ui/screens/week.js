@@ -1,6 +1,7 @@
 // 週の流れ：練習スロット → 試合（おまかせ） → 週のまとめ → （年の終わりなら）シーズンのまとめ
 import { h, button, card, setChildren, alertDialog } from "../dom.js";
 import { playSlotSfx } from "../sfx.js";
+import { prefersReducedMotion, planSummaryHrFlash, whiteFlash } from "../fx.js";
 import { CONFIG } from "../../core/config.js";
 import { weekLabel } from "../../core/calendar.js";
 import { heroOf, startWeek, nextGame, finishWeek, weekIsWatchable, chooseRetire } from "../../core/career.js";
@@ -340,11 +341,27 @@ export function summaryScreen(app) {
     const l = s.perf[k];
     if (appeared(l)) perfRows.push(h("dt", {}, `⚾ ${labels[k]}`), h("dd", { class: "small" }, `${gameLine(l)}${opsNote(l)}`));
   }
-  body.push(card(`${rep.forcedRest ? "🩹" : ACTION_ICON[rep.action] || ""} ${rep.forcedRest ? (rep.action === "care" ? "ケガの治療（治療院）" : "ケガで休養") : actionName(rep.action) + (rep.extra ? "（居残りつき）" : "")}`,
+  const perfCard = card(`${rep.forcedRest ? "🩹" : ACTION_ICON[rep.action] || ""} ${rep.forcedRest ? (rep.action === "care" ? "ケガの治療（治療院）" : "ケガで休養") : actionName(rep.action) + (rep.extra ? "（居残りつき）" : "")}`,
     gains.length ? h("div", {}, gains.map(([k, v]) => gainLine(k, v, p))) : null,
     rep.gamble ? h("p", { class: "muted small" }, `${rep.gamble.bet}万円 賭けて、払い戻し ${rep.gamble.payout}万円（${rep.gamble.payout >= rep.gamble.bet ? "+" : "−"}${Math.abs(rep.gamble.payout - rep.gamble.bet)}万円）`)
       : rep.cost ? h("p", { class: "muted small" }, `${rep.cost}万円 使った`) : null,
-    perfRows.length ? h("dl", { class: "kv", style: "margin-top:4px" }, perfRows) : null));
+    perfRows.length ? h("dl", { class: "kv", style: "margin-top:4px" }, perfRows) : null);
+  body.push(perfCard);
+  if (!flow.summaryHrFlashed) {
+    const plan = planSummaryHrFlash(s, p, {
+      gameMode: app.S.settings.gameMode,
+      fast: app.S.settings.speed === "fast",
+      reducedMotion: prefersReducedMotion(),
+    });
+    if (plan.flash) {
+      flow.summaryHrFlashed = true;
+      whiteFlash(perfCard, {
+        subtle: plan.subtle,
+        fast: app.S.settings.speed === "fast",
+        durationMs: plan.flashMs,
+      });
+    }
+  }
 
   const t = s.trust;
   body.push(card(`🤝 監督の信頼度 ${Math.round(p.life.trust)}（${t.delta >= 0 ? "+" : ""}${Math.round(t.delta * 10) / 10}）`,

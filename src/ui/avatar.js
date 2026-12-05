@@ -152,9 +152,13 @@ function renderEyes(type, cond, isF, eyeL, eyeR, eyeY, INK, blink) {
   return blink ? `<g class="svg-eyes-blink">${inner}</g>` : inner;
 }
 
-function renderBrows(browType, cond, isF, eyeL, eyeR, eyeY, browCol) {
+function renderBrows(browType, cond, isF, eyeL, eyeR, eyeY, browCol, serious = false) {
   const baseW = isF ? 2.4 : 3.4;
   const browW = browType === "thick" ? baseW + 1.8 : baseW;
+  if (serious) {
+    return `<path d="M${eyeL - 7},${eyeY - 12} L${eyeL + 7},${eyeY - 7}" stroke="${browCol}" stroke-width="${browW + 0.5}" stroke-linecap="round"/>
+      <path d="M${eyeR + 7},${eyeY - 12} L${eyeR - 7},${eyeY - 7}" stroke="${browCol}" stroke-width="${browW + 0.5}" stroke-linecap="round"/>`;
+  }
   if (cond <= 1) {
     return `<path d="M${eyeL - 7},${eyeY - 8} Q${eyeL},${eyeY - 11} ${eyeL + 6},${eyeY - 13}" fill="none" stroke="${browCol}" stroke-width="${browW}" stroke-linecap="round"/>
       <path d="M${eyeR + 7},${eyeY - 8} Q${eyeR},${eyeY - 11} ${eyeR - 6},${eyeY - 13}" fill="none" stroke="${browCol}" stroke-width="${browW}" stroke-linecap="round"/>`;
@@ -195,8 +199,11 @@ function renderBeard(beard, hairHex, isF, earL, earR, jawY, mouthY, SM, SS) {
   return "";
 }
 
-function renderMouth(cond, isF, hasFullBeard, mouthY, earR, hideSweat, INK, SS) {
-  const lipStroke = isF ? "#d9466a" : (hasFullBeard ? "#ffffff" : INK);
+function renderMouth(cond, isF, hasFullBeard, mouthY, earR, hideSweat, INK, SS, serious = false) {
+  const lipStroke = isF && !serious ? "#d9466a" : (hasFullBeard ? "#ffffff" : INK);
+  if (serious) {
+    return `<path d="M90,${mouthY + 2} L110,${mouthY + 2}" stroke="${hasFullBeard ? "#ffffff" : INK}" stroke-width="3" stroke-linecap="round"/>`;
+  }
   if (cond === 4) {
     return `<path d="M87,${mouthY - 2} Q100,${mouthY + 14} 113,${mouthY - 2} Z" fill="#ffffff" ${SS}/>`;
   }
@@ -274,8 +281,7 @@ function renderFrontHair(hs, hasCap, fl, fr, hairHex, stage, hairColor, SM, SS) 
 
 /**
  * 選手アイコンの SVG 文字列（viewBox 0 0 200 200）を返す。DOM を使わないので Node でもテストできる
- * @param {object} p 選手（id・teamId・number・age・look・gender・injured など）
- * @param {object} opts { size, condition（0〜4）, mark, captain, blink, wearCap, injured, ageStage, look }
+ * @param {object} opts { size, condition（0〜4）, mark, captain, blink, wearCap, injured, ageStage, look, expression, mood }
  */
 export function avatarSvg(p, opts = {}) {
   const L = CONFIG.look;
@@ -288,6 +294,7 @@ export function avatarSvg(p, opts = {}) {
   const isF = look.gender === "female";
   const t = CONFIG.teams[p?.teamId] || { color: "#1f4a72", ink: "#ffffff" };
   const size = Number.isFinite(opts.size) && opts.size > 0 ? opts.size : 64;
+  const serious = (opts.expression || opts.mood) === "serious";
   const cond = Math.max(0, Math.min(4, Math.round(Number.isFinite(opts.condition) ? opts.condition : 2)));
   const injured = Boolean(opts.injured ?? (p?.injured || p?.life?.injury));
   const stage = opts.ageStage || ageStageOf(p?.age);
@@ -295,12 +302,12 @@ export function avatarSvg(p, opts = {}) {
   const label = esc(p?.name || "選手");
   const captain = Boolean(opts.captain ?? p?.captain);
   const hasCap = opts.wearCap ?? true;
-  const blink = (opts.blink ?? (size >= L.blinkMinSize)) && cond !== 4 && look.eyes !== "narrow" && look.eyes !== "closed";
+  const blink = (opts.blink ?? (size >= L.blinkMinSize)) && (serious || cond !== 4) && look.eyes !== "narrow" && look.eyes !== "closed";
 
   const skin = L.skinTones.find((x) => x.id === look.skinTone) || L.skinTones[1];
   const hairHex = (L.hairColors.find((x) => x.id === look.hairColor) || L.hairColors[1]).hex;
 
-  const condBg = cond === 4 ? "#dcfce7" : cond === 3 ? "#e0f2fe" : cond === 1 ? "#fef3c7" : cond === 0 ? "#dbeafe" : (isF ? "#fdf2f8" : "#e2e8f0");
+  const condBg = serious ? "#e2e8f0" : (cond === 4 ? "#dcfce7" : cond === 3 ? "#e0f2fe" : cond === 1 ? "#fef3c7" : cond === 0 ? "#dbeafe" : (isF ? "#fdf2f8" : "#e2e8f0"));
   const bg = injured ? "#ffe4e6" : condBg;
 
   const M = bodyMetrics(look.bodyType, isF);
@@ -340,9 +347,9 @@ export function avatarSvg(p, opts = {}) {
     <path d="M${earL + 1},94 C${earL - 9},92 ${earL - 10},112 ${earL + 1},112" fill="${skin.base}" ${SM}/>
     <path d="M${earR - 1},94 C${earR + 9},92 ${earR + 10},112 ${earR - 1},112" fill="${skin.base}" ${SM}/>
     <path d="${facePath}" fill="${skin.base}" ${SM}/>${chubbyChin}
-    ${cond === 0 ? `<path d="${facePath}" fill="url(#gloom-${uid})"/>` : ""}`;
+    ${cond === 0 && !serious ? `<path d="${facePath}" fill="url(#gloom-${uid})"/>` : ""}`;
 
-  const blushOp = cond === 0 ? 0.1 : (isF ? 0.42 : 0.22);
+  const blushOp = cond === 0 && !serious ? 0.1 : (isF ? 0.42 : 0.22);
   let skinDetails = `<ellipse cx="${eyeL - 6}" cy="${eyeY + 13}" rx="7.5" ry="4.2" fill="${skin.cheek}" opacity="${blushOp}"/>
     <ellipse cx="${eyeR + 6}" cy="${eyeY + 13}" rx="7.5" ry="4.2" fill="${skin.cheek}" opacity="${blushOp}"/>
     <path d="M99,104 Q97,110 101,111" fill="none" stroke="${skin.shadow}" stroke-width="2.4" stroke-linecap="round"/>`;
@@ -366,10 +373,10 @@ export function avatarSvg(p, opts = {}) {
 
   const beardCol = stage === "veteran" && look.hairColor === "black" ? "#3b424d" : hairHex;
   const beardSVG = renderBeard(look.beard, beardCol, isF, earL, earR, M.jawY, mouthY, SM, SS);
-  const eyesSVG = renderEyes(look.eyes, cond, isF, eyeL, eyeR, eyeY, INK, blink);
+  const eyesSVG = renderEyes(look.eyes, serious ? 2 : cond, isF, eyeL, eyeR, eyeY, INK, blink);
   const browCol = look.hairColor === "silver" || look.hairColor === "blonde" ? "#64748b" : hairHex;
-  const browsSVG = renderBrows(look.brows, cond, isF, eyeL, eyeR, eyeY, browCol);
-  const mouthSVG = renderMouth(cond, isF, look.beard === "full-beard", mouthY, earR, opts.mark === "sweat", INK, SS);
+  const browsSVG = renderBrows(look.brows, cond, isF, eyeL, eyeR, eyeY, browCol, serious);
+  const mouthSVG = renderMouth(cond, isF, look.beard === "full-beard", mouthY, earR, opts.mark === "sweat", INK, SS, serious);
   const gumSVG = look.gear.bubblegum
     ? `<circle cx="113" cy="${mouthY + 3}" r="11" fill="#f472b6" stroke="${INK}" stroke-width="2.2"/>
        <ellipse cx="109" cy="${mouthY - 1}" rx="3.2" ry="2" fill="#ffffff" opacity="0.72" transform="rotate(-28 109 ${mouthY - 1})"/>`
