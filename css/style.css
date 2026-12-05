@@ -645,7 +645,7 @@ textarea.input { min-height: 120px; font-size: 13px; font-family: ui-monospace, 
 .tab[aria-current="page"] { color: var(--navy); font-weight: 700; }
 
 /* ---- 新聞（コマイスポーツ） ---- */
-.paper { background: #fffdf7; border: 1px solid #e6dfc8; border-radius: 6px; padding: 10px 14px 12px; margin-bottom: 8px; box-shadow: 0 1px 0 #e6dfc8; font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; container-type: inline-size; }
+.paper { background: #fffdf7; border: 1px solid #e6dfc8; border-radius: 6px; padding: 10px 14px 12px; margin-bottom: 8px; box-shadow: 0 1px 0 #e6dfc8; container-type: inline-size; } /* 2026-12-05 明朝をやめて、ほかの画面と同じゴシックに */
 .paper-mast { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 3px double #b91c1c; padding-bottom: 4px; margin-bottom: 8px; }
 .paper-name { font-family: -apple-system, "Hiragino Sans", sans-serif; font-weight: 900; font-size: 18px; color: #b91c1c; letter-spacing: 0.08em; font-style: italic; }
 .paper-date { font-size: 11px; color: var(--muted); font-family: -apple-system, sans-serif; }
