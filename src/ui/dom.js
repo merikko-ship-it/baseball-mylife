@@ -1,4 +1,5 @@
 // 画面づくりの小さな道具
+import { isConfirmButtonClass, playSfx, getSfxPlayCount } from "./sfx.js";
 
 /**
  * 要素を作る。h("div", { class: "card", onclick }, "文字", 子要素...)
@@ -33,9 +34,17 @@ export function setChildren(el, ...children) {
   return el;
 }
 
-/** ボタン */
+/** ボタン（決定ボタンは押したときに pop 音を鳴らす。他の効果音が鳴った場合は重ねない） */
 export function button(label, onclick, cls = "btn", extra = {}) {
-  return h("button", { class: cls, type: "button", onclick, ...extra }, label);
+  const { sfx, ...rest } = extra || {};
+  const shouldPop = sfx !== undefined ? !!sfx : isConfirmButtonClass(cls);
+  const onClick = (e) => {
+    const before = getSfxPlayCount();
+    const res = onclick ? onclick(e) : undefined;
+    if (shouldPop && getSfxPlayCount() === before) playSfx("pop");
+    return res;
+  };
+  return h("button", { class: cls, type: "button", ...rest, onclick: onClick }, label);
 }
 
 /** カード（見出しつき） */

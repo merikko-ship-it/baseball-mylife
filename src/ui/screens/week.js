@@ -1,5 +1,6 @@
 // 週の流れ：練習スロット → 試合（おまかせ） → 週のまとめ → （年の終わりなら）シーズンのまとめ
 import { h, button, card, setChildren, alertDialog } from "../dom.js";
+import { playSlotSfx } from "../sfx.js";
 import { CONFIG } from "../../core/config.js";
 import { weekLabel } from "../../core/calendar.js";
 import { heroOf, startWeek, nextGame, finishWeek, weekIsWatchable, chooseRetire } from "../../core/career.js";
@@ -112,6 +113,7 @@ export function slotScreen(app) {
     const tier = rep.spin.tier;
     if (tier === "gold") win.classList.add("flash-gold");
     if (tier === "rainbow") win.classList.add("flash-rainbow");
+    playSlotSfx(tier);
     const gains = Object.entries(rep.gains);
     const p = heroOf(G);
     setChildren(result,

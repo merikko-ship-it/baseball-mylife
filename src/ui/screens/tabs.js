@@ -1,5 +1,6 @@
 // 下タブの画面：成績・できごと・設定
 import { h, button, card, meter, confirmDialog, alertDialog } from "../dom.js";
+import { playSfx, setSfxEnabled } from "../sfx.js";
 import { CONFIG } from "../../core/config.js";
 import { weekLabel } from "../../core/calendar.js";
 import { heroOf } from "../../core/career.js";
@@ -293,6 +294,14 @@ export function settingsScreen(app) {
           seg([["each", "1球ずつ"], ["auto", "おまかせ"]], st.pinchAuto ? "auto" : "each", (v) => { app.updateSettings({ pinchAuto: v === "auto" }); app.refresh(); })) : null,
         h("div", { class: "setting-row" }, h("span", {}, "⏩ 演出の速さ"),
           seg([["normal", "ふつう"], ["fast", "速い"]], st.speed, (v) => { app.updateSettings({ speed: v }); app.refresh(); })),
+        h("div", { class: "setting-row" }, h("span", {}, "🔊 効果音"),
+          seg([["on", "ON"], ["off", "OFF"]], st.sound === false ? "off" : "on", (v) => {
+            const on = v === "on";
+            app.updateSettings({ sound: on });
+            setSfxEnabled(on);
+            if (on) playSfx("pop");
+            app.refresh();
+          })),
         h("div", { class: "setting-row" }, h("span", {}, "⚔️ ライバル戦"),
           seg([["on", "見せる"], ["off", "見せない"]], st.showDuels === false ? "off" : "on", (v) => { app.updateSettings({ showDuels: v === "on" }); app.refresh(); })),
         h("p", { class: "muted small", style: "margin:2px 0 0" }, "おまかせでも、週のまとめにライバルとの打席の実況を出します")),

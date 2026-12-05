@@ -2,6 +2,7 @@
 // 計算は src/core/ に任せ、ここでは表示と操作だけを扱う。
 import { h } from "./dom.js";
 import { loadSettings, saveSettings, saveToSlot, loadCustomRoster, deleteCustomRoster } from "./storage.js";
+import { initSfx, setSfxEnabled } from "./sfx.js";
 import { applyRosterPack } from "../core/roster.js";
 import { titleScreen, slotsScreen, manageScreen } from "./screens/title.js";
 import { createScreen, draftScreen, revealScreen } from "./screens/create.js";
@@ -39,13 +40,15 @@ export const app = {
   go(screen, params = {}) {
     this.S.screen = screen;
     this.S.params = params;
-    render();
+    initSfx({ enabled: app.S.settings.sound !== false });
+render();
     window.scrollTo(0, 0);
   },
 
   /** 今の画面を描き直す（同じ画面のまま中身を変えたいとき） */
   refresh() {
-    render();
+    initSfx({ enabled: app.S.settings.sound !== false });
+render();
   },
 
   /** 今の選手生活をセーブ枠に保存する */
@@ -59,6 +62,7 @@ export const app = {
   updateSettings(patch) {
     Object.assign(this.S.settings, patch);
     saveSettings(this.S.settings);
+    if ("sound" in patch) setSfxEnabled(this.S.settings.sound !== false);
   },
 
   /** タイトルに戻る（遊んでいた選手生活は閉じる） */
@@ -111,6 +115,7 @@ try {
   deleteCustomRoster();
 }
 
+initSfx({ enabled: app.S.settings.sound !== false });
 render();
 
 // 手元で動かしているときだけ、確かめ用に外から触れるようにする

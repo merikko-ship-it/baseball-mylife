@@ -1,5 +1,6 @@
 // 試合（実況・指示）：1試合ずつ、主人公の打席ごとに進める
 import { h, button, card } from "../dom.js";
+import { playAtBatSfx } from "../sfx.js";
 import { weekLabel } from "../../core/calendar.js";
 import { heroOf, beginGame, stepGame, nextGame, pitchOnce } from "../../core/career.js";
 import { pinchInput, ZONE_NAME } from "../../core/hero/pitchcall.js";
@@ -105,6 +106,7 @@ function advance(app, input) {
     lv.info = e.info;
     lv.lines = e.lines;
     lv.log.push(`${e.info.inning}回 ${EV_SHORT[e.info.after.ev] || e.info.after.ev}`);
+    playAtBatSfx(e.info.after.ev);
   } else {
     app.S.flow.played.push(e.out);
     // 投手の主人公が投げなかった試合は、止まらずに次の試合へ
