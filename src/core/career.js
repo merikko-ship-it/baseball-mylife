@@ -15,7 +15,8 @@ import { sortedPitches } from "./league/pitches.js";
 import { pitchFatigueMul } from "./league/skills.js";
 import { createHero } from "./hero/create.js";
 import { applyPlan, stayChance, batterLean, isPinch, pitchMenu, newCount, throwPitch } from "./hero/pitchcall.js";
-import { practiceWeek, finishHeroWeek, heroYearEnd, expectedGain } from "./hero/week.js";
+import { practiceWeek, finishHeroWeek, heroYearEnd, expectedGain, mateMatchForAction } from "./hero/week.js";
+import { matesCandidates } from "./hero/mates.js";
 import { initTrust, weeklyTrust, reviewStatus, recordWeek, blankLine, blankPitchLine, tallyPA, decidePitchRole } from "./hero/trust.js";
 import { ensureMentor, weeklyEvents, finishWinter, lastLesson } from "./hero/events.js";
 import { openContract, closeContract } from "./hero/contract.js";
@@ -223,7 +224,10 @@ export function startWeek(G, choice, cfg = CONFIG) {
   ensureRivals(G, cfg); // 古いセーブでもここで2人を作る
   // ウインターリーグの話に答えないまま始まりの週が来たら、見送ったことにする
   if (p.life.winterOffer && G.week >= cfg.events.winter.startWeek) p.life.winterOffer = false;
-  const rep = practiceWeek(p, G.rng, { week: G.week, ...choice }, cfg);
+  const resolved = choice && choice.mode === "mates" && !choice.mate && choice.mateId != null
+    ? { ...choice, mate: G.L.players[choice.mateId] || null }
+    : choice;
+  const rep = practiceWeek(p, G.rng, { week: G.week, ...resolved }, cfg);
   const plan = weekPlan(G, cfg);
   const days = plan.info.games === "league" || plan.info.games === "interleague" ? leagueDaysForWeek(G.week, cfg) : null;
   G.ws = { rep, perf: newPerf(p), plan, days, gamesLeft: plan.games, gamesPlayed: 0, games: [], news: [], pitchFatigue: 0 };
@@ -528,6 +532,7 @@ export function finishWeek(G, cfg = CONFIG) {
   summary.issue = weeklyIssue(G, summary).id;
   if (rep.injury) news.push({ type: "injury", text: `ケガ（${rep.injury.name}・${rep.injury.weeks}週）` });
   for (const e of rep.skillEvents || []) if (e.type !== "cue") news.push({ type: "skill", text: e.text });
+  if (rep.taught) news.push({ type: "skill", text: rep.taught.text });
   // できごとの記録（画面の「できごと」に出す）
   G.log = G.log || [];
   for (const n of news) G.log.push({ year: L.year, week: G.week, ...n });
@@ -637,7 +642,7 @@ export function chooseRetire(G, reason, age) {
   return retireNow(G, reason, age);
 }
 
-export { expectedGain };
+export { expectedGain, matesCandidates, mateMatchForAction };
 
 /** 1週間をまとめて進める（自動プレイ・テスト用） */
 export function advanceWeek(G, choice, cfg = CONFIG) {

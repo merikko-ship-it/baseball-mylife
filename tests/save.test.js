@@ -1,4 +1,5 @@
 import { newCareer, advanceWeek, heroOf, startWeek } from "../src/core/career.js";
+import { CONFIG } from "../src/core/config.js";
 import { serialize, deserialize, exportString, importString, saveSummary, compress, decompress } from "../src/core/save.js";
 import { ok, equal } from "./assert.js";
 
@@ -81,5 +82,21 @@ export const tests = {
     equal(JSON.stringify(heroOf(r2).life.practiceLog), JSON.stringify({ count: 0, great: 0, insight: 0, teach: 0 }));
     advanceWeek(r2, { action: "batting" });
     equal(heroOf(r2).life.practiceLog.count, 1);
+  },
+
+  "古いセーブに life.mates がなくても補完され、なくても仲間と練習が動く": () => {
+    const G = newCareer("mates-migrate", HERO);
+    const o = JSON.parse(serialize(G));
+    delete o.L.players[o.heroId].life.mates;
+    const restored = deserialize(JSON.stringify(o));
+    const p = heroOf(restored);
+    equal(JSON.stringify(p.life.mates), "{}");
+
+    // もし実行時に life.mates が欠損したままでも落ちずに「仲間と」練習できる
+    delete p.life.mates;
+    const mate = Object.values(restored.L.players).find((x) => !x.hero && x.teamId === p.teamId && x.role === "f" && x.id !== p.life.mentor?.id);
+    const s = advanceWeek(restored, { action: "batting", mode: "mates", mateId: mate.id });
+    equal(s.rep.mate.id, mate.id);
+    equal(p.life.mates[mate.id], CONFIG.practice.mates.affinityGain);
   },
 };

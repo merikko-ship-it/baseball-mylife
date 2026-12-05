@@ -20,6 +20,7 @@ export function ensureLife(p, cfg = CONFIG) {
   if (!life.staff) life.staff = {};
   if (!Array.isArray(life.gear)) life.gear = [];
   if (!Array.isArray(life.cars)) life.cars = [];
+  if (!life.mates || typeof life.mates !== "object") life.mates = {};
   if (!life.practiceLog || typeof life.practiceLog !== "object") {
     const s = life.slotLog;
     life.practiceLog = s && typeof s === "object"

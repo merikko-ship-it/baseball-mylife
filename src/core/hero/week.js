@@ -9,6 +9,7 @@ import { heroKeys, addAbility, learnPitch, learnablePitches } from "./abilities.
 import { restMul, playBonus, keepMotivationMul, lifeInjuryMul, lifeGrowthMul, lifeDeclineMul, lifeHealMul, lifeRecovery, gearBonus, campGrowthMul, campInjuryMul, clinicOk, holdClinic } from "./life.js";
 import { partnerOf, isMarried, goOnDate, familyRestBonus, familyKeepMul } from "./family.js";
 import { goGamble } from "./scandal.js";
+import { mateBestKey, mateMatch, addMateAffinity, tryTeachSkill, isMateRival, applyRivalPracticeGain } from "./mates.js";
 
 export function actionById(id, cfg = CONFIG) {
   const a = cfg.actions.find((x) => x.id === id);
@@ -82,15 +83,24 @@ function practiceParams(p, week, a, o, cfg) {
   const probs = tierProbabilities(luck, cfg);
   const gChance = greatChance(luck, mode, cfg);
   const baseVal = normalBaseValue(luck, mode, cfg);
-  const mul = info.growth * modeCfg.growthMul * ((o && o.mateMul) || 1) * (a.growthMul || 1) * lifeGrowthMul(p, cfg) * campGrowthMul(p, week, cfg);
-  return { info, mode, modeCfg, grows, keys, luck, probs, gChance, baseVal, mul };
+  let mateInfo = null;
+  let modeGrowthMul = modeCfg.growthMul;
+  let fatigueMul = modeCfg.fatigueMul;
+  if (mode === "mates") {
+    const mate = o && o.mate ? o.mate : null;
+    mateInfo = mateMatch(p, mate, grows, cfg);
+    modeGrowthMul = !mate && o && o.mateMul != null ? o.mateMul : mateInfo.mul;
+    fatigueMul = mateInfo.fatigueMul;
+  }
+  const mul = info.growth * modeGrowthMul * (a.growthMul || 1) * lifeGrowthMul(p, cfg) * campGrowthMul(p, week, cfg);
+  return { info, mode, modeCfg, grows, keys, luck, probs, gChance, baseVal, mul, fatigueMul, mateInfo };
 }
 
 /**
  * 行動の伸びの目安（乱数を使わない・大成功なしのふだんの値）。ボタン表示用
  * @param {object} G 選手生活（または主人公 p）
  * @param {string} actionId 行動の id
- * @param {object} opts { week?, mode?, extra?, target?, mateMul? }
+ * @param {object} opts { week?, mode?, extra?, target?, mate?, mateId?, mateMul? }
  */
 export function expectedGain(G, actionId, opts = {}, cfg = CONFIG) {
   const p = G && G.L && G.L.players ? G.L.players[G.heroId] : G;
@@ -98,10 +108,27 @@ export function expectedGain(G, actionId, opts = {}, cfg = CONFIG) {
   const a = actionById(actionId, cfg);
   if (!isPractice(a) || a.grows === "winter" || a.grows === "newPitch") return {};
   if (a.grows === "choose" && !heroKeys(p, cfg).includes(opts.target)) return {};
-  const { grows, keys, probs, baseVal, mul } = practiceParams(p, week, a, opts, cfg);
+  const resolved = opts.mode === "mates" && !opts.mate && opts.mateId != null && G && G.L && G.L.players
+    ? { ...opts, mate: G.L.players[opts.mateId] || null }
+    : opts;
+  const { grows, keys, probs, baseVal, mul } = practiceParams(p, week, a, resolved, cfg);
   const out = {};
   for (const k of keys) out[k] = practiceGain(p, k, baseVal, mul * grows[k], probs.rainbow, cfg);
   return out;
+}
+
+/** 選択中の行動と仲間に対する得意一致・倍率を返す（UI表示用） */
+export function mateMatchForAction(G, actionId, mateOrId, opts = {}, cfg = CONFIG) {
+  const p = G && G.L && G.L.players ? G.L.players[G.heroId] : G;
+  const mate = mateOrId && typeof mateOrId === "object"
+    ? mateOrId
+    : (mateOrId != null && G && G.L && G.L.players ? G.L.players[mateOrId] || null : null);
+  const a = actionById(actionId, cfg);
+  const M = cfg.practice.mates;
+  if (!isPractice(a) || (a.grows === "choose" && !heroKeys(p, cfg).includes(opts.target))) {
+    return { matched: false, mul: M.growthMul, fatigueMul: M.fatigueMul, bestKey: mate ? mateBestKey(mate, cfg) : null, diff: 0 };
+  }
+  return mateMatch(p, mate, growsOf(a, opts.target, p, cfg), cfg);
 }
 
 /**
@@ -129,7 +156,7 @@ export function practiceWeek(p, rng, o, cfg = CONFIG) {
   const extra = isPractice(a) && mode === "hard";
   const rep = {
     week: o.week, phase: info.phase.name, action: a.id, mode: isPractice(a) ? mode : null, extra, forcedRest: wasInjured,
-    practiced: false, great: false, insight: false, gains: {}, gainFrac: {}, cost: 0,
+    practiced: false, great: false, insight: false, mate: null, taught: null, gains: {}, gainFrac: {}, cost: 0,
     fatigueBefore: life.fatigue, conditionBefore: life.condition, motivationBefore: life.motivation,
     mentorBefore: life.mentor ? { id: life.mentor.id, affinity: life.mentor.affinity } : null, // 先輩との親密度の変化を週のまとめに出す
     injury: null, healed: false, games: 0,
@@ -138,7 +165,7 @@ export function practiceWeek(p, rng, o, cfg = CONFIG) {
   // ---- 行動 ----
   if (isPractice(a)) {
     if (a.grows === "choose" && !heroKeys(p, cfg).includes(o.target)) throw new Error("特打・特守で伸ばす能力を選んでいない");
-    const { modeCfg, grows, keys, probs, gChance, baseVal, mul } = practiceParams(p, o.week, a, o, cfg);
+    const { grows, keys, probs, gChance, baseVal, mul, fatigueMul, mateInfo } = practiceParams(p, o.week, a, o, cfg);
     rep.practiced = true;
     const great = rng.chance(gChance);
     const val = great ? baseVal * cfg.practice.great.mul : baseVal;
@@ -181,8 +208,25 @@ export function practiceWeek(p, rng, o, cfg = CONFIG) {
     L.count++;
     if (great) L.great++;
     if (rep.insight) L.insight++;
-    life.fatigue += a.fatigue * modeCfg.fatigueMul;
-    life.motivation += cfg.motivation.practice;
+    life.fatigue += a.fatigue * fatigueMul;
+    if (mode === "mates") {
+      life.motivation = clamp(life.motivation + cfg.practice.mates.motivationBonus, cfg.motivation.min, cfg.motivation.max);
+      if (o && o.mate && mateInfo) {
+        const mate = o.mate;
+        rep.mate = { id: mate.id, name: mate.name, matched: mateInfo.matched, mul: mateInfo.mul };
+        if (mateInfo.matched) {
+          const taught = tryTeachSkill(p, mate, rng, cfg);
+          if (taught) {
+            rep.taught = taught;
+            L.teach++;
+          }
+        }
+        addMateAffinity(p, mate, cfg);
+        if (isMateRival(p, mate)) applyRivalPracticeGain(mate, rep.gains, cfg);
+      }
+    } else {
+      life.motivation += cfg.motivation.practice;
+    }
   } else {
     life.fatigue += a.fatigue * (a.id === "rest" ? restMul(p, cfg) + familyRestBonus(p, cfg) : 1); // 住まい・家族で休養の効き目が変わる
     if (a.motivation) life.motivation += a.motivation + (a.id === "play" ? playBonus(p, cfg) : 0); // 住まい・車で遊びのやる気

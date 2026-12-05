@@ -164,6 +164,27 @@ export const CONFIG = {
       hard:   { growthMul: 1.5, fatigueMul: 1.5, injuryMul: 2, greatBase: 0.08, greatMin: 0.04, greatMax: 0.14 },
       mates:  { growthMul: 0.9, fatigueMul: 0.7, injuryMul: 1, greatBase: 0.05, greatMin: 0.02, greatMax: 0.10 },
     },
+    // 仲間と練習（第2弾 2g T-021）
+    mates: {
+      candidates: [2, 3], // 毎週出る候補の人数（最小〜最大）
+      peerAgeDiff: 2, // 同期とみなす年齢差（±2歳）
+      mentorChance: 0.5, // 先輩が候補に入る確率
+      rivalChance: 0.7, // オフの週にライバルが候補に入る確率
+      rivalPhases: ["selfTraining", "offseason"], // ライバルが候補に入る時期（＋ウインターリーグ中）
+      growthMul: 0.9, // 得意が合わないときの伸び倍率
+      fatigueMul: 0.7, // 得意が合わないときの疲れ倍率
+      matchBaseMul: 1.2, // 得意が合ったときの基本倍率
+      matchPerDiff: 0.02, // 能力差1ごとの上乗せ
+      matchMaxMul: 1.8, // 得意が合ったときの倍率の上限
+      matchFatigueMul: 1.0, // 得意が合ったときの疲れ倍率
+      affinityGain: 8, // チームメイト・ライバルとの親密度の上がり幅
+      mentorAffinityGain: 8, // 先輩との親密度の上がり幅
+      affinityMax: 100, // 親密度の上限
+      motivationBonus: 3, // 「仲間と」練習したときのやる気の上乗せ（ふだんの -1 のかわり）
+      teachBase: 0.02, // 特殊能力の伝授確率（親密度0）
+      teachMax: 0.05, // 特殊能力の伝授確率（親密度100）
+      rivalGainMul: 0.5, // ライバルと練習したときの、ライバルの伸びの割合
+    },
   },
 
   // ---- スロット（6段階。外れの +0 はなし。2026-12-03 遊んでもらった感想で変更） ----

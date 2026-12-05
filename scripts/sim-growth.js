@@ -2,16 +2,18 @@
 //   node scripts/sim-growth.js                     まじめに練習する人 × 各ドラフト区分 2000人
 //   node scripts/sim-growth.js --policy aggressive --n 500
 //   node scripts/sim-growth.js --role p            投手（第2弾）
-//   方針（policy）：diligent（まじめ）/ aggressive（攻める）/ relaxed（休み多め）
+//   方針（policy）：diligent（まじめ）/ aggressive（攻める）/ relaxed（休み多め）/ mates（仲間と）
 import { Rng } from "../src/core/rng.js";
 import { CONFIG, weeksPerYear } from "../src/core/config.js";
 import { weekInfo } from "../src/core/calendar.js";
 import { createLeague } from "../src/core/league/season.js";
 import { overall } from "../src/core/league/player.js";
 import { createHero, meanRoom } from "../src/core/hero/create.js";
-import { playWeek, availableActions, heroYearEnd } from "../src/core/hero/week.js";
+import { playWeek, availableActions, heroYearEnd, mateMatchForAction } from "../src/core/hero/week.js";
 import { heroKeys } from "../src/core/hero/abilities.js";
 import { skillList } from "../src/core/league/skills.js";
+import { ensureMentor } from "../src/core/hero/events.js";
+import { matesCandidates } from "../src/core/hero/mates.js";
 
 const args = process.argv.slice(2);
 const opt = (name, def) => {
@@ -38,22 +40,35 @@ const POLICIES = {
   aggressive: { rest: 85, extra: 50, play: 15, special: 70 },
   // 休み多め
   relaxed: { rest: 40, extra: -1, play: 60, special: -1 },
+  // 仲間と：まじめと同じ基準で、合う相手がいれば「仲間と」を選ぶ
+  mates: { rest: 65, extra: 25, play: 30, special: 40, useMates: true },
 };
 
-function choose(p, week, pol) {
+function choose(p, week, pol, G = null) {
   const life = p.life;
   if (life.injury) return { action: "rest" };
   if (life.fatigue >= pol.rest) return { action: "rest" };
   const ok = (id) => availableActions(p, week).find((x) => x.action.id === id).ok;
   if (life.motivation < pol.play && ok("play")) return { action: "play" };
-  // いちばん低い能力を伸ばす
+  // いちばん低い能力を伸ばす（仲間とでも同じ対象選びで比較する）
   const keys = heroKeys(p).slice().sort((a, b) => p.ab[a] - p.ab[b]);
   const target = keys[0];
   // 投手：変化球は、まだ7に届いていない中でいちばん大きい球種を磨く。変化球が3つより少なければ、ときどき新しい球種
   const pitch = p.role === "p" ? (p.pitches.filter((x) => x.lv < 7).sort((a, b) => b.lv - a.lv)[0] || p.pitches[0]).name : undefined;
   if (p.role === "p" && p.pitches.length < 3 && week % 4 === 0 && ok("newPitch")) return { action: "newPitch", extra: life.fatigue <= pol.extra };
-  if (ok("special") && life.fatigue <= pol.special) return { action: "special", target, pitch };
-  return { action: ACTION_FOR[target], extra: life.fatigue <= pol.extra, pitch };
+  const baseAction = ok("special") && life.fatigue <= pol.special ? "special" : ACTION_FOR[target];
+  const baseTarget = baseAction === "special" ? target : undefined;
+  if (pol.useMates && G) {
+    let bestPick = null;
+    for (const c of matesCandidates(G)) {
+      const m = mateMatchForAction(G, baseAction, c.player, baseTarget ? { target: baseTarget } : {});
+      if (m.matched && (!bestPick || m.mul > bestPick.mul)) {
+        bestPick = { mul: m.mul, choice: { action: baseAction, target: baseTarget, mode: "mates", mate: c.player, pitch } };
+      }
+    }
+    if (bestPick) return bestPick.choice;
+  }
+  return { action: baseAction, target: baseTarget, extra: life.fatigue <= pol.extra, pitch };
 }
 
 function gamesFor(info) {
@@ -62,17 +77,21 @@ function gamesFor(info) {
   return 0;
 }
 
-function runCareer(L, rng, dc, pol) {
+function runCareer(L, rng, dc, pol, idx = 0) {
   const types = ROLE === "p" ? CONFIG.pitcherTypes : CONFIG.heroTypes;
   const p = createHero(L, rng, { role: ROLE, name: "試験", pos: rng.pick(CONFIG.positions), hand: "右投右打", type: rng.pick(types).id, draftClass: dc.id, age: rng.pick(dc.ages) });
   const startAge = p.age;
   const rec = { gtype: p.gtype, startAge, startOvr: overall(p), years: [], nearAge: null, near5Age: null, mainAge: null, peakOvr: 0, peakAge: 0, injuries: 0, star: !!p.star };
   const W = weeksPerYear();
+  let year = 1;
   while (p.age <= LAST_AGE) {
     let gain = 0;
+    const G = pol.useMates ? { seed: `${SEED}-${dc.id}-${idx}`, L: { ...L, year }, heroId: p.id, week: 0 } : null;
+    if (G) ensureMentor(G);
     for (let w = 0; w < W; w++) {
       const info = weekInfo(w);
-      const c = choose(p, w, pol);
+      if (G) G.week = w;
+      const c = choose(p, w, pol, G);
       const r = playWeek(p, rng, { week: w, games: gamesFor(info), ...c });
       for (const k in r.gains) gain += r.gains[k];
     }
@@ -83,6 +102,7 @@ function runCareer(L, rng, dc, pol) {
     if (rec.mainAge === null && ovr >= MAIN_OVR) rec.mainAge = p.age;
     rec.years.push({ age: p.age, gain, ovr });
     heroYearEnd(p, rng);
+    year++;
   }
   rec.injuries = p.life.injuries;
   rec.yearsPlayed = LAST_AGE - startAge + 1;
@@ -111,7 +131,7 @@ console.log(`${ROLE === "p" ? "投手" : "野手"}・方針「${POLICY}」、各
 const all = [];
 for (const dc of CONFIG.draftClasses) {
   const recs = [];
-  for (let i = 0; i < N; i++) recs.push(runCareer(L, rng, dc, pol));
+  for (let i = 0; i < N; i++) recs.push(runCareer(L, rng, dc, pol, i));
   all.push(...recs.map((r) => ({ ...r, dc: dc.id })));
   const first = recs.map((r) => r.years[0].gain);
   const first3 = recs.map((r) => r.years.slice(0, 3).reduce((s, y) => s + y.gain, 0) / 3);
@@ -137,6 +157,6 @@ const hs = all.filter((r) => r.startAge === 18);
 const early = hs.filter((r) => r.nearAge !== null && r.nearAge <= 24);
 const early23 = hs.filter((r) => r.nearAge !== null && r.nearAge <= 23);
 console.log(`\n18歳入団で24歳までに上限近く：${pct(early.length / hs.length)}、23歳まで：${pct(early23.length / hs.length)}（目安は1〜2%。うち天才型 ${early.filter((r) => r.gtype === "genius").length}人）`);
-const s = all.reduce((a, r) => { a.count += r.practice.count; a.great += r.practice.great; a.insight += r.practice.insight; a.skills += r.skills; return a; }, { count: 0, great: 0, insight: 0, skills: 0 });
-console.log(`練習：大成功 ${pct(s.great / s.count)} / ひらめき ${pct(s.insight / s.count)} / 特能平均 ${(s.skills / all.length).toFixed(2)}個（練習 年平均${(s.count / all.reduce((a, r) => a + r.yearsPlayed, 0)).toFixed(1)}回）`);
+const s = all.reduce((a, r) => { a.count += r.practice.count; a.great += r.practice.great; a.insight += r.practice.insight; a.teach += r.practice.teach || 0; a.skills += r.skills; return a; }, { count: 0, great: 0, insight: 0, teach: 0, skills: 0 });
+console.log(`練習：大成功 ${pct(s.great / s.count)} / ひらめき ${pct(s.insight / s.count)} / 伝授平均 ${(s.teach / all.length).toFixed(2)}個 / 特能平均 ${(s.skills / all.length).toFixed(2)}個（練習 年平均${(s.count / all.reduce((a, r) => a + r.yearsPlayed, 0)).toFixed(1)}回）`);
 console.log(`かかった時間 ${((Date.now() - t0) / 1000).toFixed(1)}秒`);
