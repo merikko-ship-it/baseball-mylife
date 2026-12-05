@@ -1,5 +1,5 @@
 // お金と暮らし（第2弾 2d）：住まい・専属スタッフ・特注の道具・車。計算は core/hero/life.js
-import { h, button, card, confirmDialog, alertDialog } from "../dom.js";
+import { h, setChildren, button, card, confirmDialog, alertDialog } from "../dom.js";
 import { CONFIG } from "../../core/config.js";
 import { weekLabel } from "../../core/calendar.js";
 import { heroOf } from "../../core/career.js";
@@ -41,6 +41,146 @@ function row(name, desc, price, action, icon = null) {
 
 const chip = (text) => h("span", { class: "chip green" }, text);
 
+function homePeopleFor(p) {
+  const life = p.life;
+  return life.spouse
+    ? [
+        { pos: "left", kind: "spouse", opts: { seed: life.spouse.name, variant: life.spouse.kind, teamId: p.teamId, expression: "smile" } },
+        { pos: "right", kind: "hero", player: p, opts: { wearCap: false, condition: life.condition } },
+      ]
+    : [{ kind: "hero", player: p, opts: { wearCap: false, condition: life.condition } }];
+}
+
+function realtorResultDialog(p, homeItem, message, fast) {
+  return new Promise((resolve) => {
+    const doneScene = sceneView({
+      sceneId: homeItem.id === "dorm" ? "dorm" : "house",
+      time: "day",
+      teamId: p.teamId,
+      people: homePeopleFor(p),
+      fast,
+      compact: true,
+    });
+    const doneTalk = talk({
+      face: personFace("realtor", { seed: "realtor-main", expression: "smile", size: 44 }),
+      name: "不動産屋",
+      lines: message.split("\n"),
+      fast: true,
+      compact: true,
+    });
+    const overlay = h("div", { class: "overlay", role: "dialog", "aria-modal": "true" },
+      h("div", { class: "dialog" },
+        doneScene,
+        doneTalk,
+        button("OK", () => { overlay.remove(); resolve(); })));
+    document.body.append(overlay);
+  });
+}
+
+function openRealtorDialog(app) {
+  if (document.querySelector(".overlay")) return;
+  const G = app.S.G;
+  const p = heroOf(G);
+  const life = p.life;
+  const L = CONFIG.life;
+  const cur = homeDef(life.home);
+  const fast = app.S.settings.speed === "fast";
+
+  let pickedId = null;
+
+  const renderShopScene = (variant, expression = "smile") => sceneView({
+    sceneId: "realtorShop",
+    variant,
+    time: "day",
+    teamId: p.teamId,
+    people: [
+      { pos: "left", kind: "realtor", opts: { seed: "realtor-main", expression } },
+      { pos: "right", kind: "hero", player: p, opts: { wearCap: false, condition: life.condition } },
+    ],
+    fast,
+    compact: true,
+  });
+
+  const renderTalk = (lines, expression = "smile") => talk({
+    face: personFace("realtor", { seed: "realtor-main", expression, size: 44 }),
+    name: "不動産屋",
+    lines,
+    fast: true,
+    compact: true,
+  });
+
+  const sceneHost = h("div", { class: "dialog-scene" }, renderShopScene("shop", "smile"));
+  const talkHost = h("div", {}, renderTalk([
+    "「いらっしゃいませ！ 今の暮らしに合う物件をご案内しますよ。」",
+    "気になる物件を選ぶと、内見にご案内します。",
+  ]));
+
+  const go = button("物件を選ぶ", async () => {
+    const x = L.homes.find((item) => item.id === pickedId);
+    if (!x) return;
+    let msg;
+    try { msg = moveHome(p, x.id); } catch (e) { await alertDialog(String(e.message)); return; }
+    overlay.remove();
+    await app.save();
+    await realtorResultDialog(p, x, msg, fast);
+    app.refresh();
+  }, "btn", { disabled: true });
+
+  const list = h("div", { class: "camp-list" });
+  for (const x of L.homes) {
+    const here = x.id === life.home;
+    const ok = canMove(p, x.id);
+    const price = x.price ? money(x.price) : `月${money(x.rent)}`;
+    const btn = h("button", {
+      class: "camp-opt",
+      type: "button",
+      "aria-pressed": "false",
+      onclick: () => {
+        pickedId = x.id;
+        for (const el of list.children) el.setAttribute("aria-pressed", String(el === btn));
+        const c = moveCost(p, x.id);
+        const lines = [x.intro || homeEffect(x)];
+        if (here) {
+          lines.push("「いまお住まいの物件ですね。」");
+        } else {
+          const notes = [];
+          if (x.price) notes.push(`購入費 ${money(x.price)}`);
+          else if (x.move) notes.push(`引っ越し ${money(x.move)}・月${money(x.rent)}`);
+          else notes.push(`寮費 月${money(x.rent)}`);
+          if (c.back) notes.push(`今の${cur.name}は ${money(c.back)} で下取り`);
+          if (!ok.ok) notes.push(ok.reason);
+          lines.push(notes.join("／"));
+        }
+        setChildren(sceneHost, renderShopScene("viewing", ok.ok ? "smile" : "normal"));
+        setChildren(talkHost, renderTalk(lines, ok.ok ? "smile" : "normal"));
+        if (!ok.ok) {
+          go.disabled = true;
+          go.textContent = ok.reason;
+        } else {
+          go.disabled = false;
+          go.textContent = x.price ? "この家を買う" : x.id === "dorm" ? "寮に戻る" : "ここに引っ越す";
+        }
+      },
+    },
+    h("span", { class: "camp-head" },
+      h("b", {}, x.name),
+      here ? chip("今の住まい") : h("span", { class: "small" }, price)),
+    x.intro ? h("span", { class: "small" }, x.intro) : null,
+    h("span", { class: "muted small" }, `${homeEffect(x)}${!here && !ok.ok ? `（${ok.reason}）` : ""}`));
+    list.append(btn);
+  }
+
+  const overlay = h("div", { class: "overlay", role: "dialog", "aria-modal": "true" },
+    h("div", { class: "dialog" },
+      sceneHost,
+      talkHost,
+      list,
+      h("div", { class: "dialog-buttons", style: "margin-top:12px" },
+        button("閉じる", () => overlay.remove(), "btn secondary"),
+        go)));
+  document.body.append(overlay);
+}
+
 export function moneyScreen(app) {
   const G = app.S.G;
   const p = heroOf(G);
@@ -74,17 +214,11 @@ export function moneyScreen(app) {
   // 住まい
   const cur = homeDef(life.home);
   const fast = app.S.settings.speed === "fast";
-  const homePeople = life.spouse
-    ? [
-        { pos: "left", kind: "spouse", opts: { seed: life.spouse.name, variant: life.spouse.kind, teamId: p.teamId, expression: "smile" } },
-        { pos: "right", kind: "hero", player: p, opts: { wearCap: false, condition: life.condition } },
-      ]
-    : [{ kind: "hero", player: p, opts: { wearCap: false, condition: life.condition } }];
   const homeScene = sceneView({
     sceneId: life.home === "dorm" ? "dorm" : "house",
     time: sceneTime(G.week),
     teamId: p.teamId,
-    people: homePeople,
+    people: homePeopleFor(p),
     fast,
     compact: true,
   });
@@ -95,17 +229,13 @@ export function moneyScreen(app) {
     fast: true,
     compact: true,
   });
-  body.push(card(`🏠 住まい：${cur.name}`, homeScene, realtorTip, L.homes.map((x) => {
-    const here = x.id === life.home;
-    const c = moveCost(p, x.id);
-    const price = x.price ? money(x.price) : `月${money(x.rent)}`;
-    const ok = canMove(p, x.id);
-    const verb = x.price ? "買う" : x.id === "dorm" ? "戻る" : "引っ越す";
-    const q = x.price
-      ? `${x.name}を${money(x.price)}で買いますか？${c.back ? `\n今の${cur.name}は手放し、${money(c.back)}が戻ります。` : ""}`
-      : `${x.name}に移りますか？${x.move ? `\n引っ越しに${money(x.move)}かかり、毎月${money(x.rent)}の家賃が出ます。` : ""}${c.back ? `\n今の${cur.name}は手放し、${money(c.back)}が戻ります。` : ""}`;
-    return row(x.name, homeEffect(x), price, here ? chip("今の住まい") : buy(verb, ok, act(q, () => moveHome(p, x.id))));
-  }), h("p", { class: "muted small", style: "margin:6px 0 0" }, "家賃が払えなくなると寮に戻ります")));
+  body.push(card(`🏠 住まい：${cur.name}`,
+    homeScene,
+    cur.intro ? h("p", { class: "small", style: "margin:0 0 4px" }, cur.intro) : null,
+    h("p", { class: "muted small", style: "margin:0 0 8px" }, `効果：${homeEffect(cur)}（${cur.price ? `売却時 ${money(Math.round(cur.price * L.sellRate))}` : `月${money(cur.rent)}`}）`),
+    realtorTip,
+    button("🏢 不動産屋で住まいを替える", () => openRealtorDialog(app)),
+    h("p", { class: "muted small", style: "margin:6px 0 0" }, "家賃が払えなくなると寮に戻ります")));
 
   // 専属スタッフ
   body.push(card("👥 専属スタッフ", L.staff.map((s) => {

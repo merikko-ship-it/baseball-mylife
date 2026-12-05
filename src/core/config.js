@@ -251,6 +251,15 @@ export const CONFIG = {
       { id: "major", name: "肩の故障", weeks: [12, 30], weight: 12, abilityLoss: [3, 6], abilitiesHit: [1, 2], keys: ["velocity", "control", "stamina"] },
     ],
   },
+  // 海外の最先端クリニックの医師（T-028）：大きなケガのときに確率で新しい治療を勧めてくる
+  doctor: {
+    minWeeks: 8,         // 大きなケガのしきい値（残り週数がこれ以上で判定）
+    offerChance: 0.4,    // 治療を勧めてくる確率
+    costRate: 0.1,       // 費用：年俸の10%
+    minCost: 500,        // 最低費用：500万円
+    costUnit: 10,        // 費用の丸め単位（万円）
+    successChance: 0.6,  // 成功率（成功で残りの週が半分・切り上げ）
+  },
 
   // ---- 主人公の作成 ----
   hero: {
@@ -356,12 +365,12 @@ export const CONFIG = {
     // 住まい：rent は月の家賃、price は買う家の値段（月の出費なし）。move は引っ越しの費用（家賃の3か月分）
     //   rest：休養で取れる疲れの上乗せ（割合）、play：遊びのやる気の上乗せ、keepMotivation：やる気が下がりにくい
     homes: [
-      { id: "dorm", name: "球団の寮", rent: 5, rest: 0, play: 0 },
-      { id: "mansion", name: "マンション", rent: 30, move: 90, rest: 0.15, play: 3 },
-      { id: "luxury", name: "高級マンション", rent: 120, move: 360, rest: 0.25, play: 5, keepMotivation: true },
-      { id: "house1", name: "一戸建て", price: 10000, rest: 0.3, play: 5, keepMotivation: true, fans: 5000 },
-      { id: "house2", name: "豪邸", price: 30000, rest: 0.3, play: 6, keepMotivation: true, fans: 15000 },
-      { id: "house3", name: "大豪邸", price: 80000, rest: 0.3, play: 8, keepMotivation: true, fans: 40000 },
+      { id: "dorm", name: "球団の寮", rent: 5, rest: 0, play: 0, intro: "球団施設に近く、若手が野球に集中できる定番の住まい。" },
+      { id: "mansion", name: "マンション", rent: 30, move: 90, rest: 0.15, play: 3, intro: "静かな一人暮らしの部屋。移動のしやすさと休養のバランスが良好。" },
+      { id: "luxury", name: "高級マンション", rent: 120, move: 360, rest: 0.25, play: 5, keepMotivation: true, intro: "眺めのいい広々空間。心身をしっかり整えたい選手に人気です。" },
+      { id: "house1", name: "一戸建て", price: 10000, rest: 0.3, play: 5, keepMotivation: true, fans: 5000, intro: "ゆとりある間取りのマイホーム。家族ができても安心の広さです。" },
+      { id: "house2", name: "豪邸", price: 30000, rest: 0.3, play: 6, keepMotivation: true, fans: 15000, intro: "専用トレーニングスペースも作れる、球界の主力にふさわしい一邸。" },
+      { id: "house3", name: "大豪邸", price: 80000, rest: 0.3, play: 8, keepMotivation: true, fans: 40000, intro: "広大な敷地に充実の設備。トップスターの証ともいえる住まい。" },
     ],
     sellRate: 0.6, // 買った家を手放すと、値段のこれだけ戻る
     // 専属スタッフ：年の初めに1年分（途中で雇うと残りの週の分）。お金が足りないと契約が切れる

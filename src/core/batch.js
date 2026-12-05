@@ -8,9 +8,10 @@ import { availableActions, needsConfirm, isPractice, actionById } from "./hero/w
 import { contractPending } from "./hero/contract.js";
 import { canPropose, partnerOf } from "./hero/family.js";
 import { meetingPending } from "./hero/meeting.js";
+import { pendingDoctor } from "./hero/doctor.js";
 
 // これが出たら止まる（週のまとめの知らせの種類）
-const STOP_NEWS = new Set(["awaken", "title", "lesson", "winter", "camp", "contract", "danger", "scandal", "love", "retire", "allStar", "goal", "goalMiss", "trade"]);
+const STOP_NEWS = new Set(["awaken", "title", "lesson", "winter", "camp", "contract", "danger", "scandal", "love", "retire", "allStar", "goal", "goalMiss", "trade", "doctor"]);
 
 /** 「やること」（答えが要るもの）が出ているか。出ていればその名前 */
 export function pendingTodo(G) {
@@ -25,6 +26,7 @@ export function pendingTodo(G) {
   if (x && x.stage === "engaged") return "結婚式";
   if (canPropose(p)) return "プロポーズ";
   if (meetingPending(G)) return "監督との面談";
+  if (pendingDoctor(p)) return "最先端クリニックの案内";
   return null;
 }
 

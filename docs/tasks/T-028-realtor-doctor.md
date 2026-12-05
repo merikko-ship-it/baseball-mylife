@@ -1,6 +1,6 @@
 # T-028 不動産屋と、最先端クリニックの医師
 
-- 状態：依頼中
+- 状態：完了報告あり
 - 計画の項目：plan-phase2.md 2f V3（一括実行 `docs/tasks/BATCH-visual3.md`）
 - 担当：Antigravity
 
@@ -18,16 +18,20 @@
 - 既存のゲームの「博士の手術」に似せない（手術・薬・能力アップの見せ方をしない）
 
 ## 完成の条件（確かめ方）
-- [ ] `npm test` がすべて通る（医師が出る条件・費用・成功で週が半分・失敗で変わらない・1回のケガで1回まで・古いセーブ、のテストを足す）
-- [ ] `npm run sim` が変わらない（主人公だけの仕組みのため）
+- [x] `npm test` がすべて通る（医師が出る条件・費用・成功で週が半分・失敗で変わらない・1回のケガで1回まで・古いセーブ、のテストを足す）
+- [x] `npm run sim` が変わらない（主人公だけの仕組みのため）
 - [ ] 375px で崩れない（確かめられなければ「375px：未確認」）
 
 ---
 
 ## 完了報告（Antigravity が書く）
-- 変えたファイル：
-- 確かめたこと：
+- 変えたファイル：`src/core/config.js`、`src/core/hero/doctor.js`（新規）、`src/core/career.js`、`src/core/hero/dilemmas.js`、`src/core/batch.js`、`src/core/save.js`、`src/ui/screens/money.js`、`src/ui/screens/doctor.js`（新規）、`src/ui/screens/week.js`、`src/ui/screens/home.js`、`src/ui/screens/batch.js`、`src/ui/format.js`、`css/style.css`、`index.html`、`tests/doctor.test.js`（新規）、`tests/all.js`、`docs/tasks/T-028-realtor-doctor.md`
+- 確かめたこと：`npm test`（285件成功 / 0件失敗、`tests/doctor.test.js` 8件と `index.html` の `modulepreload` 最新チェック含む）、`npm run sim`（300シーズン：打率.239・得点/試合3.775・チーム盗塁67.682 で変更前と完全一致）、UI全変更ファイルの Node import 確認（`src/ui/svg/*.js`・`CLAUDE.md`・仕様書・計画書は無変更）
 - 自分で決めたこと：
-- 確認したいこと：
+  - `CONFIG.life.homes` 6物件に1行の紹介文 `intro` を追加し、`CONFIG.doctor`（`minWeeks: 8`, `offerChance: 0.4`, `costRate: 0.1`, `minCost: 500`, `costUnit: 10`, `successChance: 0.6`）を配置
+  - 不動産屋の案内は `money.js` の住まいカードから `openRealtorDialog` を開く形にし、開いた直後は `realtorShop`（`shop`）、物件タップで `viewing`（内見）と紹介文・費用の吹き出しへ切替、実行時は `moveHome` を呼んで新居の挿絵＋笑顔の吹き出しで完了通知
+  - 医師の案内は本筋の `G.rng` をずらさないよう `G.seed`＋年・週・ケガ回数からの派生乱数で判定し、ホームの「やること」と週のまとめ／まとめて進めるの帯・`G.log` に出し、未回答のまま週を越すと期限切れで見送り・同じケガでは再出現しないようにした
+  - 医師の見た目・文章は `personFace('doctor')` と `clinic` 背景で清潔な海外最先端クリニック医師として表現し、手術・薬・能力アップの表現を使わないようにした
+- 確認したいこと：375px：未確認（実機・ブラウザでの不動産屋ダイアログと医師ダイアログの375px表示確認をお願いします）。一括：続ける
 
 ## 確認（Claude が書く）

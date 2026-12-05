@@ -16,6 +16,7 @@ import { abilityName, rank, statusName, conditionName, team, teamShort, gameLine
 import { avatar } from "../avatar.js";
 import { personFace } from "../people.js";
 import { duelCard } from "./rivals.js";
+import { doctorBanner } from "./doctor.js";
 import { lineOps, statusLabel } from "../../core/hero/trust.js";
 import { atCap as isAtCap } from "../../core/hero/slot.js";
 import { velocityKmh } from "../../core/hero/abilities.js";
@@ -319,6 +320,7 @@ function newsFace(G, p, n, year, week, rep = null) {
     return tp ? avatar(tp, { size: 40, condition: 3 }) : null;
   }
   if (n.type === "coach") return personFace("coach", { teamId: p.teamId, expression: "normal", size: 40 });
+  if (n.type === "doctor") return personFace("doctor", { seed: "clinic-doctor", expression: "normal", size: 40 });
   if (n.type === "scandal") return personFace("tabloid", { seed: `scandal-${year}-${week}`, expression: "smile", size: 40 });
   if (n.type === "goal" || n.type === "goalMiss") {
     return personFace("manager", { teamId: p.teamId, expression: n.type === "goalMiss" ? "serious" : "smile", size: 40 });
@@ -370,7 +372,7 @@ export function summaryScreen(app) {
         h("div", {}, h("strong", {}, `${up ? "🎉 " : ""}${s.status.reason}`), h("br"), `${STATUS_ICON[s.status.from]} ${statusLabel(p, CONFIG, s.status.from)} → ${STATUS_ICON[s.status.to]} ${statusLabel(p, CONFIG, s.status.to)}`)));
   }
   // お知らせは大事な順に3つまで。残りは「ほか○件」を押すとその場で開く（新聞 › できごと にも残る）
-  const ORDER = { awaken: 0, injury: 1, title: 2, lesson: 3, skill: 4, winter: 5, allStar: 6, coach: 7 };
+  const ORDER = { awaken: 0, injury: 1, doctor: 2, title: 3, lesson: 4, skill: 5, winter: 6, allStar: 7, coach: 8 };
   const news = s.news.filter((n) => n.type !== "status").sort((a, b) => (ORDER[a.type] ?? 9) - (ORDER[b.type] ?? 9));
   const room = s.status ? 2 : 3;
   if (weekScene && weekScene.target === "news" && weekScene.newsItem) {
@@ -398,6 +400,8 @@ export function summaryScreen(app) {
   };
   for (const n of news.slice(0, room)) body.push(banner(n));
   if (news.length > room) body.push(h("details", { class: "more-news" }, h("summary", {}, `ほか${news.length - room}件のできごと`), ...news.slice(room).map(banner)));
+  const docPrompt = doctorBanner(app, { summary: s });
+  if (docPrompt) body.push(docPrompt);
 
   // ライバルとの対決（おまかせでも実況を見せる。設定で消せる）
   if (app.S.settings.showDuels !== false) body.push(duelCard(G, s.duels));

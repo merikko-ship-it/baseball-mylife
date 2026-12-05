@@ -5,6 +5,7 @@ import { weekLabel, weekInfo } from "../../core/calendar.js";
 import { heroOf } from "../../core/career.js";
 import { runWeeks, batchTotals } from "../../core/batch.js";
 import { duelCard } from "./rivals.js";
+import { doctorBanner } from "./doctor.js";
 import { abilityName, rank, gameLine, money, appeared, isPitchStats, eraText, actionIcon, ACTION_SHORT, NEWS_ICON } from "../format.js";
 import { velocityKmh } from "../../core/hero/abilities.js";
 
@@ -77,6 +78,8 @@ export function batchScreen(app) {
   const news = totals.news;
   for (const n of news.slice(0, 3)) body.push(banner(n));
   if (news.length > 3) body.push(h("details", { class: "more-news" }, h("summary", {}, `ほか${news.length - 3}件のできごと`), ...news.slice(3).map(banner)));
+  const docPrompt = doctorBanner(app, { batchTotals: totals });
+  if (docPrompt) body.push(docPrompt);
 
   // 伸びた能力
   const gains = Object.keys(totals.gains).filter((k) => {

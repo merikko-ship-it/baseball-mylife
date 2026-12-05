@@ -10,6 +10,7 @@ import { teamPlayers } from "../league/season.js";
 import { heroKeys, addAbility, abilityLabel } from "./abilities.js";
 import { addFans, addImage } from "./life.js";
 import { injure } from "./week.js";
+import { maybeOfferDoctor } from "./doctor.js";
 import { ensureMentor } from "./events.js";
 
 const D = (cfg) => cfg.dilemmas;
@@ -54,7 +55,13 @@ const KINDS = {
         if (rng.chance(C.injureChance)) {
           const inj = injure(p, rng, cfg);
           p.injured = true;
-          return [{ type: "injury", text: `無理がたたった…ケガ（${inj.name}・${inj.weeks}週）` }];
+          const out = [{ type: "injury", text: `無理がたたった…ケガ（${inj.name}・${inj.weeks}週）` }];
+          const docRng = Rng.fromSeed(`${G.seed}-doc-offer-${G.L.year}-${G.week}-${p.life.injuries || 0}`);
+          const docOffer = maybeOfferDoctor(p, docRng, cfg, { year: G.L.year, week: G.week });
+          if (docOffer) {
+            out.push({ type: "doctor", text: `海外の最先端クリニックの医師から新しい治療の案内が届いた（費用 ${docOffer.cost.toLocaleString("ja-JP")}万円）` });
+          }
+          return out;
         }
         life.trust = clamp(life.trust + C.trust, 0, 100);
         life.motivation = clamp(life.motivation + C.motivation, cfg.motivation.min, cfg.motivation.max);

@@ -66,6 +66,7 @@ function migrate(o) {
     }
     const baseLook = lookFromSeed(hero.id, { gender: hero.gender, age: hero.age, role: hero.role }, CONFIG);
     hero.look = hero.look ? normalizeLook({ ...hero.look, gender: hero.gender }, baseLook, CONFIG) : baseLook;
+    if (hero.life && hero.life.doctorOffer && !hero.life.injury) hero.life.doctorOffer = null;
   }
   return o;
 }

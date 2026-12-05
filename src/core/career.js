@@ -27,6 +27,7 @@ import { weeklyFamily, familyCost } from "./hero/family.js";
 import { weeklyScandal } from "./hero/scandal.js";
 import { weeklyGoals } from "./hero/goals.js";
 import { weeklyDilemma } from "./hero/dilemmas.js";
+import { maybeOfferDoctor, expireDoctorOffer } from "./hero/doctor.js";
 import { ensureRivals, noteDuel, rivalSide, trackRivalStarts, weeklyRivals, rivalsYearEnd, rivalsAfterOff } from "./hero/rivals.js";
 import { monthlyCosts, checkRent, renewStaff, weeklyFans, yearEndFans, yearEndLife, openCampChoice, settleCamp, finishCamp, socialAward } from "./hero/life.js";
 
@@ -496,6 +497,7 @@ export function finishWeek(G, cfg = CONFIG) {
   while (ws.gamesLeft > 0) nextGame(G, {}, cfg);
   const p = heroOf(G), L = G.L, rng = G.rng;
   const info = ws.plan.info;
+  const docExpired = expireDoctorOffer(p);
   ws.rep.pitchFatigue = ws.pitchFatigue || 0;
   const rep = finishHeroWeek(p, rng, ws.rep, ws.gamesPlayed, cfg);
   const trust = weeklyTrust(p, ws.perf, rep, info, cfg, L);
@@ -503,6 +505,7 @@ export function finishWeek(G, cfg = CONFIG) {
   const inSeason = info.games === "league" || info.games === "interleague";
   const status = reviewStatus(L, p, { week: G.week, info, perf: ws.perf, inSeason }, cfg);
   const news = ws.news.slice();
+  news.push(...docExpired);
   if (status) news.push({ type: "status", text: status.reason, from: status.from, to: status.to });
   news.push(...weeklyGoals(G, info, cfg)); // 監督からの課題（出す・判定する）
   news.push(...weeklyRivals(G, info, cfg)); // ライバル（対決の成果は覚醒の判定より前に）
@@ -530,7 +533,15 @@ export function finishWeek(G, cfg = CONFIG) {
   if (p.life.paperScandal) { summary.paperScandal = p.life.paperScandal; p.life.paperScandal = null; } // 週の途中で記事になった
   if (p.life.paperTrade) { summary.paperTrade = p.life.paperTrade; p.life.paperTrade = null; } // 週のあいだに移籍した
   summary.issue = weeklyIssue(G, summary).id;
-  if (rep.injury) news.push({ type: "injury", text: `ケガ（${rep.injury.name}・${rep.injury.weeks}週）` });
+  if (rep.injury) {
+    news.push({ type: "injury", text: `ケガ（${rep.injury.name}・${rep.injury.weeks}週）` });
+    const docRng = Rng.fromSeed(`${G.seed}-doc-offer-${L.year}-${G.week}-${p.life.injuries || 0}`);
+    const docOffer = maybeOfferDoctor(p, docRng, cfg, { year: L.year, week: G.week });
+    if (docOffer) {
+      summary.doctorOffer = docOffer;
+      news.push({ type: "doctor", text: `海外の最先端クリニックの医師から新しい治療の案内が届いた（費用 ${docOffer.cost.toLocaleString("ja-JP")}万円）` });
+    }
+  }
   for (const e of rep.skillEvents || []) if (e.type !== "cue") news.push({ type: "skill", text: e.text });
   if (rep.taught) news.push({ type: "skill", text: rep.taught.text });
   // できごとの記録（画面の「できごと」に出す）

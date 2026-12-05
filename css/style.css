@@ -1326,6 +1326,8 @@ body.sheet-open {
 }
 
 .dialog-scene .scene-stage { margin-bottom: 8px; }
+.doctor-banner-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.doctor-banner-body .btn.small { width: auto; min-height: 32px; padding: 4px 12px; margin: 0; }
 .banner-scene { display: flex; flex-direction: column; gap: 6px; }
 .banner-scene > .scene-stage { margin-bottom: 0; }
 .reveal-scene {
