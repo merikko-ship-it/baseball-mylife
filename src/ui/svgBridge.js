@@ -1,5 +1,6 @@
 // ゲームのデータ（config / look）と SVG ジェネレーター（src/ui/svg）の橋渡し。DOM 不使用
 import { CONFIG } from "../core/config.js";
+import { itemSvg as apiItemSvg } from "./svg/index.js";
 
 export const DEFAULT_TEAM_ART = { color: "#1f4a72", ink: "#ffffff", letter: "" };
 
@@ -115,5 +116,169 @@ export function finalizeFaceSvg(svg, { size = 64, ariaLabel = "", blink = true, 
     out = out.replace(/<\/svg>\s*$/, `${markSvg}\n</svg>`);
   }
 
+  return out;
+}
+
+export const ACTION_SVG_MAP = {
+  batting: "act-batting",
+  slugging: "act-slugging",
+  baserunning: "act-baserunning",
+  defense: "act-defense",
+  weights: "act-weights",
+  pitching: "act-pitching",
+  longToss: "act-longToss",
+  roadwork: "act-roadwork",
+  breakingBall: "act-breakingBall",
+  newPitch: "act-newPitch",
+  pWeights: "act-weights",
+  mental: "act-mental",
+  special: "act-special",
+  rest: "act-rest",
+  play: "act-play",
+  mentorMeal: "act-mentorMeal",
+  trainer: "act-trainer",
+  date: "act-date",
+  family: "act-family",
+  gamble: "act-gamble",
+  clinic: "act-clinic",
+  care: "act-care",
+  mentorTraining: "act-mentorTraining",
+  winter: "act-winter",
+};
+
+export const ACTION_EMOJI_FALLBACK = {
+  normal: "⚾",
+  hard: "🔥",
+  mates: "🤝",
+};
+
+export const TITLE_ITEM_MAP = {
+  "首位打者": "title-battingAvg",
+  "本塁打王": "title-homeRuns",
+  "打点王": "title-rbi",
+  "最多安打": "title-hits",
+  "盗塁王": "title-steals",
+  "最高出塁率": "title-obp",
+  "最優秀防御率": "title-era",
+  "最多勝": "title-wins",
+  "最多奪三振": "title-strikeouts",
+  "最多セーブ": "title-saves",
+  "最多ホールド": "title-holds",
+  "最優秀中継ぎ": "title-holds",
+  "最高勝率": "title-wins",
+  "MVP": "award-mvp",
+  "新人王": "award-rookie",
+  "ベストナイン": "award-bestNine",
+  "守備の名手賞": "award-goldenGlove",
+  "最優秀投手賞": "award-bestPitcher",
+  "社会貢献賞": "charityMedal",
+};
+
+/** タイトル・表彰名（「ベストナイン（遊）」「首位打者2回」等も含む）から SVG の itemId を引く */
+export function titleItemId(name) {
+  if (typeof name !== "string") return null;
+  let base = name.trim();
+  if (!base) return null;
+  base = base.replace(/\s*\d+回$/, "").replace(/（[^）]+）$/, "").replace(/\s*\d+回$/, "").trim();
+  return TITLE_ITEM_MAP[base] || null;
+}
+
+/** 車（オブジェクトまたは id）を SVG の itemId へ変換する */
+export function carItemId(car) {
+  const id = typeof car === "string" ? car : car?.id;
+  const price = typeof car === "object" && car ? Number(car.price) : NaN;
+  if (id === "super" || (Number.isFinite(price) && price >= 3000)) return "car-supercar";
+  if (id === "sedan" || (Number.isFinite(price) && price >= 1000)) return "car-luxury";
+  return "car-domestic";
+}
+
+const GEAR_ITEM_MAP = {
+  f: { bat: "gear-bat", glove: "gear-glove", spikes: "gear-spikes" },
+  p: { glove: "gear-pitcherGlove", spikes: "gear-pitcherSpikes", shirt: "gear-undershirt" },
+};
+
+/** 特注の道具（id・役割）を SVG の itemId へ変換する */
+export function gearItemId(id, role = "f") {
+  const table = role === "p" ? GEAR_ITEM_MAP.p : GEAR_ITEM_MAP.f;
+  return table[id] || null;
+}
+
+/** 小物・行動アイコンの SVG 文字列にサイズ・アクセシビリティ属性を適用する */
+export function finalizeItemSvg(svg, { size = 24, ariaLabel = "", decorative = true } = {}) {
+  let out = String(svg).trim();
+  out = out.replace(/^<svg\b([^>]*)>/, (_, attrs) => {
+    const cleaned = attrs
+      .replace(/\s+(?:width|height|role|aria-label|aria-hidden)="[^"]*"/g, "")
+      .trim();
+    const a11y = ariaLabel
+      ? ` role="img" aria-label="${escAttr(ariaLabel)}"`
+      : decorative
+        ? ` aria-hidden="true"`
+        : "";
+    return `<svg${cleaned ? " " + cleaned : ""} width="${size}" height="${size}"${a11y}>`;
+  });
+  return out;
+}
+
+/** 小物・盾・行動アイコンの SVG 文字列を返す（teamId があれば球団色を渡す） */
+export function renderItemSvg(itemId, { size = 24, teamId, color, ink, variant, number, ariaLabel = "", decorative = true } = {}) {
+  const apiOpts = {};
+  if (color) {
+    apiOpts.color = color;
+    if (ink) apiOpts.ink = ink;
+  } else if (teamId !== undefined && teamId !== null) {
+    const art = teamArt(teamId);
+    apiOpts.color = art.color;
+    apiOpts.ink = art.ink;
+  }
+  if (variant) apiOpts.variant = variant;
+  if (number !== undefined && number !== null) apiOpts.number = number;
+  const raw = apiItemSvg(itemId, apiOpts);
+  return finalizeItemSvg(raw, { size, ariaLabel, decorative });
+}
+
+export function isActionSvg(id) {
+  return Boolean(ACTION_SVG_MAP[id]);
+}
+
+/** 行動 ID からアイコン文字列（API にある23種+pWeights は丸角SVG、それ以外は絵文字）を返す */
+export function actionIconSvg(id, opts = {}) {
+  const itemId = ACTION_SVG_MAP[id];
+  if (itemId) {
+    return renderItemSvg(itemId, {
+      variant: "rounded",
+      size: opts.size ?? 24,
+      ...opts,
+    });
+  }
+  return ACTION_EMOJI_FALLBACK[id] || "";
+}
+
+const BATTER_CAREER_MILESTONES = [
+  { key: "h", label: "安打", list: [500, 1000, 1500, 2000, 2500, 3000] },
+  { key: "hr", label: "本塁打", list: [100, 200, 300, 400, 500, 600, 700, 800] },
+];
+
+const PITCHER_CAREER_MILESTONES = [
+  { key: "w", label: "勝", list: [50, 100, 150, 200] },
+  { key: "so", label: "奪三振", list: [500, 1000, 1500, 2000, 2500, 3000] },
+  { key: "sv", label: "セーブ", list: [100, 200, 250, 300] },
+];
+
+/** 通算成績から到達済みの節目（各項目の最大値）を返す */
+export function careerMilestones(careerStats, isPitcher = false) {
+  if (!careerStats || typeof careerStats !== "object") return [];
+  const defs = isPitcher ? PITCHER_CAREER_MILESTONES : BATTER_CAREER_MILESTONES;
+  const out = [];
+  for (const { key, label, list } of defs) {
+    const val = careerStats[key] || 0;
+    let reached = 0;
+    for (const m of list) {
+      if (val >= m) reached = m;
+    }
+    if (reached > 0) {
+      out.push({ key, number: reached, label: `通算${reached}${label}` });
+    }
+  }
   return out;
 }

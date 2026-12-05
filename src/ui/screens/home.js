@@ -5,7 +5,7 @@ import { weekInfo, weekLabel } from "../../core/calendar.js";
 import { heroOf, weekPlan, expectedGain, matesCandidates, mateMatchForAction } from "../../core/career.js";
 import { availableActions, needsConfirm, isPractice } from "../../core/hero/week.js";
 import { shouldRemindExport } from "../storage.js";
-import { abilityName, abil, rank, statusName, conditionName, team, money, fatigueWord, batLine, shortLine, ACTION_ICON, ACTION_SHORT, CONDITION_ICON, STATUS_ICON } from "../format.js";
+import { abilityName, abil, rank, statusName, conditionName, team, money, fatigueWord, batLine, shortLine, ACTION_ICON, ACTION_SHORT, CONDITION_ICON, STATUS_ICON, actionIcon, itemIcon } from "../format.js";
 import { avatar, numberOf } from "../avatar.js";
 import { skillRow, tendencyRow } from "../skillview.js";
 import { beginWeek } from "./week.js";
@@ -254,7 +254,10 @@ export function homeScreen(app) {
   body.push(h("section", { class: "card hero-card" },
     avatar(p, { size: 64, condition: life.condition, mark: heroMark }),
     h("div", { class: "hero-main" },
-      h("div", { class: "hero-name" }, p.name, h("span", { class: "hero-num" }, `#${numberOf(p)}`)),
+      h("div", { class: "hero-name" },
+        p.name,
+        p.captain || life.captain ? itemIcon("captain", 20, { teamId: p.teamId, ariaLabel: "キャプテン", decorative: false }) : null,
+        h("span", { class: "hero-num" }, `#${numberOf(p)}`)),
       h("div", { class: "muted small" }, `${team(p.teamId)}・${p.pos}・${p.age}歳`),
       h("div", { class: "row", style: "margin-top:4px;gap:4px" },
         h("span", { class: "chip" }, `${STATUS_ICON[life.status]} ${statusLabel(p)}`),
@@ -582,7 +585,7 @@ export function actionsScreen(app) {
       renderDetail();
       renderExtras();
     } },
-    h("span", { class: "tile-icon", "aria-hidden": "true" }, ACTION_ICON[a.id] || ""),
+    h("span", { class: "tile-icon", "aria-hidden": "true" }, actionIcon(a.id, 26)),
     h("span", { class: "tile-name" }, actionShortName(a, p)),
     gainEl,
     subEl);

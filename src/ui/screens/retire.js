@@ -2,9 +2,10 @@
 import { h, button, card } from "../dom.js";
 import { heroOf } from "../../core/career.js";
 import { avg, ops, era, f3, innings } from "../../core/league/stats.js";
-import { teamShort, team } from "../format.js";
+import { teamShort, team, titleIcon, itemIcon } from "../format.js";
 import { avatar } from "../avatar.js";
 import { addToHall, loadHall } from "../storage.js";
+import { careerMilestones } from "../svgBridge.js";
 
 const DECOYS = ["ヒットメーカー", "長距離砲", "韋駄天", "名手", "いぶし銀", "大黒柱", "新星", "努力の人", "職人", "スター"];
 const DECOYS_P = ["大エース", "守護神", "剛腕", "精密機械", "鉄腕", "ブルペンの柱", "新星", "努力の人", "職人", "スター"];
@@ -55,7 +56,9 @@ export function retireScreen(app, params) {
     body.push(h("section", { class: "card retire-head" },
       avatar(p, { size: 72, condition: 3 }),
       h("div", {},
-        h("div", { class: "hero-name" }, r.name),
+        h("div", { class: "hero-name" },
+          r.name,
+          p.captain || p.life?.captain ? itemIcon("captain", 20, { teamId: r.teamId, ariaLabel: "キャプテン", decorative: false }) : null),
         h("div", { class: "muted small" }, `${team(r.teamId)}・${r.pos}・${r.age}歳で引退（プロ${r.years}年）`),
         h("div", { class: "small", style: "margin-top:4px" }, r.reason))));
     if (r.family) body.push(h("div", { class: "banner small" }, `💐 ${r.family}`));
@@ -72,7 +75,19 @@ export function retireScreen(app, params) {
         cell("打率", f3(avg(c))), cell("OPS", f3(ops(c))), cell("盗塁", c.sb), cell("タイトル", titleCount)));
     if (r.role === "p") body.push(h("p", { class: "muted small center" }, `先発 ${c.gs}・タイトル ${titleCount}`));
     const titles = Object.entries(r.titles);
-    body.push(card("🏆 獲得タイトル", titles.length ? h("p", { class: "small" }, titles.map(([k, v]) => (v > 1 ? `${k} ${v}回` : k)).join("・")) : h("p", { class: "muted small" }, "なし")));
+    body.push(card(
+      h("span", { class: "icon-label" }, itemIcon("award-mvp", 20, { teamId: r.teamId }), h("span", {}, "獲得タイトル")),
+      titles.length
+        ? h("div", { class: "title-badges" }, titles.map(([k, v]) =>
+          h("span", { class: "title-badge" }, titleIcon(k, 20, { teamId: r.teamId }), h("span", {}, v > 1 ? `${k} ${v}回` : k))))
+        : h("p", { class: "muted small" }, "なし")));
+    const milestones = careerMilestones(r.career, r.role === "p");
+    if (milestones.length) {
+      body.push(card(
+        h("span", { class: "icon-label" }, itemIcon("milestoneBall", 20, { number: milestones[0].number, teamId: r.teamId }), h("span", {}, "節目の記録")),
+        h("div", { class: "title-badges" }, milestones.map((m) =>
+          h("span", { class: "title-badge" }, itemIcon("milestoneBall", 24, { number: m.number, teamId: r.teamId }), h("span", {}, m.label))))));
+    }
   } else {
     const PER = 9;
     const page = params.page || 0;
@@ -105,7 +120,10 @@ export function hallScreen(app) {
     h("div", {}, h("strong", {}, x.name), h("span", { class: "muted small" }, `　${x.team}・${x.age}歳で引退（${x.years}年）`)),
     h("div", { class: "small", style: "color:#7c3aed;font-weight:700" }, `「${x.honor}」`),
     h("div", { class: "small" }, x.line),
-    x.titles.length ? h("div", { class: "muted small" }, x.titles.join("・")) : null));
+    x.titles.length
+      ? h("div", { class: "title-badges compact", style: "margin-top:4px" }, x.titles.map((t) =>
+        h("span", { class: "title-badge muted small" }, titleIcon(t, 16, { teamId: x.teamId }), h("span", {}, t))))
+      : null));
   const body = list.length ? rows : [card(null, h("p", { class: "muted" }, "まだ誰もいません。引退した選手がここに残ります。"))];
   if (pages > 1) body.push(h("div", { class: "btn-row" },
     button("← 前", () => app.go("hall", { page: page - 1 }), "btn small secondary", { disabled: page === 0 }),

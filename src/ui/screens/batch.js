@@ -5,7 +5,7 @@ import { weekLabel, weekInfo } from "../../core/calendar.js";
 import { heroOf } from "../../core/career.js";
 import { runWeeks, batchTotals } from "../../core/batch.js";
 import { duelCard } from "./rivals.js";
-import { abilityName, rank, gameLine, money, appeared, isPitchStats, eraText, ACTION_ICON, ACTION_SHORT, NEWS_ICON } from "../format.js";
+import { abilityName, rank, gameLine, money, appeared, isPitchStats, eraText, actionIcon, ACTION_SHORT, NEWS_ICON } from "../format.js";
 import { velocityKmh } from "../../core/hero/abilities.js";
 
 /** 行動を選ぶ画面から：まとめて進めて、まとめの画面へ */
@@ -119,10 +119,12 @@ export function batchScreen(app) {
     const info = weekInfo(s.week);
     const shortName = p.role === "p" && s.rep.action === "special" ? "ブルペン" : (ACTION_SHORT[s.rep.action] || s.rep.action);
     const modeNote = s.rep.mode === "hard" || (!s.rep.mode && s.rep.extra) ? "（ハード）" : s.rep.mode === "mates" ? (s.rep.mate ? `（${s.rep.mate.name}と）` : "（仲間と）") : "";
-    const a = s.rep.forcedRest ? "🩹 休養" : `${ACTION_ICON[s.rep.action] || ""} ${shortName}${modeNote}`;
+    const actNode = s.rep.forcedRest
+      ? h("span", { class: "icon-label" }, "🩹 休養")
+      : h("span", { class: "icon-label" }, actionIcon(s.rep.action, 20), h("span", {}, `${shortName}${modeNote}`));
     return h("tr", {},
       h("td", {}, weekLabel(s.year, s.week).replace(/^\d+年目 /, "")),
-      h("td", {}, a, ...practiceTags(s.rep), h("div", { class: "muted" }, perfText(s) || info.phase.name)));
+      h("td", {}, h("div", { class: "batch-act-row" }, actNode, ...practiceTags(s.rep)), h("div", { class: "muted" }, perfText(s) || info.phase.name)));
   });
   body.push(card("🗓️ 週ごと", h("table", { class: "batch-weeks" }, h("tbody", {}, rows))));
 

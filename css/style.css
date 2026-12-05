@@ -279,14 +279,16 @@ textarea.input { min-height: 120px; font-size: 13px; font-family: ui-monospace, 
 .tile:disabled { opacity: 0.4; cursor: default; }
 .tiles.many .tile { min-height: 62px; }
 .tiles.many .tile-icon { font-size: 20px; }
+.tiles.many .tile-icon .item-icon svg { width: 22px; height: 22px; }
 .tiles.many .tile { min-height: 58px; padding: 4px; }
 /* 行動が11以上（1月・キャンプなど）：アイコンと名前を1行にして高さを詰める */
 .tiles.crowded .tile { display: grid; grid-template-columns: auto auto; justify-content: center; align-items: center; column-gap: 3px; min-height: 46px; padding: 4px 2px; }
 .tiles.crowded .tile-icon { font-size: 16px; }
+.tiles.crowded .tile-icon .item-icon svg { width: 18px; height: 18px; }
 .tiles.crowded .tile-name { font-size: 13px; white-space: nowrap; }
 .tiles.crowded .tile-sub { grid-column: 1 / -1; text-align: center; }
 .tile[aria-pressed="true"] { border-color: var(--grass); background: #eef7f1; box-shadow: inset 0 0 0 2px var(--grass); }
-.tile-icon { font-size: 24px; line-height: 1.1; }
+.tile-icon { font-size: 24px; line-height: 1.1; display: inline-flex; align-items: center; justify-content: center; }
 .tile-name { font-size: 15px; font-weight: 700; }
 .tile-gain { font-size: 10px; font-weight: 700; color: var(--up); line-height: 1.2; text-align: center; }
 .tiles.crowded .tile-gain { grid-column: 1 / -1; text-align: center; }
@@ -1046,3 +1048,51 @@ details.duel summary { font-size: 14px; font-weight: 600; cursor: pointer; }
 .fx-practice-avatar svg { width: 100%; height: 100%; display: block; }
 .fx-practice-title { font-size: 22px; font-weight: 900; line-height: 1.3; letter-spacing: 0.04em; }
 .fx-practice-sub { margin-top: 6px; font-size: 13px; font-weight: 700; opacity: 0.94; line-height: 1.4; }
+
+/* ---- 行動アイコン・タイトル盾・小物 SVG（375px 幅対応） ---- */
+.item-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  line-height: 1;
+}
+.item-icon svg { display: block; flex: none; }
+.hero-name .item-icon { margin-left: 6px; vertical-align: middle; }
+.icon-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  vertical-align: middle;
+}
+.title-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.title-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: center;
+}
+.title-badges.compact { gap: 4px 8px; }
+.title-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.batch-act-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.icon-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}

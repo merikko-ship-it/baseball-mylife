@@ -1,14 +1,24 @@
 import { readFileSync } from "node:fs";
 import { CONFIG } from "../src/core/config.js";
+import { CATEGORIES } from "../src/core/league/season.js";
 import { avatarSvg } from "../src/ui/avatar.js";
 import { personSvg } from "../src/ui/people.js";
+import { ACTION_ICON, NEWS_ICON } from "../src/ui/format.js";
 import {
   DEFAULT_TEAM_ART,
+  ACTION_SVG_MAP,
+  TITLE_ITEM_MAP,
   teamArt,
   toSvgLook,
   expressionOf,
   toStaffVariant,
   toPartnerVariant,
+  titleItemId,
+  carItemId,
+  gearItemId,
+  renderItemSvg,
+  actionIconSvg,
+  careerMilestones,
 } from "../src/ui/svgBridge.js";
 import { ok, equal, deepEqual } from "./assert.js";
 
@@ -136,5 +146,100 @@ export const tests = {
     const css = readFileSync(new URL("../css/style.css", import.meta.url), "utf8");
     ok(css.includes(".blink,"), "style.css に .blink のアニメーション定義がない");
     ok(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.blink,/.test(css), "reduced-motion に .blink が含まれていない");
+  },
+
+  "全行動idでACTION_ICONがSVGまたは絵文字を返し、SVGのidが重複しない": () => {
+    const ids = new Set();
+    for (const a of CONFIG.actions) {
+      ok(ACTION_SVG_MAP[a.id], `${a.id} が ACTION_SVG_MAP にない`);
+      const s = ACTION_ICON[a.id];
+      ok(typeof s === "string" && s.startsWith("<svg") && s.includes('viewBox="0 0 64 64"') && s.endsWith("</svg>"), `${a.id} の SVG が不正`);
+      for (const m of s.matchAll(/\bid="([^"]+)"/g)) {
+        ok(!ids.has(m[1]), `行動SVGでID重複: ${m[1]}`);
+        ids.add(m[1]);
+      }
+    }
+    const a1 = ACTION_ICON.batting;
+    const a2 = ACTION_ICON.batting;
+    ok(stripIds(a1) === stripIds(a2), "同じ行動アイコンで構造が一致しない");
+    for (const mode of ["normal", "hard", "mates"]) {
+      const m = ACTION_ICON[mode];
+      ok(typeof m === "string" && m.length > 0 && !m.startsWith("<svg"), `${mode} は絵文字のままのはず`);
+    }
+    equal(actionIconSvg("unknown"), "");
+  },
+
+  "タイトル名の対応表に漏れがなく、盾・メダルSVGを返す": () => {
+    for (const cat of CATEGORIES) {
+      if (!cat.title) continue;
+      const itemId = titleItemId(cat.title);
+      ok(itemId, `CATEGORIES のタイトル ${cat.title} が未対応`);
+      const svg = renderItemSvg(itemId, { size: 20, teamId: 2 });
+      ok(svg.startsWith("<svg") && svg.includes('width="20"') && svg.includes('height="20"'), `${cat.title} の SVG が不正`);
+    }
+    const extraTitles = [
+      ["MVP", "award-mvp"],
+      ["新人王", "award-rookie"],
+      ["ベストナイン（遊）", "award-bestNine"],
+      ["ベストナイン（投手）", "award-bestNine"],
+      ["守備の名手賞（外）", "award-goldenGlove"],
+      ["最優秀投手賞", "award-bestPitcher"],
+      ["社会貢献賞", "charityMedal"],
+      ["最優秀中継ぎ", "title-holds"],
+      ["首位打者2回", "title-battingAvg"],
+      ["ベストナイン（遊） 3回", "award-bestNine"],
+    ];
+    for (const [name, expected] of extraTitles) {
+      equal(titleItemId(name), expected);
+      const svg = renderItemSvg(expected, { size: 20, teamId: 0 });
+      ok(svg.startsWith("<svg") && svg.endsWith("</svg>"), `${name} の SVG が不正`);
+    }
+    equal(titleItemId("存在しないタイトル"), null);
+    equal(titleItemId(""), null);
+    ok(Object.keys(TITLE_ITEM_MAP).length >= 16);
+  },
+
+  "車・道具・節目の記録・寄付・キャプテンの小物SVGが球団色つきで返る": () => {
+    const carIds = CONFIG.life.cars.map((c) => carItemId(c));
+    deepEqual(carIds, ["car-domestic", "car-luxury", "car-supercar"]);
+    for (const id of carIds) {
+      const s = renderItemSvg(id, { size: 40, teamId: 1 });
+      ok(s.startsWith("<svg") && s.endsWith("</svg>"), `car ${id} の SVG が不正`);
+    }
+
+    for (const [id] of CONFIG.life.gear.items.f) {
+      const gId = gearItemId(id, "f");
+      ok(gId && gId.startsWith("gear-"), `野手道具 ${id} が変換できない`);
+      ok(renderItemSvg(gId, { size: 40, teamId: 0 }).startsWith("<svg"));
+    }
+    for (const [id] of CONFIG.life.gear.items.p) {
+      const gId = gearItemId(id, "p");
+      ok(gId && gId.startsWith("gear-"), `投手道具 ${id} が変換できない`);
+      ok(renderItemSvg(gId, { size: 40, teamId: 5 }).startsWith("<svg"));
+    }
+    equal(gearItemId("unknown", "f"), null);
+
+    const batMs = careerMilestones({ h: 2150, hr: 320 }, false);
+    deepEqual(batMs.map((m) => [m.number, m.label]), [[2000, "通算2000安打"], [300, "通算300本塁打"]]);
+    const pitMs = careerMilestones({ w: 155, so: 1800, sv: 40 }, true);
+    deepEqual(pitMs.map((m) => [m.number, m.label]), [[150, "通算150勝"], [1500, "通算1500奪三振"]]);
+
+    const ball = renderItemSvg("milestoneBall", { size: 24, number: 2000, teamId: 0 });
+    ok(ball.startsWith("<svg") && ball.includes("2000"), "milestoneBall に本数が含まれていない");
+
+    const charity = renderItemSvg("charityMedal", { size: 24, teamId: 4 });
+    ok(charity.startsWith("<svg") && charity.endsWith("</svg>"), "charityMedal の SVG が不正");
+
+    const undershirt = renderItemSvg("gear-undershirt", { size: 40, teamId: 4 });
+    ok(undershirt.startsWith("<svg") && undershirt.includes(teamArt(4).color), "gear-undershirt に球団色が反映されていない");
+
+    const cap = renderItemSvg("captain", { size: 20, teamId: 6, ariaLabel: "キャプテン", decorative: false });
+    ok(cap.startsWith("<svg") && cap.includes(teamArt(6).color) && cap.includes('aria-label="キャプテン"'), "captain が不正");
+  },
+
+  "NEWS_ICONは絵文字のままでSVGに変わっていない": () => {
+    for (const [k, v] of Object.entries(NEWS_ICON)) {
+      ok(typeof v === "string" && v.length > 0 && !v.includes("<svg"), `NEWS_ICON[${k}] が変わっている`);
+    }
   },
 };

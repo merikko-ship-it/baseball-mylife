@@ -8,7 +8,8 @@ import { standings, leaders, CATEGORIES } from "../../core/league/season.js";
 import { addStats, blankBatting, blankPitching } from "../../core/league/stats.js";
 import { validateRosterPack, applyRosterPack, clearRosterPack, getActiveRoster, rosterSummary } from "../../core/roster.js";
 import { saveCustomRoster, deleteCustomRoster } from "../storage.js";
-import { team, teamShort, leagueName, avg, obp, ops, f3, eraText, statusName, abilityName, NEWS_ICON } from "../format.js";
+import { team, teamShort, leagueName, avg, obp, ops, f3, eraText, statusName, abilityName, NEWS_ICON, titleIcon, itemIcon } from "../format.js";
+import { careerMilestones } from "../svgBridge.js";
 import { showExport, importDialog } from "./title.js";
 import { skillTable, tendencyTable } from "../skillview.js";
 import { PAPER_NAME, issueList } from "../../core/newspaper.js";
@@ -45,11 +46,21 @@ function pitTable(rows) {
       h("td", {}, Math.floor((s.out || 0) / 3)), h("td", {}, eraText(s)), h("td", {}, s.so || 0))))));
 }
 
-/** 「首位打者2回・MVP1回」のようにまとめる */
-function titleSummary(titles) {
+/** 「首位打者2回・MVP1回」を盾・メダルアイコン付きバッジ一覧にする */
+function titleBadgeList(titles, teamId) {
   const n = {};
   for (const t of titles) n[t.name] = (n[t.name] || 0) + 1;
-  return Object.entries(n).map(([k, v]) => (v > 1 ? `${k}${v}回` : k)).join("・");
+  return h("div", { class: "title-badges" }, Object.entries(n).map(([k, v]) =>
+    h("span", { class: "title-badge" }, titleIcon(k, 20, { teamId }), h("span", {}, v > 1 ? `${k}${v}回` : k))));
+}
+
+function milestoneCard(careerStats, isPitcher, teamId) {
+  const list = careerMilestones(careerStats, isPitcher);
+  if (!list.length) return null;
+  return card(
+    h("span", { class: "icon-label" }, itemIcon("milestoneBall", 20, { number: list[0].number, teamId }), h("span", {}, "節目の記録")),
+    h("div", { class: "title-badges" }, list.map((m) =>
+      h("span", { class: "title-badge" }, itemIcon("milestoneBall", 24, { number: m.number, teamId }), h("span", {}, m.label)))));
 }
 
 /** 自分 › 今季：今季の一軍・二軍と、一軍の通算（今季までの合計）。タイトル */
@@ -64,12 +75,20 @@ function myStats(G) {
     const whip = s.out ? ((s.h + s.bb) * 3 / s.out).toFixed(2) : "—";
     out.push(card("今季", pitTable([["一軍", s], ["二軍", p.fs], ...(p.ps.g ? [["ポストシーズン", p.ps]] : []), ["一軍通算", total, true]]),
       s.g ? h("p", { class: "muted small", style: "margin-top:8px" }, `今季の一軍　先発 ${s.gs}　投球回 ${Math.floor(s.out / 3)}${s.out % 3 ? ` ${s.out % 3}/3` : ""}　被安打 ${s.h}　被本塁打 ${s.hr}　与四球 ${s.bb}　WHIP ${whip}`) : null));
-    if (p.titles.length) out.push(card("🏆 獲得タイトル", h("p", { class: "small" }, titleSummary(p.titles))));
+    if (p.titles.length) {
+      out.push(card(h("span", { class: "icon-label" }, itemIcon("award-mvp", 20, { teamId: p.teamId }), h("span", {}, "獲得タイトル")), titleBadgeList(p.titles, p.teamId)));
+    }
+    const ms = milestoneCard(total, true, p.teamId);
+    if (ms) out.push(ms);
     return out;
   }
   out.push(card("今季", batTable([["一軍", p.s], ["二軍", p.fs], ...(p.ps.pa ? [["ポストシーズン", p.ps]] : []), ["一軍通算", total, true]]),
     p.s.pa ? h("p", { class: "muted small", style: "margin-top:8px" }, `今季の一軍　出塁率 ${f3(obp(p.s))}　四球 ${p.s.bb}　三振 ${p.s.so}　失策 ${p.s.e}`) : null));
-  if (p.titles.length) out.push(card("🏆 獲得タイトル", h("p", { class: "small" }, titleSummary(p.titles))));
+  if (p.titles.length) {
+    out.push(card(h("span", { class: "icon-label" }, itemIcon("award-mvp", 20, { teamId: p.teamId }), h("span", {}, "獲得タイトル")), titleBadgeList(p.titles, p.teamId)));
+  }
+  const ms = milestoneCard(total, false, p.teamId);
+  if (ms) out.push(ms);
   return out;
 }
 
@@ -101,7 +120,10 @@ function leadersView(G, lgId, catId) {
   const top = leaders(G.L, lgId, c.id, 10);
   const fmt = (v) => (["avg", "obp", "ops", "wpct"].includes(c.id) ? f3(v) : c.id === "era" ? v.toFixed(2) : v);
   const note = c.qualify === "pa" ? "（規定打席以上）" : c.qualify === "out" ? "（規定投球回以上）" : c.id === "wpct" ? "（10勝以上）" : "";
-  return card(`${c.name}${note}`, top.length
+  const head = c.title
+    ? h("span", { class: "icon-label" }, titleIcon(c.title, 20, { teamId: p.teamId }), h("span", {}, `${c.name}${note}`))
+    : `${c.name}${note}`;
+  return card(head, top.length
     ? h("table", { class: "table" }, h("tbody", {}, top.map((x, i) => h("tr", { class: x.p.id === p.id ? "me" : "" },
       h("td", {}, `${i + 1} ${x.p.name}`), h("td", { class: "muted" }, teamShort(x.p.teamId)), h("td", {}, fmt(x.value))))))
     : h("p", { class: "muted small" }, "まだありません"));

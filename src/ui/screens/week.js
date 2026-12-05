@@ -12,7 +12,7 @@ import {
 import { CONFIG } from "../../core/config.js";
 import { weekLabel } from "../../core/calendar.js";
 import { heroOf, startWeek, nextGame, finishWeek, weekIsWatchable, chooseRetire } from "../../core/career.js";
-import { abilityName, rank, statusName, conditionName, team, teamShort, gameLine, batLine, shortLine, leagueName, f3, money, appeared, isPitchStats, ACTION_ICON, CONDITION_ICON, STATUS_ICON, NEWS_ICON } from "../format.js";
+import { abilityName, rank, statusName, conditionName, team, teamShort, gameLine, batLine, shortLine, leagueName, f3, money, appeared, isPitchStats, actionIcon, titleIcon, CONDITION_ICON, STATUS_ICON, NEWS_ICON } from "../format.js";
 import { avatar } from "../avatar.js";
 import { personFace } from "../people.js";
 import { duelCard } from "./rivals.js";
@@ -378,7 +378,8 @@ export function summaryScreen(app) {
   const skillLines = (rep.skillEvents || []).map((e) =>
     h("p", { class: e.type === "cue" ? "small sk-cue" : "sk-learn" },
       e.type === "cue" ? `💡 ${e.text}` : `✨ ひらめいた！ ${e.text}`));
-  const perfCard = card(`${rep.forcedRest ? "🩹" : ACTION_ICON[rep.action] || ""} ${actionHeading(p, rep)}`,
+  const perfCard = card(
+    h("span", { class: "icon-label" }, rep.forcedRest ? "🩹" : actionIcon(rep.action, 22), h("span", {}, actionHeading(p, rep))),
     rep.great ? h("div", { class: "practice-badge great" }, "✨ 大成功！ 練習の伸びが3倍") : null,
     rep.mate ? h("div", { class: "practice-mate-row" },
       matePlayer ? avatar(matePlayer, { size: 32, condition: 3 }) : null,
@@ -456,7 +457,12 @@ export function yearEndScreen(app) {
   const body = [];
   const season = y.season;
 
-  if (y.heroTitles.length) body.push(h("div", { class: "banner" }, h("strong", {}, "🏆 表彰　"), y.heroTitles.join("・")));
+  if (y.heroTitles.length) {
+    body.push(h("div", { class: "banner title-banner" },
+      h("strong", {}, "表彰"),
+      h("div", { class: "title-badges" }, y.heroTitles.map((name) =>
+        h("span", { class: "title-badge" }, titleIcon(name, 20, { teamId: p.teamId }), h("span", {}, name))))));
+  }
   for (const n of y.news) {
     const face = newsFace(G, p, n, y.year, 40);
     const cls = (n.type === "danger" ? "banner red" : "banner") + " small" + (face ? " banner-avatar" : "");
@@ -507,11 +513,17 @@ export function yearEndScreen(app) {
 
   // 最終順位・日本一・MVP・新人王
   const lg = CONFIG.teams[p.teamId].league;
-  const items = [];
+  const awardNodes = [];
   if (y.awards) {
-    for (const m of y.awards.mvp) items.push(`MVP（${CONFIG.leagues[m.league].short}）${m.name}`);
-    for (const m of y.awards.rookie) items.push(`新人王（${CONFIG.leagues[m.league].short}）${m.name}`);
-    for (const m of y.awards.bestPitcher || []) items.push(`最優秀投手賞（${CONFIG.leagues[m.league].short}）${m.name}`);
+    for (const m of y.awards.mvp) {
+      awardNodes.push(h("span", { class: "title-badge" }, titleIcon("MVP", 18, { teamId: m.teamId }), h("span", {}, `MVP（${CONFIG.leagues[m.league].short}）${m.name}`)));
+    }
+    for (const m of y.awards.rookie) {
+      awardNodes.push(h("span", { class: "title-badge" }, titleIcon("新人王", 18, { teamId: m.teamId }), h("span", {}, `新人王（${CONFIG.leagues[m.league].short}）${m.name}`)));
+    }
+    for (const m of y.awards.bestPitcher || []) {
+      awardNodes.push(h("span", { class: "title-badge" }, titleIcon("最優秀投手賞", 18, { teamId: m.teamId }), h("span", {}, `最優秀投手賞（${CONFIG.leagues[m.league].short}）${m.name}`)));
+    }
   }
   if (!decision && !G.retired) body.push(card(`🏁 ${leagueName(lg)} 最終順位`,
     y.standings && !decision && !G.retired ? h("table", { class: "table" },
@@ -519,7 +531,7 @@ export function yearEndScreen(app) {
       h("tbody", {}, y.standings[lg].map((x, i) => h("tr", { class: x.teamId === p.teamId ? "me" : "" },
         h("td", {}, `${i + 1} ${teamShort(x.teamId)}`), h("td", {}, x.w), h("td", {}, x.l), h("td", {}, x.t))))) : null,
     y.seriesWinner !== null ? h("p", { class: "small", style: "margin:6px 0 0" }, `👑 日本一：${team(y.seriesWinner)}`) : null,
-    items.length ? h("p", { class: "small muted", style: "margin:2px 0 0" }, `🎖️ ${items.join("　")}`) : null));
+    awardNodes.length ? h("div", { class: "title-badges compact", style: "margin-top:6px" }, awardNodes) : null));
 
   const offerOpen = y.retire && y.retire.type === "offer" && !G.retired;
   body.push(h("div", { class: "sticky-cta" }, G.retired

@@ -1,6 +1,14 @@
 // 表示用の言い回しと数字の形
 import { CONFIG, teamName } from "../core/config.js";
 import { avg, obp, ops, f3, era } from "../core/league/stats.js";
+import {
+  ACTION_SVG_MAP,
+  ACTION_EMOJI_FALLBACK,
+  actionIconSvg,
+  isActionSvg,
+  titleItemId,
+  renderItemSvg,
+} from "./svgBridge.js";
 
 export const abilityName = (k) => CONFIG.ability.names[k] || CONFIG.league.pitcherNames[k] || k;
 export const statusName = (id) => (CONFIG.statuses.find((s) => s.id === id) || {}).name || id;
@@ -89,14 +97,49 @@ export function fatigueWord(f) {
   return f >= 85 ? "限界" : f >= 70 ? "かなり疲れている" : f >= 50 ? "疲れ気味" : f >= 25 ? "ふつう" : "元気";
 }
 
-// ---- アイコン（iPhone の絵文字） ----
-export const ACTION_ICON = {
-  batting: "⚾", slugging: "💥", baserunning: "👟", defense: "🧤", weights: "🏋️",
-  pitching: "⚾", longToss: "💨", roadwork: "🏃", breakingBall: "🌀", newPitch: "✨", pWeights: "🏋️",
-  mental: "🧘", special: "🔥", rest: "🛌", play: "🎡",
-  mentorMeal: "🍜", mentorTraining: "🏃", winter: "🌏", trainer: "🧑‍🏫", care: "💆", clinic: "🧒", date: "💐", family: "👪", gamble: "🏇",
-  normal: "⚾", hard: "🔥", mates: "🤝",
-};
+// ---- アイコン（行動・小物・絵文字） ----
+export const ACTION_ICON = {};
+for (const id of Object.keys(ACTION_SVG_MAP)) {
+  Object.defineProperty(ACTION_ICON, id, {
+    enumerable: true,
+    get: () => actionIconSvg(id),
+  });
+}
+for (const [id, emoji] of Object.entries(ACTION_EMOJI_FALLBACK)) {
+  ACTION_ICON[id] = emoji;
+}
+
+/** 行動アイコンを DOM 要素（SVG または絵文字）として返す */
+export function actionIcon(id, size = 24, opts = {}) {
+  const wrap = document.createElement("span");
+  wrap.className = "item-icon action-icon";
+  if (!opts.ariaLabel) wrap.setAttribute("aria-hidden", "true");
+  if (isActionSvg(id)) {
+    wrap.innerHTML = actionIconSvg(id, { ...opts, size }).trim();
+  } else {
+    wrap.classList.add("is-emoji");
+    wrap.textContent = ACTION_ICON[id] || "";
+  }
+  return wrap;
+}
+
+/** 小物・盾・メダル SVG を DOM 要素として返す */
+export function itemIcon(itemId, size = 24, opts = {}) {
+  const wrap = document.createElement("span");
+  wrap.className = "item-icon";
+  if (!opts.ariaLabel) wrap.setAttribute("aria-hidden", "true");
+  wrap.innerHTML = renderItemSvg(itemId, { ...opts, size }).trim();
+  return wrap;
+}
+
+/** タイトル・表彰名に対応する盾・メダル要素を返す（未対応なら null） */
+export function titleIcon(name, size = 20, opts = {}) {
+  const itemId = titleItemId(name);
+  if (!itemId) return null;
+  const el = itemIcon(itemId, size, opts);
+  el.classList.add("title-icon");
+  return el;
+}
 export const ACTION_SHORT = {
   batting: "打撃", slugging: "長打", baserunning: "走塁", defense: "守備", weights: "筋トレ",
   pitching: "投げ込み", longToss: "遠投・体幹", roadwork: "走り込み", breakingBall: "変化球", newPitch: "新球種", pWeights: "筋トレ",
