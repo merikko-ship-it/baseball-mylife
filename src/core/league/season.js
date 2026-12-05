@@ -354,6 +354,8 @@ export function closeRegularSeason(L, cfg = CONFIG) {
 
   // 一軍の成績を通算に足す
   for (const p of Object.values(L.players)) {
+    p.prevYear = L.year;
+    p.prevScore = p.s.g > 0 ? Math.round(valueScore(p) * 10) / 10 : 0;
     if (p.s.g > 0) {
       addStats(p.c, p.s);
       p.years++;

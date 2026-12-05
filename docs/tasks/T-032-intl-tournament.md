@@ -1,6 +1,6 @@
 # T-032 日本代表と国際大会
 
-- 状態：依頼中
+- 状態：作業中
 - 計画の項目：plan-phase2.md 2f V3（一括実行 `docs/tasks/BATCH-visual3.md`）
 - 担当：Antigravity
 

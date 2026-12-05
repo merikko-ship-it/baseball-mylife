@@ -46,6 +46,7 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
   const hooks = opts.hooks || null;
   const month = opts.month ?? null;
   const postseason = opts.postseason ?? (key === "ps");
+  const intl = !!opts.intl;
   const batterHits = new Map();
   const batterHr = new Map();
   const seenMatchups = new Map();
@@ -328,8 +329,8 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
           risp, basesFull, onSecond, leadoff: outs === 0 && !runners, lefty: c.throws === "L", pitchKind, pitchLoc,
           inning, lead: batLead, outs, bottom: b === 1,
           gameHits: batterHits.get(bt) || 0, gameHr: batterHr.get(bt) || 0, firstMatchup,
-          home: b === 1 && B.spec.allStar == null, month, order, pinchHit: !!slot.pinchHit,
-          postseason, oppTeamId: F.spec.teamId ?? null, nextBatter, pitcher: c, teamPitcher: B.cur,
+          home: b === 1 && B.spec.allStar == null && !intl, month, order, pinchHit: !!slot.pinchHit,
+          postseason, intl, oppTeamId: F.spec.teamId ?? null, nextBatter, pitcher: c, teamPitcher: B.cur,
         }, cfg);
       }
       // 投手の特殊能力（第2弾 N5〜・一塁走者・捕手の効果も含む）
@@ -339,7 +340,7 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
           risp, runners, lefty: bt.bats === "L",
           sameSide: c.throws === bt.bats,
           inning, firstOfStart: c === F.starter && inning === 1, isStarter: c === F.starter, bf: F.bf, pitchKind, pitchLoc,
-          lead: pitLead, outs, firstMatchup, month, postseason,
+          lead: pitLead, outs, firstMatchup, month, postseason, intl,
           oppTeamId: B.spec.teamId ?? null, inningRuns: F.inningRa, justAllowedRun: F.justAllowedRun, gameRuns: F.ra,
           catcher, runnerOn1st, runnerOn3rd,
           pitchChanged: !!(F.prevPitchName && finalPitch.name !== F.prevPitchName),
@@ -671,7 +672,7 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
     if (inning >= 9 && score[1] > score[0]) break; // 9回表終了でホームが勝っていれば裏はなし
     yield* half(1);
     if (inning >= 9 && score[0] !== score[1]) break;
-    if (inning >= C.maxInnings) break;
+    if (inning >= (opts.maxInnings || C.maxInnings)) break;
     inning++;
   }
 

@@ -290,6 +290,47 @@ export const CONFIG = {
     reelDurationMs: 2400,     // 結果リールの回転時間（2〜3秒）
   },
 
+  // 日本代表と国際大会（T-032）：4年に1度、2年目以降の3月（オープン戦第2週）に開催
+  intl: {
+    firstYear: 2,             // 初回開催年（2年目、以後4年ごと）
+    interval: 4,              // 開催間隔（年）
+    phaseId: "exhibition",    // 開催時期（オープン戦）
+    weekInPhase: 1,           // その時期の2週目（週番号7＝3月第2週）
+    roster: { total: 28, pitchers: 13, fielders: 15, minCatchers: 3, minPerPos: 1 },
+    select: {
+      titleBonus: 22,         // 前年のタイトル（1つごと）
+      mvpBonus: 35,           // 前年のMVP
+      bestNineBonus: 15,      // ベストナイン・最優秀投手賞・守備の名手賞
+      abilityWeight: 1.0,     // 能力評価の重み
+      prevStatWeight: 0.25,   // 前年活躍度（valueScore）の重み
+      activeBonus: 8,         // 一軍所属ボーナス
+      ikuseiPenalty: -40,     // 育成選手のペナルティ
+    },
+    japan: { id: "jp", name: "日本代表", short: "日本", color: "#1b365d", ink: "#ffffff", letter: "J" },
+    // 対戦相手は完全オリジナルの架空の国
+    nations: [
+      { id: "astria", name: "アストリア代表", short: "アストリア", color: "#b91c1c", ink: "#ffffff", letter: "A", tier: "knockout", levelBonus: 12 },
+      { id: "solaria", name: "ソラリア代表", short: "ソラリア", color: "#d97706", ink: "#ffffff", letter: "S", tier: "knockout", levelBonus: 10 },
+      { id: "marinia", name: "マリニア代表", short: "マリニア", color: "#7c3aed", ink: "#ffffff", letter: "M", tier: "group", levelBonus: 8 },
+      { id: "verdia", name: "ヴェルディア代表", short: "ヴェルディア", color: "#15803d", ink: "#ffffff", letter: "V", tier: "group", levelBonus: 7 },
+      { id: "nordia", name: "ノルディア代表", short: "ノルディア", color: "#1d4ed8", ink: "#ffffff", letter: "N", tier: "group", levelBonus: 6 },
+      { id: "coralia", name: "コラリア代表", short: "コラリア", color: "#0e7490", ink: "#ffffff", letter: "C", tier: "group", levelBonus: 4 },
+    ],
+    foreignNames: {
+      given: ["レオ", "カイ", "ルカ", "ミロ", "テオ", "ノア", "リオン", "エリオ", "セバス", "ユリウス", "カイル", "レノ", "トマス", "ダンテ", "マルク", "ヴィクト", "ジノ", "ラウル", "ロメオ", "アベル", "シオン", "レイ", "イアン", "ニコ"],
+      family: ["ヴァルデ", "ロッシオ", "コルテ", "ソラノ", "ベルナ", "モンテ", "カステ", "アルヴェ", "フォスタ", "ランディ", "モレナ", "サルト", "クレモ", "ドナート", "ガレノ", "ペリニ", "バルディ", "ナヴァロ", "シルヴァ", "リヴェラ", "フェリオ", "クラウス", "ベネット", "マーロウ"],
+    },
+    groupGames: 3,
+    knockoutMaxInnings: 15,
+    rewards: {
+      selected: { fans: 12000, motivation: 10, contractScore: 4 },
+      active: { fans: 10000, motivation: 6, contractScore: 4 },
+      champion: { fans: 25000, motivation: 12, contractScore: 6 },
+      runnerUp: { fans: 10000, motivation: 4, contractScore: 2 },
+      semi: { fans: 4000, motivation: 2, contractScore: 1 },
+    },
+  },
+
   // ---- 主人公の作成 ----
   hero: {
     // 背番号の範囲（ドラフト区分ごと）。育成は3桁、支配下登録されると registeredNumbers から
@@ -699,7 +740,7 @@ export const CONFIG = {
       { id: "summer", name: "暑さに強い", kind: "plus", role: "both", desc: "7〜8月の試合で力を発揮する", practice: ["mental", "stamina"], npc: 0.02, effect: { contact: 2, power: 1, pitcher: 3, months: [7, 8] } },
       { id: "spring", name: "開幕ダッシュ", kind: "plus", role: "both", desc: "4〜5月の試合で力を発揮する", practice: ["mental"], npc: 0.02, effect: { contact: 2, power: 1, pitcher: 3, months: [4, 5] } },
       { id: "presence", name: "場の空気を変える", kind: "plus", role: "both", desc: "野手は前の打者を助け、投手は得点圏の強さを抑える", practice: ["mental"], npc: 0.01, effect: { nextContact: 1.5, rispMul: 0.5 } },
-      { id: "bigStage", name: "大舞台の強さ", kind: "plus", role: "both", desc: "ポストシーズンの試合で力を発揮する", practice: ["mental"], npc: 0.01, effect: { contact: 3, power: 2, pitcher: 4 } },
+      { id: "bigStage", name: "大舞台の強さ", kind: "plus", role: "both", desc: "ポストシーズンや国際大会の試合で力を発揮する", practice: ["mental"], npc: 0.01, effect: { contact: 3, power: 2, pitcher: 4 } },
       { id: "autumn", name: "終盤戦の追い込み", kind: "plus", role: "both", desc: "9〜10月の公式戦で力を発揮する", practice: ["mental"], npc: 0.01, effect: { contact: 2, power: 1, pitcher: 3, months: [9, 10] } },
       { id: "rival", name: "因縁の相手", kind: "plus", role: "both", desc: "特定の相手球団との試合で力を発揮する", practice: ["mental"], npc: 0.12, effect: { contact: 2, power: 1, pitcher: 3 } },
       // 投手

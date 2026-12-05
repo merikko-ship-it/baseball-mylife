@@ -157,7 +157,7 @@ export function applyBatterSkills(mod, b, sit = {}, cfg = CONFIG) {
   if (!sit.postseason && has(b, "autumn") && E("autumn").months.includes(sit.month)) { const e = E("autumn"); mod.contact += e.contact; mod.power += e.power; }
   if (has(b, "lowerOrder") && sit.order >= E("lowerOrder").fromOrder) mod.contact += E("lowerOrder").contact;
   if (sit.pinchHit && has(b, "pinchHit")) { const e = E("pinchHit"); mod.contact += e.contact; mod.power += e.power; }
-  if (sit.postseason && has(b, "bigStage")) { const e = E("bigStage"); mod.contact += e.contact; mod.power += e.power; }
+  if ((sit.postseason || sit.intl) && has(b, "bigStage")) { const e = E("bigStage"); mod.contact += e.contact; mod.power += e.power; }
   if (has(b, "rival") && b.rivalTeam != null && sit.oppTeamId === b.rivalTeam) {
     const e = E("rival");
     mod.contact += e.contact; mod.power += e.power;
@@ -236,7 +236,7 @@ export function applyPitcherSkills(mod, c, sit = {}, cfg = CONFIG) {
   if (has(c, "spring") && E("spring").months.includes(sit.month)) mod.pitcher += E("spring").pitcher;
   if (has(c, "summer") && E("summer").months.includes(sit.month)) mod.pitcher += E("summer").pitcher;
   if (!sit.postseason && has(c, "autumn") && E("autumn").months.includes(sit.month)) mod.pitcher += E("autumn").pitcher;
-  if (sit.postseason && has(c, "bigStage")) mod.pitcher += E("bigStage").pitcher;
+  if ((sit.postseason || sit.intl) && has(c, "bigStage")) mod.pitcher += E("bigStage").pitcher;
   if (has(c, "rival") && c.rivalTeam != null && sit.oppTeamId === c.rivalTeam) mod.pitcher += E("rival").pitcher;
   if (has(c, "meltdown") && sit.inningRuns >= E("meltdown").runsInInning) mod.pitcher += E("meltdown").pitcher;
   if (has(c, "unshaken")) {
