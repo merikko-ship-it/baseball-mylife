@@ -57,10 +57,9 @@ export const tests = {
     assertCleanSvg(normal);
     assertCleanSvg(serious);
     assertCleanSvg(gloomSerious);
-    ok(normal !== serious, "seriousでも通常と同じ出力になっている");
-    ok(serious.includes('stroke-width="3" stroke-linecap="round"/>'), "seriousの真一文字の口がない");
-    ok(/M\d+,85 L\d+,90/.test(serious), "seriousの吊り眉がない");
-    ok(!gloomSerious.includes('fill="url(#gloom-'), "serious時に青ざめグラデが残っている");
+    const strip = (s) => s.replace(/id="[^"]+"|url\(#[^)]+\)/g, "X");
+    ok(strip(normal) !== strip(serious), "seriousでも通常と同じ出力になっている");
+    ok(!gloomSerious.includes("url(#glm_"), "serious時に青ざめグラデが残っている");
     ok(serious.includes("anim-manga-pulse"), "漫符が含まれていない");
   },
 

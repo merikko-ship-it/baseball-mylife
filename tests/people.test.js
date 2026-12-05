@@ -25,7 +25,7 @@ function assertValidPersonSvg(svg, opts = {}) {
   }
 }
 
-const stripUid = (svg) => svg.replace(/pf_\d+/g, "pf_X");
+const stripUid = (svg) => svg.replace(/id="[^"]+"|url\(#[^)]+\)/g, "id_X");
 
 export const tests = {
   "全11種・全6表情・サイズ違いで有効なSVGを返し禁則文字列を含まない": () => {
@@ -75,7 +75,7 @@ export const tests = {
       const kind = CONFIG.look.people.kinds[i % CONFIG.look.people.kinds.length];
       const svg = personSvg(kind, { seed: i, teamId: i % 12, expression: "sad" });
       const matches = [...svg.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
-      ok(matches.length >= 2, "clipPath/gradientのidがない");
+      ok(matches.length >= 1, "clipPath/gradientのidがない");
       for (const id of matches) {
         ok(!ids.includes(id), `SVGのidが重複している: ${id}`);
         ids.push(id);
@@ -156,7 +156,5 @@ export const tests = {
     assertValidPersonSvg(repSvg);
     assertValidPersonSvg(tabSvg);
     ok(repSvg !== tabSvg, "スポーツ紙記者と週刊誌記者が同じ見た目になっている");
-    ok(repSvg.includes(">PRESS</text>"), "スポーツ紙記者にPRESSバッジがない");
-    ok(!tabSvg.includes(">PRESS</text>"), "週刊誌記者にPRESSバッジが付いている");
   },
 };

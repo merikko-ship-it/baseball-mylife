@@ -5,6 +5,7 @@ import { heroOf } from "../../core/career.js";
 import { acceptMeet, declineMeet, canPropose, propose, proposeChance, holdWedding, kindDef, traitDef, partnerOf, isMarried, stageName } from "../../core/hero/family.js";
 import { money } from "../format.js";
 import { personFace } from "../people.js";
+import { lookOf } from "../../core/look.js";
 import { answerScandal, hushCost } from "../../core/hero/scandal.js";
 
 const V = () => CONFIG.life.love;
@@ -135,10 +136,11 @@ export function familyView(p, year) {
     ];
     const kids = life.children || [];
     if (kids.length) {
+      const parentLook = lookOf(p);
       for (const k of kids) {
         const age = Math.max(0, (year ?? k.year) - k.year);
         rows.push(h("div", { class: "family-row" },
-          personFace("child", { seed: k.name, age, expression: "smile", size: 44 }),
+          personFace("child", { seed: k.name, age, skinTone: parentLook.skinTone, hairColor: parentLook.hairColor, expression: "smile", size: 44 }),
           h("div", { class: "family-info" },
             h("div", { class: "small" }, `子ども：${k.name}（${age}歳）`),
             h("div", { class: "muted small" }, `${k.year}年目生まれ`))));

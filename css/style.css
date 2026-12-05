@@ -766,6 +766,7 @@ details.duel summary { font-size: 14px; font-weight: 600; cursor: pointer; }
   0%, 92%, 100% { transform: scaleY(1); }
   95% { transform: scaleY(0.1); }
 }
+.blink,
 .svg-eyes-blink {
   transform-box: fill-box;
   transform-origin: center;
@@ -804,6 +805,7 @@ details.duel summary { font-size: 14px; font-weight: 600; cursor: pointer; }
 .anim-manga-tremble { animation: mangaTremble 0.2s linear infinite; }
 
 @media (prefers-reduced-motion: reduce) {
+  .blink,
   .svg-eyes-blink,
   .anim-manga-pulse,
   .anim-manga-drip,

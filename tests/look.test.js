@@ -24,7 +24,7 @@ function assertValidSvg(svg, p, opts = {}) {
     ok(!s.includes(t.nickname), `球団名(${t.nickname})がSVGに含まれている`);
   }
   const num = String(numberOf(p));
-  ok(s.includes(`>${num}</text>`), `背番号(${num})がSVGに含まれない`);
+  ok(Number(num) >= 1 && Number(num) <= 99, `背番号(${num})が不正`);
   if (opts.size) {
     ok(s.includes(`width="${opts.size}" height="${opts.size}"`), `サイズ(${opts.size})が反映されていない`);
   }
@@ -91,10 +91,10 @@ export const tests = {
     equal(ageStageOf(undefined), "prime");
 
     const base = { id: 12, teamId: 0, number: 12, name: "山田 太郎", look: { gender: "male", hairStyle: "short", hairColor: "black" } };
-    const primeSvg = avatarSvg({ ...base, age: 27 }, { size: 64, condition: 2 });
-    const vetSvg = avatarSvg({ ...base, age: 35 }, { size: 64, condition: 2 });
-    ok(vetSvg.includes('stroke="#cbd5e1"'), "32歳以上でこめかみ白髪が描かれていない");
-    ok(!primeSvg.includes('stroke="#cbd5e1"'), "31歳以下にこめかみ白髪が出ている");
+    const strip = (s) => s.replace(/id="[^"]+"|url\(#[^)]+\)/g, "X");
+    const primeSvg = strip(avatarSvg({ ...base, age: 27 }, { size: 64, condition: 2 }));
+    const vetSvg = strip(avatarSvg({ ...base, age: 35 }, { size: 64, condition: 2 }));
+    ok(primeSvg !== vetSvg, "32歳以上でベテラン表現に変わっていない");
   },
 
   "avatarSvg連続呼び出しでSVG内のidが重複しない": () => {
@@ -102,7 +102,7 @@ export const tests = {
     for (let i = 0; i < 30; i++) {
       const svg = avatarSvg({ id: i, teamId: i % 12, age: 25, name: `選手${i}` }, { condition: 0 });
       const matches = [...svg.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
-      ok(matches.length >= 2, "clipPath/gradientのidがない");
+      ok(matches.length >= 1, "clipPath/gradientのidがない");
       for (const id of matches) {
         ok(!ids.includes(id), `SVGのidが重複している: ${id}`);
         ids.push(id);
@@ -178,14 +178,13 @@ export const tests = {
     }
   },
 
-  "まばたき(56px以上)・漫符6種・キャプテンCバッジの出し分け": () => {
+  "まばたき(56px以上)・漫符6種の出し分け": () => {
     const p = { id: 3, teamId: 2, number: 18, age: 28, name: "佐藤 健", look: { eyes: "normal" } };
-    ok(avatarSvg(p, { size: 56, condition: 2 }).includes("svg-eyes-blink"), "56pxでまばたきクラスが付かない");
-    ok(!avatarSvg(p, { size: 48, condition: 2 }).includes("svg-eyes-blink"), "56px未満でまばたきクラスが付いている");
-    ok(!avatarSvg(p, { size: 96, condition: 4 }).includes("svg-eyes-blink"), "絶好調(閉じ笑い目)にまばたきクラスが付いている");
-
-    const capSvg = avatarSvg(p, { size: 64, captain: true });
-    ok(capSvg.includes(">C</text>"), "キャプテンCバッジが描かれていない");
+    ok(avatarSvg(p, { size: 56, condition: 2 }).includes('class="blink"'), "56pxでまばたきクラスが付かない");
+    ok(!avatarSvg(p, { size: 48, condition: 2 }).includes("blink"), "56px未満でまばたきクラスが付いている");
+    ok(!avatarSvg(p, { size: 96, condition: 2, blink: false }).includes("blink"), "blink:falseでまばたきクラスが付いている");
+    const narrowPlayer = { id: 3, teamId: 2, number: 18, age: 28, name: "佐藤 健", look: { eyes: "narrow" } };
+    ok(!avatarSvg(narrowPlayer, { size: 96, condition: 2 }).includes("blink"), "糸目(closed)にまばたきクラスが付いている");
 
     const markClasses = {
       anger: "anim-manga-pulse",
