@@ -1,6 +1,6 @@
 # T-032 日本代表と国際大会
 
-- 状態：完了報告あり
+- 状態：確認済み
 - 計画の項目：plan-phase2.md 2f V3（一括実行 `docs/tasks/BATCH-visual3.md`）
 - 担当：Antigravity
 
@@ -46,3 +46,4 @@
   - 活躍判定のしきい値（`CONFIG.intl.activeThreshold`）、対戦国の強さ（`levelBonus`）、報酬数値の体感バランス
 
 ## 確認（Claude が書く）
+- 2026-12-06 Claude：npm test 315件・sim 一致を確認。対戦国はすべて架空。外国人の判定（カタカナ名）は実在データ読み込み時に要確認。375px の国際大会画面は次の大会年のテストプレイで確認する
