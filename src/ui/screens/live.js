@@ -284,7 +284,7 @@ export function liveScreen(app) {
   const homeTeamId = info.teams[1];
   const battingTeamId = info.top ? info.teams[0] : info.teams[1];
   const fieldingTeamId = info.top ? info.teams[1] : info.teams[0];
-  const stage = h("div", { class: "live-stage" },
+  const stage = h("div", { class: after ? "live-stage" : "live-stage live-input" }, // 打席の前（指示を選ぶ）は球場を小さくして1画面に収める
     scoreboard(info, after),
     fieldMini({
       homeTeamId,

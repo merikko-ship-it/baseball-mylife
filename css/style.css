@@ -1206,3 +1206,19 @@ body.sheet-open {
 .sheet-actions .btn-row {
   margin-top: 0;
 }
+
+/* 指示モードの打席の前：球場を小さく、選択肢を詰めて1画面に収める（2026-12-05） */
+.live-input .field-mini-wrap,
+.live-input .field-mini-svg { max-height: min(16dvh, 108px); }
+.live-input .field-mini-wrap { margin-bottom: 6px; }
+.live-input ~ .card { padding-top: 8px; padding-bottom: 6px; }
+.pick-row .seg { margin-bottom: 4px; }
+.small-seg button { min-height: 32px; font-size: 13.5px; }
+/* 試合の画面ぜんぶ：下のボタンを詰め、実況の結果（最後の行）がボタンに隠れないようにする */
+.live-stage ~ .sticky-cta { padding-top: 6px; }
+.live-stage ~ .sticky-cta .btn-row { margin-top: 6px; }
+.live-stage ~ .sticky-cta .btn.small { min-height: 36px; padding-top: 0; padding-bottom: 0; }
+.live-stage:not(.live-input) .field-mini-wrap,
+.live-stage:not(.live-input) .field-mini-svg { max-height: min(22dvh, 160px); }
+.live-stage ~ .feed { min-height: 0; padding-top: 10px; padding-bottom: 10px; }
+.live-stage ~ .feed .feed-line { font-size: 13.5px; margin-bottom: 4px; }
