@@ -652,10 +652,28 @@ export const CONFIG = {
     value: [[0, 300], [15, 900], [30, 2400], [55, 8000], [75, 18000], [90, 35000], [100, 50000]],
     upShare: 0.5, downShare: 0.35,
     minRate: -0.25, maxRate: 6.0, // 1年で下がるのは最大25%、上がるのは最大7倍（2026-12-03 3倍だと全試合出場・守備の名手の捕手が1,280万→3,840万止まりだった）
-    raiseCenter: 30, // 増額を求めたときの通りやすさの基準
     beyondPer: 600, // 評価点100を超えた分は、1点ごとに目安が600万円上がる（年俸の上限はなし。2026-12-04 5億の上限を撤廃）
-    ask: { extra: 0.1, chanceMin: 0.1, chanceMax: 0.9, failTrust: -5 }, // 増額を求める：通れば +10%。通る確率 =（評価点 − 30）÷ 70
+    ask: {
+      base: 0.2,
+      gapMul: 1.5,
+      chanceMin: 0.05,
+      chanceMax: 0.9,
+      overChance: 0.05,
+      minExtra: 0.05,
+      gapShare: 0.5,
+      failTrust: -5,
+      failTrustChance: 0.5,
+    },
     holdMax: 2,
+    hold: {
+      close: [0.4, 0.3],
+      pressChance: [0.3, 0.6],
+      pressImage: [-3, -5],
+      pressTrust: [-2, -4],
+      lowRatio: 0.7,
+      overChance: 0.6,
+    },
+    multi: { 2: 0.95, 3: 0.9, minScore: 30 },
     bigOffer: 10000, // 1億円以上で大型契約の演出
     megaOffer: 30000, // 3億円以上で超大型契約の演出
   },

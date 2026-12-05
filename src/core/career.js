@@ -584,7 +584,12 @@ export function finishWeek(G, cfg = CONFIG) {
   // 契約更改の時期（次の週から交渉できる）
   if (G.week === cfg.contract.week - 1) {
     const c = openContract(G, cfg);
-    news.push({ type: "contract", text: `契約更改の時期が来た（評価点 ${c.score}）` });
+    news.push({
+      type: "contract",
+      text: c.locked
+        ? `複数年契約の継続確認（残り${c.multiYear.left}年・年俸 ${c.offer.toLocaleString("ja-JP")}万円）`
+        : `契約更改の時期が来た（評価点 ${c.score}）`,
+    });
   }
 
   news.push(...(rep.lifeNews || []));

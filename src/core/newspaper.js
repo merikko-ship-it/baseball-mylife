@@ -500,6 +500,68 @@ export function mountainCampIssue(G, res) {
   return issue;
 }
 
+function moneyText(man) {
+  const m = Math.round(Math.abs(Number(man) || 0));
+  if (m >= 10000) {
+    const oku = Math.floor(m / 10000), rest = m % 10000;
+    return `${oku}億${rest ? rest.toLocaleString("ja-JP") + "万" : ""}円`;
+  }
+  return `${m.toLocaleString("ja-JP")}万円`;
+}
+
+/** 契約更改の記事（粘る・複数年契約の合意） */
+export function contractIssue(G, opts = {}) {
+  const L = G.L, p = L.players[G.heroId];
+  const P = paper(G);
+  const id = ++P.seq;
+  const nm = family(p.name);
+  const my = teamShort(p.teamId);
+  const lg = CONFIG.teams[p.teamId].league;
+  let pr = 8, head, sub, body, art;
+
+  if (opts.kind === "multiSign") {
+    pr = 4;
+    const years = opts.years || 2;
+    const salTxt = moneyText(opts.salary);
+    const totTxt = moneyText(opts.total ?? (opts.salary || 0) * years);
+    head = `${nm} ${years}年契約でサイン！`;
+    sub = `年俸${salTxt}（総額${totTxt}）で合意`;
+    body = [
+      `${my}の${nm}が契約更改に臨み、年俸${salTxt}の${years}年契約にサインした。`,
+      `${nm}「長くチームで戦える評価をいただいた。期待に応える働きを見せたい」`,
+    ];
+    art = compactArt({ kind: "scene", id: "officeRoom", poseId: "suit", teamId: p.teamId, expr: "smile" });
+  } else if (opts.press) {
+    pr = 6;
+    const holds = opts.holds || 1;
+    head = holds >= 2 ? `${nm} 越年も？ 強気の交渉` : `${nm} 強気の保留、交渉は難航`;
+    sub = `${my}との契約更改は平行線（${holds}度目）`;
+    body = [
+      `${my}の${nm}が契約更改で球団の提示を保留し、強気の交渉姿勢を見せた。`,
+      `球団側は条件のすり合わせを続ける方針だが、溝はすぐには埋まりそうにない。`,
+    ];
+    art = compactArt({ kind: "scene", id: "officeRoom", poseId: "suit", teamId: p.teamId, expr: "sad" });
+  } else {
+    pr = 8;
+    head = `${nm} 契約更改は継続交渉へ`;
+    sub = "来週あらためて話し合いの場";
+    body = [
+      `${my}の${nm}が契約更改を行い、提示条件を持ち帰って検討することになった。`,
+      `双方が納得できる着地点を探るため、来週ふたたび交渉の席に着く。`,
+    ];
+    art = compactArt({ kind: "scene", id: "officeRoom", poseId: "suit", teamId: p.teamId });
+  }
+
+  const issue = {
+    id, kind: "contract", year: L.year, week: G.week, pr, head, sub, body, art,
+    box: heroBox(p, null),
+    standings: compactStandings(L, lg),
+    leaders: leaderBox(L, lg, p),
+  };
+  P.issues.push(issue);
+  return issue;
+}
+
 /** シーズンの終わり：節目の号（見出しの優先度が高い号）だけ残し、今季の号を片づける */
 export function archiveSeason(G, keepPriority = 5, maxArchive = 80) {
   const P = paper(G);

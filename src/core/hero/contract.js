@@ -3,9 +3,10 @@
 import { CONFIG } from "../config.js";
 import { clamp } from "../league/player.js";
 import { ops, era } from "../league/stats.js";
-import { fansScore, fansText } from "./life.js";
+import { fansScore, fansText, addImage } from "./life.js";
 import { goalsCleared } from "./goals.js";
 import { intlPlacementLabel } from "./intl.js";
+import { contractIssue } from "../newspaper.js";
 
 /**
  * その年の評価点（0〜100）と内訳
@@ -104,6 +105,30 @@ export function offerFor(salary, score, ikusei, cfg = CONFIG) {
   return { rate: salary ? offer / salary - 1 : 0, offer, value: Math.round(value / 10) * 10 };
 }
 
+const round10 = (v) => Math.round(v / 10) * 10;
+
+/** 増額が通ったときの新しい年俸（10万円単位・育成上限つき） */
+function applyRaiseAmount(offer, value, ikusei, cfg = CONFIG) {
+  const A = cfg.contract.ask;
+  const extra = offer >= value ? offer * A.minExtra : Math.max(offer * A.minExtra, (value - offer) * A.gapShare);
+  let next = round10(offer + extra);
+  if (ikusei) next = Math.min(cfg.ikusei.maxSalary, next);
+  return next;
+}
+
+/** 複数年契約の選択肢（選べないときは空配列） */
+export function multiYearOptions(p, c, cfg = CONFIG) {
+  const M = cfg.contract.multi;
+  if (!M || !p || p.ikusei || !c || c.locked || c.done) return [];
+  if (c.score < M.minScore) return [];
+  const val = c.value ?? offerFor(c.before, c.score, p.ikusei, cfg).value;
+  return [2, 3].filter((y) => M[y] != null).map((years) => {
+    const rate = M[years];
+    const salary = Math.max(cfg.minSalary, round10(val * rate));
+    return { years, rate, salary, total: salary * years };
+  });
+}
+
 /** 契約更改を始める（12月の最初の週の前に呼ぶ） */
 export function openContract(G, cfg = CONFIG) {
   const L = G.L, p = L.players[G.heroId];
@@ -111,7 +136,39 @@ export function openContract(G, cfg = CONFIG) {
   const season = last && last.year === L.year ? last.s : null;
   const ev = evaluate(p, L, season, cfg, last && last.year === L.year ? last.fs : null);
   const o = offerFor(p.life.salary, ev.score, p.ikusei, cfg);
-  p.life.contract = { year: L.year, score: ev.score, parts: ev.parts, before: p.life.salary, offer: o.offer, rate: o.rate, value: o.value, holds: 0, asked: false, done: false };
+  const my = p.life.multiYear;
+  if (my && my.left > 1) {
+    p.life.contract = {
+      year: L.year,
+      score: ev.score,
+      parts: ev.parts,
+      before: p.life.salary,
+      offer: my.salary,
+      rate: 0,
+      value: o.value,
+      holds: 0,
+      asked: false,
+      done: false,
+      locked: true,
+      multiYear: { years: my.years, left: my.left - 1, salary: my.salary, signedYear: my.signedYear },
+    };
+    return p.life.contract;
+  }
+  const multiExpired = !!(my && my.left <= 1);
+  if (multiExpired) p.life.multiYear = null;
+  p.life.contract = {
+    year: L.year,
+    score: ev.score,
+    parts: ev.parts,
+    before: p.life.salary,
+    offer: o.offer,
+    rate: o.rate,
+    value: o.value,
+    holds: 0,
+    asked: false,
+    done: false,
+    ...(multiExpired ? { multiExpired: true } : {}),
+  };
   return p.life.contract;
 }
 
@@ -119,49 +176,118 @@ export function openContract(G, cfg = CONFIG) {
 export function refreshOldOffer(G, cfg = CONFIG) {
   const p = G.L.players[G.heroId];
   const c = p.life.contract;
-  if (!c || c.done || c.value != null) return false;
+  if (!c || c.done || c.locked || c.value != null) return false;
   const o = offerFor(c.before, c.score, p.ikusei, cfg);
   let offer = o.offer;
-  if (c.raised) offer = Math.round((offer * (1 + cfg.contract.ask.extra)) / 10) * 10;
+  if (c.raised) {
+    if (c.raisedOffer != null) {
+      offer = c.raisedOffer;
+    } else {
+      offer = applyRaiseAmount(o.offer, o.value, p.ikusei, cfg);
+      c.raisedOffer = offer;
+    }
+  }
   Object.assign(c, { offer, rate: c.before ? offer / c.before - 1 : 0, value: o.value });
   return true;
 }
 
-/** その場でサイン。新しい年俸は翌年から */
-export function signContract(G) {
+/** その場でサイン（複数年契約は years=2 または 3）。新しい年俸は翌年から */
+export function signContract(G, years = 1, cfg = CONFIG) {
   const p = G.L.players[G.heroId];
   const c = p.life.contract;
   if (!c || c.done) throw new Error("契約更改は終わっている");
+  if (c.locked) {
+    c.done = true;
+    p.life.nextSalary = c.offer;
+    return c;
+  }
+  const y = Number(years) || 1;
+  if (y === 1) {
+    c.done = true;
+    c.signedYears = 1;
+    p.life.nextSalary = c.offer;
+    p.life.multiYear = null;
+    return c;
+  }
+  const opt = multiYearOptions(p, c, cfg).find((x) => x.years === y);
+  if (!opt) throw new Error("複数年契約は選べない");
   c.done = true;
-  p.life.nextSalary = c.offer;
+  c.signedYears = y;
+  c.offer = opt.salary;
+  c.rate = c.before ? c.offer / c.before - 1 : 0;
+  p.life.nextSalary = opt.salary;
+  p.life.multiYear = { years: y, left: y, salary: opt.salary, signedYear: G.L.year };
+  contractIssue(G, { kind: "multiSign", years: y, salary: opt.salary, total: opt.total, before: c.before });
   return c;
 }
 
-/** 増額を求める（1回だけ）。通れば提示額が上がる。断られると信頼度が下がる */
+/** 増額を求める（1回だけ）。提示額と目安の差で確率と上がり幅が決まる */
 export function askRaise(G, rng, cfg = CONFIG) {
   const p = G.L.players[G.heroId];
   const c = p.life.contract;
-  if (!c || c.done || c.asked) throw new Error("増額は求められない");
+  if (!c || c.done || c.locked || c.asked) throw new Error("増額は求められない");
   const A = cfg.contract.ask;
+  const value = c.value ?? offerFor(c.before, c.score, p.ikusei, cfg).value;
+  const before = c.offer;
+  const over = before >= value;
+  const gap = value > 0 ? (value - before) / value : 0;
+  const chance = over ? A.overChance : clamp(A.base + gap * A.gapMul, A.chanceMin, A.chanceMax);
   c.asked = true;
-  const chance = clamp((c.score - cfg.contract.raiseCenter) / 70, A.chanceMin, A.chanceMax);
   if (rng.chance(chance)) {
-    c.offer = p.ikusei ? Math.min(cfg.ikusei.maxSalary, Math.round((c.offer * (1 + A.extra)) / 10) * 10) : Math.round((c.offer * (1 + A.extra)) / 10) * 10;
+    const next = applyRaiseAmount(before, value, p.ikusei, cfg);
+    c.offer = next;
+    c.rate = c.before ? next / c.before - 1 : 0;
     c.raised = true;
-    return { ok: true, offer: c.offer };
+    c.raisedOffer = next;
+    const gain = next - before;
+    c.lastReply = { kind: "ask", ok: true, before, offer: next, gain, trustDrop: 0, over };
+    return { ok: true, offer: next, before, gain, trustDrop: 0, over, chance };
   }
-  p.life.trust = clamp(p.life.trust + A.failTrust, cfg.trust.min, cfg.trust.max);
-  return { ok: false, offer: c.offer };
+  const drop = rng.chance(A.failTrustChance);
+  const trustDrop = drop ? A.failTrust : 0;
+  if (drop) p.life.trust = clamp(p.life.trust + A.failTrust, cfg.trust.min, cfg.trust.max);
+  c.lastReply = { kind: "ask", ok: false, before, offer: c.offer, gain: 0, trustDrop, over };
+  return { ok: false, offer: c.offer, before, gain: 0, trustDrop, over, chance };
 }
 
-/** 保留（翌週に再交渉。2回まで） */
-export function holdContract(G, cfg = CONFIG) {
+/** 粘る（翌週に再交渉。2回まで） */
+export function holdContract(G, rng = G?.rng, cfg = CONFIG) {
   const p = G.L.players[G.heroId];
   const c = p.life.contract;
-  if (!c || c.done || c.holds >= cfg.contract.holdMax) throw new Error("これ以上は保留できない");
+  if (!c || c.done || c.locked || c.holds >= cfg.contract.holdMax) throw new Error("これ以上は粘れない");
+  const H = cfg.contract.hold;
+  const idx = c.holds;
+  const before = c.offer;
+  const value = c.value ?? offerFor(c.before, c.score, p.ikusei, cfg).value;
+  const over = before >= value;
+  let next = before;
+  if (!over) {
+    const closeRate = H.close[idx] ?? H.close[H.close.length - 1];
+    next = round10(before + (value - before) * closeRate);
+    next = Math.min(value, next);
+    if (p.ikusei) next = Math.min(cfg.ikusei.maxSalary, next);
+    next = Math.max(before, next);
+  }
+  const closed = next - before;
+  let pressChance = over ? H.overChance : (H.pressChance[idx] ?? H.pressChance[H.pressChance.length - 1]);
+  if (!over && value > 0 && before < value * H.lowRatio) pressChance *= 0.5;
+  const press = rng ? rng.chance(pressChance) : false;
+  let pressImage = 0;
+  let pressTrust = 0;
+  if (press) {
+    pressImage = H.pressImage[idx] ?? H.pressImage[H.pressImage.length - 1];
+    pressTrust = H.pressTrust[idx] ?? H.pressTrust[H.pressTrust.length - 1];
+    if (p.life.image == null) p.life.image = cfg.life.image.start;
+    addImage(p, pressImage, cfg);
+    p.life.trust = clamp(p.life.trust + pressTrust, cfg.trust.min, cfg.trust.max);
+  }
+  c.offer = next;
+  c.rate = c.before ? next / c.before - 1 : 0;
   c.holds++;
   c.holdWeek = G.week;
-  return c;
+  c.lastReply = { kind: "hold", before, offer: next, closed, press, pressImage, pressTrust, over, holds: c.holds };
+  contractIssue(G, { kind: "hold", press, holds: c.holds, offer: next, before, closed, over });
+  return { offer: next, before, closed, press, pressImage, pressTrust, over, holds: c.holds };
 }
 
 /**
@@ -190,6 +316,23 @@ export function contractPending(G) {
 export function closeContract(p) {
   const c = p.life.contract;
   const out = [];
+  if (c && c.locked) {
+    if (!c.done) {
+      c.done = true;
+      p.life.nextSalary = c.offer;
+    }
+    if (p.life.nextSalary) {
+      p.life.salary = p.life.nextSalary;
+      p.life.nextSalary = null;
+      out.push({ type: "contract", text: `複数年契約（残り${c.multiYear.left}年）：来季の年俸は${p.life.salary.toLocaleString("ja-JP")}万円（変更なし）` });
+    }
+    if (p.life.multiYear) {
+      p.life.multiYear.left--;
+      if (p.life.multiYear.left <= 0) p.life.multiYear = null;
+    }
+    p.life.contract = null;
+    return out;
+  }
   if (c && !c.done) { c.done = true; p.life.nextSalary = c.offer; out.push({ type: "contract", text: `契約更改：期限までに答えず、提示額の${c.offer.toLocaleString("ja-JP")}万円でサイン` }); }
   if (p.life.nextSalary) {
     const before = p.life.salary;

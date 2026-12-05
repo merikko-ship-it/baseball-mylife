@@ -277,6 +277,7 @@ export function moveTeam(G, to) {
   T.players.splice(T.players.indexOf(p.id), 1);
   p.teamId = to;
   L.teams[to].players.push(p.id);
+  if (p.life) p.life.multiYear = null;
 }
 
 // ---------------------------------------------------------------- 出す・答える

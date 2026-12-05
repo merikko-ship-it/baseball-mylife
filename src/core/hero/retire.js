@@ -41,6 +41,7 @@ export function retirementCheck(G, prevOverall, cfg = CONFIG) {
 /** 引退する（ゲームはここで終わり）。まとめを作って G.retirement に残す。age は引退したシーズンの年齢 */
 export function retireNow(G, reason, age = null) {
   const L = G.L, p = L.players[G.heroId];
+  if (p.life) p.life.multiYear = null;
   const pit = p.role === "p";
   const career = (p.history || []).reduce((a, x) => addStats(a, x.s), pit ? blankPitching() : blankBatting());
   const counts = {};

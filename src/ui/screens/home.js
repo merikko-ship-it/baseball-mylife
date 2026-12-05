@@ -335,7 +335,7 @@ export function homeScreen(app) {
   }
   // やること（契約更改・ウインターリーグの誘い）と、ウインターリーグ参加中の表示は1行にまとめる
   const todo = [];
-  if (contractPending(G)) todo.push(button("📝 契約更改", () => app.go("contract"), "btn small"));
+  if (contractPending(G)) todo.push(button(p.life.contract?.locked ? "📝 複数年契約" : "📝 契約更改", () => app.go("contract"), "btn small"));
   if (life.campChoice) todo.push(button(todo.length ? "🏝️ 自主トレ先" : "🏝️ 1月の自主トレ先を決める", () => campDialog(app), "btn small"));
   // 週刊誌の記者の連絡（いちばん先に）
   if (life.scandal && life.scandal.pending) todo.unshift(button(todo.length ? "📰 週刊誌" : "📰 週刊誌の記者に答える", () => scandalDialog(app), "btn small"));

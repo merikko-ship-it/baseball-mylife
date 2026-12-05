@@ -671,7 +671,16 @@ textarea.input { min-height: 120px; font-size: 13px; font-family: ui-monospace, 
 
 /* ---- 契約更改 ---- */
 .offer { text-align: center; }
-.offer-amount { font-size: 30px; font-weight: 900; color: var(--navy); font-variant-numeric: tabular-nums; line-height: 1.3; }
+.offer-amount { font-size: 28px; font-weight: 900; color: var(--navy); font-variant-numeric: tabular-nums; line-height: 1.25; }
+.offer-gap { margin-top: 4px; font-size: 13px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.offer-gap.under { color: #b45309; }
+.offer-gap.over { color: var(--grass-2); }
+.offer-reply { margin-top: 6px; padding: 6px 8px; border-radius: 8px; background: #f3f1ea; font-size: 13px; color: var(--ink); font-weight: 700; }
+.contract-cta .btn-row { margin-top: 6px; }
+.contract-multi .btn, .contract-cta .btn.small { font-size: 14px; padding: 6px 8px; min-height: 44px; }
+.btn-stack { display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.2; gap: 2px; }
+.btn-stack .btn-main { font-size: 14px; font-weight: 700; }
+.btn-stack .btn-sub { font-size: 11px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* ---- 覚醒の演出（暗転） ---- */
 body.dark { background: #05070c; }

@@ -1,6 +1,6 @@
 # T-034 契約更改：粘る・増額の作り直しと複数年契約
 
-- 状態：依頼中
+- 状態：完了報告あり
 - 計画の項目：テストプレイの直し（2026-12-06 ユーザーの要望）
 - 担当：Antigravity
 
@@ -52,16 +52,16 @@
 - 古いセーブ（`holds` だけある・`multiYear` がない）で落ちない
 
 ## 完成の条件（確かめ方）
-- [ ] `npm test` がすべて通る。足すテスト：粘ると差が 40%→30% 詰まる／目安以上で粘っても変わらない／悪い記事の確率が設定どおり（シード固定で回数を数える）／増額の確率と上がり幅／失敗で信頼が下がるのは約半分／複数年契約中は翌年の交渉がなく年俸が変わらない・終わると戻る／古いセーブ
-- [ ] `npm run sim` が変わらない
+- [x] `npm test` がすべて通る。足すテスト：粘ると差が 40%→30% 詰まる／目安以上で粘っても変わらない／悪い記事の確率が設定どおり（シード固定で回数を数える）／増額の確率と上がり幅／失敗で信頼が下がるのは約半分／複数年契約中は翌年の交渉がなく年俸が変わらない・終わると戻る／古いセーブ
+- [x] `npm run sim` が変わらない
 - [ ] 375px で契約更改の画面が崩れない（確かめられなければ「375px：未確認」）
 
 ---
 
 ## 完了報告（Antigravity が書く）
-- 変えたファイル：
-- 確かめたこと：
-- 自分で決めたこと：
-- 確認したいこと：
+- 変えたファイル：`src/core/config.js`, `src/core/hero/contract.js`, `src/core/newspaper.js`, `src/core/career.js`, `src/core/hero/life.js`, `src/core/hero/retire.js`, `src/core/hero/dilemmas.js`, `src/core/save.js`, `src/ui/screens/contract.js`, `src/ui/screens/home.js`, `css/style.css`, `tests/money.test.js`, `docs/tasks/T-034-contract-negotiation.md`
+- 確かめたこと：`npm test`（327件成功 / 0件失敗、粘る歩み寄り・目安以上・悪い記事確率と新聞記事・増額確率と上がり幅・信頼低下約50%・複数年契約と満了/移籍/引退・古いセーブ互換のテストを追加・実行）、`npm run sim`（300シーズン平均 打率.239 / 得点3.775 / 盗塁67.682、変更前と一致）、`src/ui/screens/contract.js` の Node import 確認
+- 自分で決めたこと：複数年契約の年俸下限を `CONFIG.minSalary` とした／粘る・複数年サイン時の新聞記事は `contractIssue` を新設し、通常継続 `pr: 8`・悪い記事 `pr: 6`・複数年サイン `pr: 4` とした／画面上の球団側の返事は `c.lastReply` に直前の結果を保持して1行表示した
+- 確認したいこと：375px：未確認（画面なし自動実行のため実機／ブラウザ表示未確認）／`AGENTS.md` に従い `docs/spec-phase1.md` は未編集（仕様書への追記は Claude 側でお願いします）
 
 ## 確認（Claude が書く）
