@@ -410,6 +410,7 @@ function newsFace(G, p, n, year, week, rep = null) {
     return personFace("president", { seed: pres.seed, teamId: p.teamId, expression: "normal", size: 40 });
   }
   if (n.type === "doctor") return personFace("doctor", { seed: "clinic-doctor", expression: "normal", size: 40 });
+  if (n.mentor && (n.type === "lesson" || n.type === "mountainCamp")) return avatar(n.mentor, { size: 40, condition: 3 }); // 引退した先輩（最後の教え・ノート）
   if (n.type === "mountainCamp") {
     const exp = n.action === "success" || n.action === "note" ? "smile" : n.action === "fail" ? "serious" : "normal";
     return personFace("oldMaster", { seed: "mountain-master", variant: "hanten", expression: exp, size: 40 });

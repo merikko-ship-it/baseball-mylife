@@ -442,6 +442,36 @@ const SHORT_ABIL = {
 const actionFullName = (a, p) => (p && p.role === "p" && a.nameP ? a.nameP : a.name);
 const actionShortName = (a, p) => (p && p.role === "p" && a.id === "special" ? "ブルペン" : (ACTION_SHORT[a.id] || a.name));
 
+/** 伸びが今の上限で止まっているか（上限までの残りを全部使い切る伸び） */
+function cappedRoom(p, k, v) {
+  if (!p || !p.ab || atCap(p, k)) return null;
+  const room = capOf(p, k) - p.ab[k];
+  return room > 1e-9 && v >= room - 1e-6 ? room : null;
+}
+
+/** 上限で止まっている能力の一覧 [{ k, room }] */
+function cappedKeys(G, p, actionId, opts = {}) {
+  return Object.entries(expectedGain(G, actionId, opts))
+    .map(([k, v]) => ({ k, room: cappedRoom(p, k, v) }))
+    .filter((x) => x.room != null);
+}
+
+/** 上限で止まっているときに、ほかに伸びる練習を1つ勧める（伸びの合計が一番大きく、上限に止まっていないもの） */
+function betterPractice(G, p, actionId, opts = {}) {
+  const sum = (g) => Object.values(g).reduce((a, b) => a + b, 0);
+  const cur = sum(expectedGain(G, actionId, opts));
+  let best = null;
+  for (const { action: a, ok } of availableActions(p, G.week)) {
+    if (!ok || a.id === actionId || !isPractice(a) || !a.grows || typeof a.grows !== "object") continue;
+    const o = { mode: opts.mode, mate: opts.mate, mateId: opts.mateId };
+    const g = expectedGain(G, a.id, o);
+    if (Object.entries(g).some(([k, v]) => cappedRoom(p, k, v) != null || atCap(p, k))) continue;
+    const v = sum(g);
+    if (v > cur * 1.15 && (!best || v > best.v)) best = { a, v };
+  }
+  return best ? best.a : null;
+}
+
 function formatGainText(G, p, actionId, opts = {}, compact = false) {
   const g = expectedGain(G, actionId, opts);
   const entries = Object.entries(g);
@@ -449,18 +479,23 @@ function formatGainText(G, p, actionId, opts = {}, compact = false) {
   return entries.map(([k, v]) => {
     const label = compact ? (SHORT_ABIL[k] || abilityName(k)) : abilityName(k);
     if (atCap(p, k) && v < 0.05) return compact ? `${label}上限` : `${label} 上限`;
-    if (p && p.role === "p" && k === "velocity") {
-      const kmh = velocityDeltaKmh(v);
-      return compact ? `${label}+${kmh.toFixed(1)}km/h` : `${label} +${kmh.toFixed(1)}km/h`;
-    }
-    if (p && p.role === "p" && k === "breaking") {
-      const lvG = breakingLvGain(p, v);
-      const topPitch = Array.isArray(p.pitches) && p.pitches.length ? p.pitches.slice().sort((a, b) => b.lv - a.lv)[0].name : null;
-      return compact ? `${label}+${lvG.toFixed(1)}` : `${topPitch || "変化量"} +${lvG.toFixed(1)}`;
-    }
-    const val = `+${v.toFixed(1)}`;
-    return compact ? `${label}${val}` : `${label} ${val}`;
+    const capMark = cappedRoom(p, k, v) != null ? (compact ? "(上限)" : "（今の上限まで）") : "";
+    return gainPart(p, k, v, label, compact) + capMark;
   }).join(compact ? " " : "・");
+}
+
+function gainPart(p, k, v, label, compact) {
+  if (p && p.role === "p" && k === "velocity") {
+    const kmh = velocityDeltaKmh(v);
+    return compact ? `${label}+${kmh.toFixed(1)}km/h` : `${label} +${kmh.toFixed(1)}km/h`;
+  }
+  if (p && p.role === "p" && k === "breaking") {
+    const lvG = breakingLvGain(p, v);
+    const topPitch = Array.isArray(p.pitches) && p.pitches.length ? p.pitches.slice().sort((a, b) => b.lv - a.lv)[0].name : null;
+    return compact ? `${label}+${lvG.toFixed(1)}` : `${topPitch || "変化量"} +${lvG.toFixed(1)}`;
+  }
+  const val = `+${v.toFixed(1)}`;
+  return compact ? `${label}${val}` : `${label} ${val}`;
 }
 
 function actionEffect(a, p) {
@@ -594,7 +629,16 @@ export function actionsScreen(app) {
     const renderDetail = () => {
       const gainTxt = isPractice(a) ? formatGainText(G, p, a.id, practiceOptsFor(a.id, sel.target), false) : "";
       const eff = actionEffect(a, p);
-      if (gainTxt) setChildren(detail, h("span", { class: "sheet-action-gain" }, gainTxt), `（${eff}）`);
+      const capNote = () => {
+        const opts = practiceOptsFor(a.id, sel.target);
+        const caps = cappedKeys(G, p, a.id, opts);
+        if (!caps.length) return null;
+        const rooms = caps.map(({ k, room }) => `${abilityName(k)}は今の上限まで あと${room.toFixed(1)}`).join("、");
+        const alt = betterPractice(G, p, a.id, opts);
+        const altTxt = alt ? `「${actionFullName(alt, p)}」のほうが伸びます。` : "";
+        return h("div", { class: "small cap-note" }, `⚠️ ${rooms}。上限は年齢とともに開いていきます。${altTxt}`);
+      };
+      if (gainTxt) setChildren(detail, h("span", { class: "sheet-action-gain" }, gainTxt), `（${eff}）`, isPractice(a) ? capNote() : null);
       else setChildren(detail, eff);
     };
 
@@ -650,12 +694,13 @@ export function actionsScreen(app) {
             : p.role === "p" && k === "velocity" ? `+${velocityDeltaKmh(gainVal).toFixed(1)}km/h`
             : p.role === "p" && k === "breaking" ? `+${breakingLvGain(p, gainVal).toFixed(1)}`
             : `+${gainVal.toFixed(1)}`;
+          const subMark = gainVal != null && cappedRoom(p, k, gainVal) != null ? "(上限)" : "";
           const b = h("button", { class: "choice", type: "button", "aria-pressed": String(sel.target === k), onclick: () => {
             sel.target = k;
             renderDetail();
             renderExtras();
             refreshTilePreview();
-          } }, abilityName(k), subGain != null ? h("span", { class: "sub" }, subGain) : null);
+          } }, abilityName(k), subGain != null ? h("span", { class: "sub" }, subGain + subMark) : null);
           box.append(b);
         }
         extras.append(h("div", { class: "cta-extra" }, h("div", { class: "small muted" }, "どの能力を鍛える？"), box));

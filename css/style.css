@@ -1603,3 +1603,9 @@ body.sheet-open {
   color: #fff;
   background: #9aa3ad;
 }
+.cap-note {
+  display: block;
+  margin-top: 4px;
+  color: var(--warn, #b45309);
+  font-weight: 600;
+}

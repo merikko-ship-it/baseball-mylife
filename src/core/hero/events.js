@@ -267,8 +267,9 @@ export function lastLesson(G, saved, rng, cfg = CONFIG) {
   const L = G.L, p = L.players[G.heroId];
   if (L.players[saved.id]) return []; // まだ現役
   if (saved.affinity < cfg.events.mentor.lastLessonAffinity) return [];
-  const out = lesson(p, saved, "both", rng, cfg, true).map((t) => ({ type: "lesson", text: t }));
+  const face = saved.face || null; // 引退してリーグにいない先輩の顔を描くための小さな情報
+  const out = lesson(p, saved, "both", rng, cfg, true).map((t) => ({ type: "lesson", text: t, ...(face ? { mentor: face } : {}) }));
   const noteNews = grantLegendNote(p, "lastLesson", { mentorName: saved.name });
-  if (noteNews) out.push(noteNews);
+  if (noteNews) out.push(face ? { ...noteNews, mentor: face } : noteNews);
   return out;
 }

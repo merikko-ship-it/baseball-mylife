@@ -141,13 +141,14 @@ export const tests = {
     const G = withMentor("last");
     const p = heroOf(G);
     const m = G.L.players[p.life.mentor.id];
-    const saved = { id: m.id, name: m.name, affinity: 80, ab: { ...m.ab }, skills: { ...(m.skills || {}) } };
+    const saved = { id: m.id, name: m.name, affinity: 80, ab: { ...m.ab }, skills: { ...(m.skills || {}) }, face: { id: m.id, teamId: m.teamId, age: m.age } };
     equal(lastLesson(G, saved, Rng.fromSeed("x")).length, 0, "現役なのに最後の教え");
     const T = G.L.teams[m.teamId];
     T.players.splice(T.players.indexOf(m.id), 1);
     delete G.L.players[m.id];
     const out = lastLesson(G, saved, Rng.fromSeed("x"));
     ok(out.length >= 1 && out[0].text.includes("最後の教え"));
+    ok(out.every((n) => n.mentor && n.mentor.id === m.id), "お知らせに引退した先輩の顔の情報がない");
     ok(ensureMentor(G) === null || ensureMentor(G).id !== m.id, "引退した先輩のまま");
   },
 };

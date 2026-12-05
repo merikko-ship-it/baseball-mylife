@@ -698,7 +698,7 @@ function yearEnd(G, cfg) {
   }
   // 先輩を控えておく（オフに引退したら「最後の教え」）
   const m = p.life.mentor && L.players[p.life.mentor.id];
-  const savedMentor = m ? { id: m.id, name: m.name, affinity: p.life.mentor.affinity, ab: { ...m.ab }, skills: { ...(m.skills || {}) }, rivalTeam: m.rivalTeam } : null;
+  const savedMentor = m ? { id: m.id, name: m.name, affinity: p.life.mentor.affinity, ab: { ...m.ab }, skills: { ...(m.skills || {}) }, rivalTeam: m.rivalTeam, face: { id: m.id, teamId: m.teamId, age: m.age, gender: m.gender, role: m.role, ...(m.look ? { look: m.look } : {}) } } : null;
   if (!G.retired && p.life.status === "ikusei" && L.year - p.joinedYear + 1 >= cfg.ikusei.releaseYears) {
     out.news.push({ type: "danger", text: "支配下登録されないまま3年目が終わった。戦力外の危機…" });
   }

@@ -121,6 +121,16 @@ function teamColorOf(teamId, cfg = CONFIG) {
   return t?.color || "#2e7d4f";
 }
 
+/** 次のレベルまでの途中の丸：点線のふち＋途中の分だけ下から塗る（ふつうの丸と見分けやすく） */
+function partialDot(cx, cy, r, color, frac, clipId) {
+  const f = clamp(frac, 0, 1);
+  const top = cy + r - 2 * r * f;
+  return `<clipPath id="${clipId}"><circle cx="${cx}" cy="${cy}" r="${r}"/></clipPath>`
+    + `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#ffffff"/>`
+    + `<rect x="${(cx - r).toFixed(1)}" y="${top.toFixed(1)}" width="${(2 * r).toFixed(1)}" height="${(cy + r - top).toFixed(1)}" fill="${color}" clip-path="url(#${clipId})"/>`
+    + `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${OUTLINE}" stroke-width="1.1" stroke-dasharray="2 1.6"/>`;
+}
+
 function dotColor(stepIndex, teamColor) {
   return mixHex("#ffffff", teamColor, 0.32 + (clamp(stepIndex, 0, 6) / 6) * 0.68);
 }
@@ -189,6 +199,7 @@ export function layoutPitchChart(p, cfg = CONFIG) {
           dist,
           stepIndex: full,
           partial: true,
+          frac,
           opacity: clamp(0.28 + 0.48 * frac, 0.25, 0.78),
           color: dotColor(full, teamColor),
         });
@@ -270,9 +281,9 @@ export function renderPitchChartSvg(p, opts = {}) {
   const ballGradId = `pc-${id}-ball`;
   const fastBgId = `pc-${id}-fast`;
 
-  const trackSvg = L.tracks.map((tr) => {
-    const dotsSvg = tr.dots.map((d) => (d.partial
-      ? `<circle cx="${d.cx.toFixed(1)}" cy="${d.cy.toFixed(1)}" r="${d.r}" fill="#ffffff" stroke="${OUTLINE}" stroke-width="1.1"/><circle cx="${d.cx.toFixed(1)}" cy="${d.cy.toFixed(1)}" r="${d.r - 0.5}" fill="${d.color}" fill-opacity="${d.opacity.toFixed(2)}"/>`
+  const trackSvg = L.tracks.map((tr, ti) => {
+    const dotsSvg = tr.dots.map((d, di) => (d.partial
+      ? partialDot(Number(d.cx.toFixed(1)), Number(d.cy.toFixed(1)), d.r, d.color, d.frac ?? 0.5, `pc-${id}-t${ti}-p${di}`)
       : `<circle cx="${d.cx.toFixed(1)}" cy="${d.cy.toFixed(1)}" r="${d.r}" fill="${d.color}" stroke="${OUTLINE}" stroke-width="1.2"/>`)).join("");
 
     return `<g data-pitch="${esc(tr.name)}" data-dir="${tr.dirKey}">
@@ -335,8 +346,7 @@ export function renderPitchMeterSvg(pitch, opts = {}) {
     if (i < full) {
       dots.push(`<circle cx="${cx}" cy="${cy}" r="${r}" fill="${dotColor(i, teamColor)}" stroke="${OUTLINE}" stroke-width="1.3"/>`);
     } else if (i === full && frac >= 0.05) {
-      const op = clamp(0.28 + 0.48 * frac, 0.25, 0.78);
-      dots.push(`<circle cx="${cx}" cy="${cy}" r="${r}" fill="#ffffff" stroke="${OUTLINE}" stroke-width="1.2"/><circle cx="${cx}" cy="${cy}" r="${r - 0.6}" fill="${dotColor(i, teamColor)}" fill-opacity="${op.toFixed(2)}"/>`);
+      dots.push(partialDot(cx, cy, r, dotColor(i, teamColor), frac, `pm-${id}-p${i}`));
     } else {
       dots.push(`<circle cx="${cx}" cy="${cy}" r="${r}" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.2"/>`);
     }
