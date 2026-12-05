@@ -1,5 +1,5 @@
 // テストの一覧。新しいテストファイルを作ったらここに足す
-export const files = ["./rng.test.js", "./config.test.js", "./look.test.js", "./people.test.js", "./sfx.test.js", "./league.test.js", "./hero.test.js", "./career.test.js", "./save.test.js", "./live.test.js", "./skills.test.js", "./events.test.js", "./money.test.js", "./retire.test.js", "./pitches.test.js", "./pitcher.test.js", "./pitcher-career.test.js", "./life.test.js", "./family.test.js", "./scandal.test.js", "./batch.test.js", "./goals.test.js", "./rivals.test.js", "./dilemmas.test.js", "./pitchcall.test.js", "./pitcher-n5.test.js", "./pitcher-n6.test.js", "./realdata.test.js"];
+export const files = ["./rng.test.js", "./config.test.js", "./look.test.js", "./people.test.js", "./sfx.test.js", "./fieldMini.test.js", "./league.test.js", "./hero.test.js", "./career.test.js", "./save.test.js", "./live.test.js", "./skills.test.js", "./events.test.js", "./money.test.js", "./retire.test.js", "./pitches.test.js", "./pitcher.test.js", "./pitcher-career.test.js", "./life.test.js", "./family.test.js", "./scandal.test.js", "./batch.test.js", "./goals.test.js", "./rivals.test.js", "./dilemmas.test.js", "./pitchcall.test.js", "./pitcher-n5.test.js", "./pitcher-n6.test.js", "./realdata.test.js"];
 
 /** すべて実行して { passed, failed, lines } を返す */
 export async function runAll(base = import.meta.url) {

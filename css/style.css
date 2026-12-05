@@ -372,7 +372,71 @@ textarea.input { min-height: 120px; font-size: 13px; font-family: ui-monospace, 
 .outs { display: flex; gap: 3px; }
 .outs .dot { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,0.25); }
 .outs .dot.on { background: #ef4444; }
-.diamond { display: block; }
+.field-mini-wrap {
+  margin: 0 auto 8px;
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: #0f172a;
+  border: 1px solid var(--line);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  max-height: 200px;
+  max-height: min(30dvh, 200px);
+}
+.field-mini-wrap.is-day { background: #38bdf8; }
+.field-mini-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 200px;
+  max-height: min(30dvh, 200px);
+  aspect-ratio: 360 / 225;
+}
+@keyframes drawArc {
+  from { stroke-dashoffset: 420; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes drawThrow {
+  from { stroke-dashoffset: 220; }
+  to { stroke-dashoffset: 0; }
+}
+.anim-draw-arc {
+  stroke-dasharray: 420;
+  stroke-dashoffset: 420;
+  animation: drawArc 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.anim-ground-throw {
+  stroke-dasharray: 220;
+  stroke-dashoffset: 220;
+  animation: drawThrow 0.32s ease-out 0.42s forwards;
+}
+@keyframes burstPop {
+  0% { transform: scale(0); opacity: 1; }
+  60% { transform: scale(1.25); opacity: 1; }
+  100% { transform: scale(1.6); opacity: 0; }
+}
+@keyframes badgePop {
+  0% { transform: scale(0.4); opacity: 0; }
+  60% { transform: scale(1.12); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.anim-burst {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: burstPop 0.7s ease-out 0.45s forwards;
+  opacity: 0;
+}
+.anim-badge-pop {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: badgePop 0.45s ease-out 0.38s forwards;
+  opacity: 0;
+}
+.field-mini-fast .anim-draw-arc { animation-duration: 0.22s; }
+.field-mini-fast .anim-ground-throw { animation-duration: 0.14s; animation-delay: 0.14s; }
+.field-mini-fast .anim-burst { animation-duration: 0.28s; animation-delay: 0.14s; }
+.field-mini-fast .anim-badge-pop { animation-duration: 0.22s; animation-delay: 0.14s; }
 .board-pitcher { font-size: 13px; text-align: right; line-height: 1.3; max-width: 7.5em; }
 .board-pitcher .muted { color: rgba(255,255,255,0.6); font-size: 11px; }
 .feed { min-height: 150px; }
@@ -690,6 +754,17 @@ details.duel summary { font-size: 14px; font-weight: 600; cursor: pointer; }
   .anim-manga-float,
   .anim-manga-tremble {
     animation: none;
+  }
+  .anim-draw-arc,
+  .anim-ground-throw {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+  .anim-burst,
+  .anim-badge-pop {
+    animation: none;
+    opacity: 1;
+    transform: none;
   }
 }
 

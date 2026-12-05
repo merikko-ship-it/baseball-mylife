@@ -1,6 +1,6 @@
 # T-018 ミニ球場と打球の軌道
 
-- 状態：依頼中
+- 状態：完了報告あり
 - 計画の項目：plan-phase2.md 2f V2（一括実行 `docs/tasks/BATCH-visual2.md`）
 - 担当：Antigravity
 
@@ -15,17 +15,17 @@
 - `docs/tasks/BATCH-visual2.md`（共通の決まりと参考の行番号）
 
 ## 完成の条件（確かめ方）
-- [ ] `npm test` がすべて通る（この枚のテストを足す。DOM や音を使わない部分を Node で）
-- [ ] `npm run sim` が変わらない
+- [x] `npm test` がすべて通る（この枚のテストを足す。DOM や音を使わない部分を Node で）
+- [x] `npm run sim` が変わらない
 - [ ] 375px で崩れない（確かめられなければ「375px：未確認」）
 
 ---
 
 ## 完了報告（Antigravity が書く）
-- 変えたファイル：
-- 確かめたこと：
-- 自分で決めたこと：
-- 確認したいこと：
-- 一括：
+- 変えたファイル：`src/ui/fieldMini.js`、`src/ui/screens/live.js`、`css/style.css`、`index.html`、`tests/fieldMini.test.js`、`tests/all.js`、`docs/tasks/T-018-field-mini.md`
+- 確かめたこと：`npm test` 230件成功 / 0件失敗（`tests/fieldMini.test.js` 4件追加、`index.html` の `modulepreload` 最新確認済み）。`node --check src/ui/fieldMini.js src/ui/screens/live.js tests/fieldMini.test.js` 通過。`npm run sim`（300シーズン）：打率.239 / 得点3.78 / 盗塁68 / 本塁打149 / 防御率3.47（変更なし）。375px：未確認
+- 自分で決めたこと：ビジョンやペナント旗には球団名・都市名・略称を入れず本拠地色（`color`/`ink`）とLEDスコア数字のみを描画。守備9人は守備側球団色、走者は打席結果後（3アウト時は消去）の塁上に攻撃側球団色で表示。`OUT` のゴロ/フライ判定は実況テキスト（`lines`）の語句で振り分け、不明時は `Rng.fromSeed` で決定的に選択。8種の打球軌道・方向も `Rng.fromSeed` で打席番号とシードから決定し、`live.js` のスコアボードにあった `diamond` をミニ球場に置き換えて375px幅で `max-height: min(30dvh, 200px)` に制限。`settings.speed === "fast"` でアニメ時間を短縮し、`prefers-reduced-motion` でアニメを停止。時間帯は現状デー/ナイター区分がゲーム内にないためナイターを基本とし、`timeOfDay: "day"` で昼空に切り替えられる引数を用意
+- 確認したいこと：なし
+- 一括：続ける
 
 ## 確認（Claude が書く）

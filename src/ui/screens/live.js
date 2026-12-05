@@ -1,5 +1,6 @@
 // 試合（実況・指示）：1試合ずつ、主人公の打席ごとに進める
 import { h, button, card } from "../dom.js";
+import { fieldMini } from "../fieldMini.js";
 import { playAtBatSfx } from "../sfx.js";
 import { weekLabel } from "../../core/calendar.js";
 import { heroOf, beginGame, stepGame, nextGame, pitchOnce } from "../../core/career.js";
@@ -13,18 +14,6 @@ const EV_SHORT = {
   OUT: "凡退", ROE: "エラー出塁", SAC: "送りバント", BUNT_HIT: "バントヒット", BUNT_FAIL: "バント失敗", INNING_OVER: "（攻撃終了）",
 };
 
-/** 走者のひし形（一・二・三塁） */
-function diamond(bases) {
-  const on = (i) => (bases[i] ? "#f2c94c" : "rgba(255,255,255,0.18)");
-  const wrap = document.createElement("span");
-  wrap.className = "diamond";
-  wrap.innerHTML = `<svg viewBox="0 0 40 30" width="40" height="30" aria-hidden="true">
-    <rect x="15" y="1" width="10" height="10" transform="rotate(45 20 6)" fill="${on(1)}"/>
-    <rect x="27" y="11" width="10" height="10" transform="rotate(45 32 16)" fill="${on(0)}"/>
-    <rect x="3" y="11" width="10" height="10" transform="rotate(45 8 16)" fill="${on(2)}"/></svg>`;
-  return wrap;
-}
-
 function outsDots(n) {
   return h("span", { class: "outs" }, [0, 1, 2].map((i) => h("span", { class: i < n ? "dot on" : "dot" })));
 }
@@ -33,15 +22,13 @@ function outsDots(n) {
 function scoreboard(info, after) {
   const sc = after ? after.score : info.score;
   const outs = after ? after.outs : info.outs;
-  const bases = after ? (after.outs >= 3 ? [null, null, null] : after.bases) : info.bases; // 攻撃が終われば走者は消す
   const name = (i) => teamShort(info.teams[i]);
   return h("section", { class: "board" },
     h("div", { class: "board-teams" },
       [0, 1].map((i) => h("div", { class: "board-row" + (i === info.my ? " mine" : "") }, h("span", {}, name(i)), h("strong", {}, sc[i])))),
     h("div", { class: "board-state" },
       h("div", { class: "board-inning" }, `${info.inning}回${info.top ? "表" : "裏"}`),
-      outsDots(Math.min(outs, 3)),
-      diamond(bases)),
+      outsDots(Math.min(outs, 3))),
     info.pitching && info.opp
       ? h("div", { class: "board-pitcher" }, h("span", { class: "muted" }, `${info.order || ""}番`), h("div", {}, info.opp.name), h("div", { class: "small" }, info.opp.line))
       : h("div", { class: "board-pitcher" }, h("span", { class: "muted" }, "投手"), h("div", {}, info.pitcher.name), h("div", { class: "small" }, info.pitcher.type)));
@@ -192,9 +179,28 @@ export function liveScreen(app) {
   }
 
   const info = lv.info;
+  const after = lv.phase === "result" ? info.after : null;
   if (lv.note) body.push(h("div", { class: "banner small" }, lv.note));
   if (info.rival) body.push(h("div", { class: "banner rival-banner" }, info.pitching ? `⚔️ 宿命の対決！ 打席にはライバルの${info.rival}` : `⚔️ 宿命の対決！ マウンドにはライバルの${info.rival}`));
-  body.push(scoreboard(info, lv.phase === "result" ? info.after : null));
+  body.push(scoreboard(info, after));
+  const fieldBases = after ? (after.outs >= 3 ? [null, null, null] : after.bases) : info.bases;
+  const fieldScore = after ? after.score : info.score;
+  const homeTeamId = info.teams[1];
+  const battingTeamId = info.top ? info.teams[0] : info.teams[1];
+  const fieldingTeamId = info.top ? info.teams[1] : info.teams[0];
+  body.push(fieldMini({
+    homeTeamId,
+    fieldingTeamId,
+    battingTeamId,
+    runners: fieldBases,
+    score: fieldScore,
+    ev: after ? after.ev : null,
+    lines: after ? lv.lines : null,
+    paNo: lv.log.length,
+    seed: `${G.seed ?? ""}-${G.L.year}-${G.week}-${lv.gameNo}`,
+    timeOfDay: "night",
+    fast,
+  }));
   const subRow = () => h("div", { class: "btn-row" },
     button("試合を最後まで", () => finishGame(app), "btn small secondary"),
     button("残りはおまかせ", () => autoRest(app), "btn small secondary"));
