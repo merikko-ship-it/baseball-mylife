@@ -1351,10 +1351,28 @@ body.sheet-open {
 .paper-mascot { flex: none; display: flex; flex-direction: column; align-items: center; gap: 1px; }
 .paper-mascot-name { font-size: 10px; line-height: 1.1; color: var(--muted); white-space: nowrap; }
 
+/* ---- 秘境の特訓リール（T-031） ---- */
+.mcamp-reel-wrap { text-align: center; margin: 6px 0 8px; }
+.mcamp-window { height: 64px; max-width: 300px; margin: 4px auto 8px; cursor: pointer; }
+.mcamp-cell { font-size: 16px; }
+.mcamp-cell.success { color: #fde68a; }
+.mcamp-cell.super {
+  background: linear-gradient(90deg, #ff5f6d, #ffc371, #f9f871, #6ee7b7, #60a5fa, #a78bfa);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.mcamp-cell.fail { color: #fca5a5; }
+.mcamp-stop-btn { width: auto; min-height: 36px; padding: 6px 16px; margin: 0 auto 4px; }
+.mcamp-tap-hint { margin-top: 2px; font-size: 11px; }
+.flash-fail { animation: flashFail 0.8s ease-out; }
+@keyframes flashFail { 0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.85); } 100% { box-shadow: 0 0 0 24px rgba(239, 68, 68, 0); } }
+
 @media (prefers-reduced-motion: reduce) {
   .scene-stage,
   .reveal-scene,
-  .awaken .hero-pose {
+  .awaken .hero-pose,
+  .flash-fail {
     animation: none !important;
     transition: none !important;
   }

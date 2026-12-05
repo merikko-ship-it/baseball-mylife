@@ -274,6 +274,22 @@ export const CONFIG = {
     loseStreakMotivation: -3,
   },
 
+  // 秘境の特訓と「伝説の練習ノート」（T-031）：オフに年1回まで、山奥の謎の元名選手が地獄の特訓に誘う
+  mountainCamp: {
+    annualChance: 0.25,       // 1年あたりの発生確率（叩き台 25%）
+    offerWeeks: 2,            // オフ3週のうち判定する週数（年越しの最終週を除く2週）
+    baseSuccessChance: 0.3,   // 通常時の成功率（30%）
+    noteSuccessChance: 0.95,  // 伝説の練習ノート使用時の成功率（95%）
+    abilityChance: 0.6,       // 成功時に能力UPになる割合（残りは特殊能力 40%）
+    abilityGain: [8, 15],     // 成功時の能力上昇幅（伸びしろ上限超え可・能力最大値100は超えない）
+    superSkillChance: 0.35,   // 特殊能力成功時に上位型（金特級）を優先して選ぶ割合
+    failInjuryChance: 0.5,    // 失敗時にケガになる割合（残りは能力ダウン 50%）
+    failInjuryWeeks: [3, 6],  // 失敗時のケガ週数（3〜6週）
+    failAbilityLoss: [3, 5],  // 失敗時の能力ダウン幅（3〜5）
+    winterGreatScore: 11,     // ウインターリーグ「大活躍」のしきい値（伝説の練習ノート獲得）
+    reelDurationMs: 2400,     // 結果リールの回転時間（2〜3秒）
+  },
+
   // ---- 主人公の作成 ----
   hero: {
     // 背番号の範囲（ドラフト区分ごと）。育成は3桁、支配下登録されると registeredNumbers から
@@ -1151,7 +1167,7 @@ export const CONFIG = {
     ],
     marks: ["anger", "sweat", "heart", "idea", "gloom", "sparkle"],
     people: {
-      kinds: ["manager", "coach", "reporter", "tabloid", "president", "realtor", "doctor", "staff", "partner", "spouse", "child"],
+      kinds: ["manager", "coach", "reporter", "tabloid", "president", "realtor", "doctor", "oldMaster", "staff", "partner", "spouse", "child"],
       expressions: ["normal", "smile", "blush", "serious", "sad", "angry"],
       outfitColors: ["#2563eb", "#0ea5e9", "#16a34a", "#f59e0b", "#ec4899", "#8b5cf6", "#334155", "#0d9488", "#e11d48", "#64748b"],
       bgByKind: {
@@ -1162,6 +1178,7 @@ export const CONFIG = {
         president: "#cbd5e1",
         realtor: "#dcfce7",
         doctor: "#e0f2fe",
+        oldMaster: "#fef3c7",
         staff: "#e0f2fe",
         partner: "#fce7f3",
         spouse: "#fdf2f8",

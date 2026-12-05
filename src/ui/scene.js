@@ -636,6 +636,29 @@ export function pickWeekScene(G, s, p) {
     };
   }
 
+  // 10.5 秘境の特訓
+  const mcampIdx = findIdx((n) => n.type === "mountainCamp");
+  if (mcampIdx >= 0) {
+    const n = news[mcampIdx];
+    const isFail = n.action === "fail" || n.action === "expired";
+    const exp = n.action === "success" || n.action === "note" ? "smile" : isFail ? "serious" : "normal";
+    return {
+      target: "news",
+      newsIndex: mcampIdx,
+      newsItem: n,
+      sceneOpts: {
+        sceneId: "mountainCamp",
+        variant: isFail ? "fail" : "success",
+        time: "day",
+        teamId: p.teamId,
+        people: [
+          { pos: "left", kind: "oldMaster", opts: { seed: "mountain-master", variant: "hanten", expression: exp } },
+          { pos: "right", kind: "hero", player: p, opts: { wearCap: false, condition: p.life?.condition ?? 2 } },
+        ],
+      },
+    };
+  }
+
   // 11. 契約更改の時期
   const contractIdx = findIdx((n) => n.type === "contract");
   if (contractIdx >= 0) {

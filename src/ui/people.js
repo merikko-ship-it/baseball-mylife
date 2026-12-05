@@ -15,6 +15,7 @@ const KIND_LABELS = {
   president: "球団社長",
   realtor: "不動産屋",
   doctor: "医師",
+  oldMaster: "謎の元名選手",
   staff: "専属スタッフ",
   partner: "交際相手",
   spouse: "配偶者",
@@ -55,10 +56,13 @@ export function personSvg(kind, opts = {}) {
   let variant;
   if (resolvedKind === "staff") variant = toStaffVariant(opts.variant);
   else if (resolvedKind === "partner" || resolvedKind === "spouse") variant = toPartnerVariant(opts.variant || opts.meetKind);
+  else if (resolvedKind === "oldMaster") variant = opts.variant === "jersey" ? "jersey" : "hanten";
 
   const gender = (resolvedKind === "partner" || resolvedKind === "spouse")
     ? "female"
-    : (opts.gender === "female" || opts.gender === "male" ? opts.gender : undefined);
+    : resolvedKind === "oldMaster"
+      ? "male"
+      : (opts.gender === "female" || opts.gender === "male" ? opts.gender : undefined);
 
   let age;
   if (Number.isFinite(opts.age)) age = opts.age;

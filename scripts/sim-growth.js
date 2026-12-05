@@ -14,6 +14,7 @@ import { heroKeys } from "../src/core/hero/abilities.js";
 import { skillList } from "../src/core/league/skills.js";
 import { ensureMentor } from "../src/core/hero/events.js";
 import { matesCandidates } from "../src/core/hero/mates.js";
+import { maybeOfferMountainCamp, answerMountainCamp, hasLegendNote } from "../src/core/hero/mountainCamp.js";
 
 const args = process.argv.slice(2);
 const opt = (name, def) => {
@@ -24,6 +25,8 @@ const N = Number(opt("n", 2000));
 const POLICY = opt("policy", "diligent");
 const SEED = opt("seed", "growth");
 const ROLE = opt("role", "f") === "p" ? "p" : "f";
+const MOUNTAIN_CAMP = args.includes("--mountain-camp");
+const MCAMP_NOTE = args.includes("--mcamp-note");
 const NEAR = Number(opt("near", 3)); // 伸びしろまでの残りの平均がこれ以下で「上限近く」
 const LAST_AGE = 36;
 const MAIN_OVR = 70; // 一軍の主力級の目安（レギュラーの平均は65前後）
@@ -81,19 +84,30 @@ function runCareer(L, rng, dc, pol, idx = 0) {
   const types = ROLE === "p" ? CONFIG.pitcherTypes : CONFIG.heroTypes;
   const p = createHero(L, rng, { role: ROLE, name: "試験", pos: rng.pick(CONFIG.positions), hand: "右投右打", type: rng.pick(types).id, draftClass: dc.id, age: rng.pick(dc.ages) });
   const startAge = p.age;
-  const rec = { gtype: p.gtype, startAge, startOvr: overall(p), years: [], nearAge: null, near5Age: null, mainAge: null, peakOvr: 0, peakAge: 0, injuries: 0, star: !!p.star };
+  const rec = { gtype: p.gtype, startAge, startOvr: overall(p), years: [], nearAge: null, near5Age: null, mainAge: null, peakOvr: 0, peakAge: 0, injuries: 0, star: !!p.star, mcamp: { offers: 0, success: 0, ability: 0, skill: 0, injury: 0, down: 0 } };
   const W = weeksPerYear();
   let year = 1;
   while (p.age <= LAST_AGE) {
     let gain = 0;
     const G = pol.useMates ? { seed: `${SEED}-${dc.id}-${idx}`, L: { ...L, year }, heroId: p.id, week: 0 } : null;
     if (G) ensureMentor(G);
+    if (MCAMP_NOTE && year % 5 === 1 && !hasLegendNote(p)) p.life.legendNote = true;
     for (let w = 0; w < W; w++) {
       const info = weekInfo(w);
       if (G) G.week = w;
       const c = choose(p, w, pol, G);
       const r = playWeek(p, rng, { week: w, games: gamesFor(info), ...c });
       for (const k in r.gains) gain += r.gains[k];
+      if (MOUNTAIN_CAMP && maybeOfferMountainCamp(p, info, rng, CONFIG, { year, week: w })) {
+        rec.mcamp.offers++;
+        const mr = answerMountainCamp(p, { choice: "accept", useNote: hasLegendNote(p) }, rng, CONFIG);
+        if (mr.success) {
+          rec.mcamp.success++;
+          if (mr.reward === "ability") { rec.mcamp.ability++; gain += mr.gain || 0; }
+          else if (mr.reward === "skill") rec.mcamp.skill++;
+        } else if (mr.penalty === "injury") rec.mcamp.injury++;
+        else if (mr.penalty === "ability") rec.mcamp.down++;
+      }
     }
     const ovr = overall(p);
     if (ovr > rec.peakOvr) { rec.peakOvr = ovr; rec.peakAge = p.age; }
@@ -126,7 +140,7 @@ const rng = Rng.fromSeed(SEED);
 const L = createLeague(rng);
 const pol = POLICIES[POLICY];
 const t0 = Date.now();
-console.log(`${ROLE === "p" ? "投手" : "野手"}・方針「${POLICY}」、各区分${N}人、「上限近く」＝伸びしろまでの残りの平均が${NEAR}以下`);
+console.log(`${ROLE === "p" ? "投手" : "野手"}・方針「${POLICY}」${MOUNTAIN_CAMP ? "（秘境の特訓毎回受け" + (MCAMP_NOTE ? "+ノート" : "") + "）" : ""}、各区分${N}人、「上限近く」＝伸びしろまでの残りの平均が${NEAR}以下`);
 
 const all = [];
 for (const dc of CONFIG.draftClasses) {
@@ -159,4 +173,8 @@ const early23 = hs.filter((r) => r.nearAge !== null && r.nearAge <= 23);
 console.log(`\n18歳入団で24歳までに上限近く：${pct(early.length / hs.length)}、23歳まで：${pct(early23.length / hs.length)}（目安は1〜2%。うち天才型 ${early.filter((r) => r.gtype === "genius").length}人）`);
 const s = all.reduce((a, r) => { a.count += r.practice.count; a.great += r.practice.great; a.insight += r.practice.insight; a.teach += r.practice.teach || 0; a.skills += r.skills; return a; }, { count: 0, great: 0, insight: 0, teach: 0, skills: 0 });
 console.log(`練習：大成功 ${pct(s.great / s.count)} / ひらめき ${pct(s.insight / s.count)} / 伝授平均 ${(s.teach / all.length).toFixed(2)}個 / 特能平均 ${(s.skills / all.length).toFixed(2)}個（練習 年平均${(s.count / all.reduce((a, r) => a + r.yearsPlayed, 0)).toFixed(1)}回）`);
+if (MOUNTAIN_CAMP) {
+  const mc = all.reduce((a, r) => { for (const k in a) a[k] += r.mcamp[k]; return a; }, { offers: 0, success: 0, ability: 0, skill: 0, injury: 0, down: 0 });
+  console.log(`秘境の特訓：平均 ${(mc.offers / all.length).toFixed(2)}回/選手生活（成功 ${pct(mc.success / Math.max(1, mc.offers))}：能力UP ${mc.ability}・特能 ${mc.skill}／失敗：ケガ ${mc.injury}・能力低下 ${mc.down}）`);
+}
 console.log(`かかった時間 ${((Date.now() - t0) / 1000).toFixed(1)}秒`);

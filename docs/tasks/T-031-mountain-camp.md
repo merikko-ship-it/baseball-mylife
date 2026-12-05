@@ -1,6 +1,6 @@
 # T-031 秘境の特訓と「伝説の練習ノート」
 
-- 状態：依頼中
+- 状態：完了報告あり
 - 計画の項目：plan-phase2.md 2f V3（一括実行 `docs/tasks/BATCH-visual3.md`）
 - 担当：Antigravity
 
@@ -20,16 +20,28 @@
 - 成長のバランス：`scripts/sim-growth.js` で、特訓を毎回受ける遊び方で完成年齢が大きく早まらないこと（目安：普通型で1歳以上早まるなら確率か上がり幅を下げる）。数字を完了報告に
 
 ## 完成の条件（確かめ方）
-- [ ] `npm test` がすべて通る（年1回まで・成功率・ノートで95%と消費・成功と失敗の中身・能力の最大値を超えない・古いセーブ、のテストを足す）
-- [ ] `npm run sim` が変わらない
+- [x] `npm test` がすべて通る（年1回まで・成功率・ノートで95%と消費・成功と失敗の中身・能力の最大値を超えない・古いセーブ、のテストを足す）
+- [x] `npm run sim` が変わらない
 - [ ] 375px で崩れない（確かめられなければ「375px：未確認」）
 
 ---
 
 ## 完了報告（Antigravity が書く）
 - 変えたファイル：
+  - 新規：`src/core/hero/mountainCamp.js`、`src/ui/screens/mountainCamp.js`、`tests/mountainCamp.test.js`
+  - 更新：`src/core/config.js`、`src/core/look.js`、`src/core/hero/life.js`、`src/core/hero/events.js`、`src/core/newspaper.js`、`src/core/career.js`、`src/core/batch.js`、`src/ui/people.js`、`src/ui/format.js`、`src/ui/scene.js`、`src/ui/screens/home.js`、`src/ui/screens/week.js`、`src/ui/screens/batch.js`、`src/ui/screens/money.js`、`css/style.css`、`index.html`、`scripts/sim-growth.js`、`tests/all.js`、`docs/tasks/T-031-mountain-camp.md`
 - 確かめたこと：
+  - `npm test`：304件成功 / 0件失敗（`mountainCamp.test.js` 9テスト追加、`index.html` の `modulepreload` 最新化を含む）
+  - `npm run sim`（300シーズン）：打率 .239・出塁 .298・長打 .384・得点/試合 3.78・本塁打/球団 149・盗塁/球団 68・防御率 3.47（変更前と完全一致）
+  - `scripts/sim-growth.js`（野手・diligent・各区分2000人、通常 vs `--mountain-camp` 毎回受け）：普通型の「上限近く」到達中央年齢は全6区分で0歳差（高卒1位 27→27歳〔64.6%→73.5%〕、高卒下位 27→27歳〔68.5%→80.2%〕、大卒1位 26→26歳〔63.3%→70.4%〕、社会人上位 26→26歳〔55.0%→58.1%〕、大卒・社会人下位 26→26歳〔57.9%→59.7%〕、育成 26→26歳〔62.7%→69.4%〕／18歳入団24歳まで上限近く 6.7%→8.5%、特訓平均 3.86回/選手生活・成功率 29.7%）
+  - 375px：未確認（画面なし自動実行のため）
 - 自分で決めたこと：
+  - オフ3週のうち年越し直前の最終週を除く2週で判定し、2週合計で年25%になる週確率（`1 - Math.pow(0.75, 0.5)` ≒ 13.4%/週）で算出。ケガ中・ウインターリーグ中は発生しない
+  - ウインターリーグ「大活躍」での「伝説の練習ノート」入手しきい値を `CONFIG.mountainCamp.winterGreatScore = 11`（手ごたえ平均8.15に対して上位目安）に設定
+  - 特殊能力成功時の上位型（金特級）優先割合を `superSkillChance = 0.35` に設定
+  - 結果リールの回転時間は `2.4秒`（`reelDurationMs: 2400`）、リール窓・停止ボタンのタップで即停止、`fast`・`prefers-reduced-motion` では回転せず結果のみ表示
+  - `CONFIG.look.people.kinds` と `src/core/look.js`・`src/ui/people.js` に `oldMaster`（`variant: "hanten" | "jersey"`）を追加
 - 確認したいこと：
+  - なし（一括：続ける）
 
 ## 確認（Claude が書く）

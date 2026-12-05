@@ -7,6 +7,7 @@ import {
   homeDef, canMove, moveCost, moveHome, canHire, hireStaff, dismissStaff, staffCostNow,
   gearItems, canBuyGear, buyGear, canBuyCar, buyCar, spendingList, fansText, donate, socialPoints, campDef,
 } from "../../core/hero/life.js";
+import { hasLegendNote } from "../../core/hero/mountainCamp.js";
 import { money, itemIcon } from "../format.js";
 import { personFace } from "../people.js";
 import { carItemId, gearItemId } from "../svgBridge.js";
@@ -269,6 +270,19 @@ export function moneyScreen(app) {
         have ? chip("持っている") : buy("買う", canBuyCar(p, c.id), act(`${c.name}を${money(c.price)}で買いますか？`, () => buyCar(p, c.id))),
         itemIcon(carItemId(c), 40, { teamId: p.teamId }));
     })));
+
+  // 持ち物：伝説の練習ノート（T-031）
+  const hasNote = hasLegendNote(p);
+  body.push(card(
+    h("span", { class: "icon-label" }, itemIcon("legendNote", 22, { teamId: p.teamId }), h("span", {}, "大切な持ち物")),
+    row(
+      "伝説の練習ノート",
+      hasNote
+        ? "秘境の特訓で使うと成功率が95%になる（使うとなくなる・1冊まで）"
+        : "先輩の最後の教えやウインターリーグでの大活躍で手に入ることがある",
+      null,
+      hasNote ? chip("所持中（1冊）") : h("span", { class: "muted small" }, "未所持"),
+      itemIcon("legendNote", 40, { teamId: p.teamId }))));
 
   // 寄付（L2）
   const A = L.socialAward;

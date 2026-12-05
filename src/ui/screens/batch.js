@@ -7,6 +7,7 @@ import { runWeeks, batchTotals } from "../../core/batch.js";
 import { duelCard } from "./rivals.js";
 import { doctorBanner } from "./doctor.js";
 import { captainBanner } from "./captain.js";
+import { mountainCampBanner } from "./mountainCamp.js";
 import { abilityName, rank, gameLine, money, appeared, isPitchStats, eraText, actionIcon, ACTION_SHORT, NEWS_ICON } from "../format.js";
 import { velocityKmh } from "../../core/hero/abilities.js";
 
@@ -83,6 +84,8 @@ export function batchScreen(app) {
   if (docPrompt) body.push(docPrompt);
   const capPrompt = captainBanner(app, { batchTotals: totals });
   if (capPrompt) body.push(capPrompt);
+  const mcampPrompt = mountainCampBanner(app, { batchTotals: totals });
+  if (mcampPrompt) body.push(mcampPrompt);
 
   // 伸びた能力
   const gains = Object.keys(totals.gains).filter((k) => {

@@ -351,6 +351,67 @@ export function captainIssue(G, opts = {}) {
   return issue;
 }
 
+/** 秘境の特訓の結果の特別号（見出し・アーカイブ用） */
+export function mountainCampIssue(G, res) {
+  if (!res || !res.accepted) return null;
+  const L = G.L, p = L.players[G.heroId];
+  const P = paper(G);
+  const id = ++P.seq;
+  const nm = family(p.name);
+  const my = teamShort(p.teamId);
+  const lg = CONFIG.teams[p.teamId].league;
+  let pr = 5, head, sub, body;
+
+  if (res.success) {
+    pr = 4;
+    if (res.reward === "skill") {
+      head = `${nm} 秘境で新境地「${res.skillLabel}」`;
+      sub = "山奥の謎の元名選手のもとで地獄の特訓";
+      body = [
+        `${my}の${nm}がオフの秘境特訓をやり抜き、「${res.skillLabel}」を身につけた。`,
+        `${nm}「きつかったけれど、とてつもない手ごたえをつかめた」`,
+      ];
+    } else if (res.reward === "ability") {
+      const gInt = Math.round((res.gain || 0) * 10) / 10;
+      head = `${nm} 秘境の特訓で${res.name}急上昇`;
+      sub = `オフの特訓で+${gInt}の飛躍`;
+      body = [
+        `${my}の${nm}が山奥の特訓を完走し、${res.name}が大きく伸びた。`,
+        `${nm}「来季のグラウンドで成果を見せたい」と手ごたえを語った。`,
+      ];
+    } else {
+      head = `${nm} 秘境の特訓を完走`;
+      sub = "過酷な鍛錬で手ごたえ";
+      body = [`${my}の${nm}が山奥での特訓を乗り切った。`, `${nm}「心身ともにひと回り大きくなれた」`];
+    }
+  } else if (res.penalty === "injury") {
+    pr = 6;
+    head = `${nm} 秘境の特訓で無念の負傷`;
+    sub = `全治${res.weeks}週の離脱`;
+    body = [
+      `${my}の${nm}がオフの秘境特訓中に足腰を痛め、${res.weeks}週の離脱となった。`,
+      `${nm}「自分の甘さが出た。まずはしっかり治したい」`,
+    ];
+  } else {
+    pr = 6;
+    head = `${nm} 秘境の特訓でフォーム崩す`;
+    sub = `${res.name}が落ち込み苦しいオフに`;
+    body = [
+      `${my}の${nm}が山奥の過酷な特訓に挑んだが、${res.name}を落としてしまった。`,
+      `${nm}「もう一度基本から立て直す」と前を向いた。`,
+    ];
+  }
+
+  const issue = {
+    id, kind: "mountainCamp", year: L.year, week: G.week, pr, head, sub, body,
+    box: heroBox(p, null),
+    standings: compactStandings(L, lg),
+    leaders: leaderBox(L, lg, p),
+  };
+  P.issues.push(issue);
+  return issue;
+}
+
 /** シーズンの終わり：節目の号（見出しの優先度が高い号）だけ残し、今季の号を片づける */
 export function archiveSeason(G, keepPriority = 5, maxArchive = 80) {
   const P = paper(G);

@@ -133,6 +133,7 @@ export function generatePersonFromSeed(kind, opts = {}, cfg = CONFIG) {
 
   let gender = opts.gender === "female" || opts.gender === "male" ? opts.gender : "male";
   if (resolvedKind === "partner" || resolvedKind === "spouse") gender = "female";
+  else if (resolvedKind === "oldMaster") gender = "male";
   else if (resolvedKind === "reporter") gender = opts.gender || (rng.chance(0.55) ? "female" : "male");
   else if (resolvedKind === "staff") gender = opts.gender || (rng.chance(0.45) ? "female" : "male");
   else if (resolvedKind === "realtor" || resolvedKind === "doctor") gender = opts.gender || (rng.chance(0.3) ? "female" : "male");
@@ -141,7 +142,7 @@ export function generatePersonFromSeed(kind, opts = {}, cfg = CONFIG) {
   else if (resolvedKind === "child") gender = opts.gender || (rng.chance(0.5) ? "female" : "male");
 
   let ageStage = "prime";
-  if (resolvedKind === "manager" || resolvedKind === "president") ageStage = "veteran";
+  if (resolvedKind === "manager" || resolvedKind === "president" || resolvedKind === "oldMaster") ageStage = "veteran";
   else if (resolvedKind === "coach") ageStage = rng.chance(0.65) ? "veteran" : "prime";
   else if (resolvedKind === "partner" || resolvedKind === "spouse" || resolvedKind === "child") ageStage = "rookie";
 
@@ -166,6 +167,8 @@ export function generatePersonFromSeed(kind, opts = {}, cfg = CONFIG) {
   let hairColor = pickByWeight(rng, L.hairColors, (x) => (darkSkin ? (x.weightDark ?? x.weight) : x.weight));
   if (resolvedKind === "manager" || resolvedKind === "president") {
     hairColor = pickFromIds(rng, L.hairColors, ["black", "darkBrown", "ashGray", "silver"]);
+  } else if (resolvedKind === "oldMaster") {
+    hairColor = pickFromIds(rng, L.hairColors, ["silver", "ashGray"]);
   } else if (resolvedKind === "doctor" || resolvedKind === "realtor" || resolvedKind === "reporter" || resolvedKind === "staff") {
     hairColor = pickFromIds(rng, L.hairColors, ["black", "darkBrown", "brown", "ashGray"]);
   } else if (resolvedKind === "child") {
@@ -180,6 +183,8 @@ export function generatePersonFromSeed(kind, opts = {}, cfg = CONFIG) {
     hairStyle = gender === "female"
       ? pickFromIds(rng, L.hairStyles.female, ["bob", "short-bob", "bun"])
       : pickFromIds(rng, L.hairStyles.male, ["short", "slick-back", "center-part"]);
+  } else if (resolvedKind === "oldMaster") {
+    hairStyle = pickFromIds(rng, L.hairStyles.male, ["slick-back", "long-hair", "short"]);
   } else if (resolvedKind === "doctor") {
     hairStyle = gender === "female"
       ? pickFromIds(rng, L.hairStyles.female, ["bob", "short-bob", "ponytail", "bun"])
@@ -206,6 +211,7 @@ export function generatePersonFromSeed(kind, opts = {}, cfg = CONFIG) {
   let beard = "none";
   if (gender === "male") {
     if (resolvedKind === "manager") beard = rng.chance(0.55) ? pickFromIds(rng, L.beards, ["mustache", "goatee", "mustache-goatee", "stubble"]) : "none";
+    else if (resolvedKind === "oldMaster") beard = pickFromIds(rng, L.beards, ["full-beard", "mustache-goatee", "goatee"]);
     else if (resolvedKind === "tabloid") beard = rng.chance(0.5) ? pickFromIds(rng, L.beards, ["stubble", "goatee"]) : "none";
     else if (resolvedKind === "president" || resolvedKind === "coach") beard = rng.chance(0.25) ? pickFromIds(rng, L.beards, ["mustache", "stubble"]) : "none";
     else if (resolvedKind === "child") beard = "none";
@@ -264,6 +270,12 @@ export function generatePersonFromSeed(kind, opts = {}, cfg = CONFIG) {
     outfitStyle = "realtor-suit";
     outfitColor = "#1e3a5f";
     extras.clipboard = true;
+  } else if (resolvedKind === "oldMaster") {
+    variant = variant === "jersey" ? "jersey" : "hanten";
+    outfitCategory = "casual";
+    outfitStyle = variant;
+    outfitColor = variant === "jersey" ? "#475569" : "#92400e";
+    bgColor = P.bgByKind.oldMaster || "#fef3c7";
   } else if (resolvedKind === "doctor") {
     outfitCategory = "work";
     outfitStyle = "doctor-coat";

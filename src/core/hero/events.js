@@ -7,6 +7,7 @@ import { skillDef, grade, has, forRole, pickRivalTeam } from "../league/skills.j
 import { lineOps, ra9 } from "./trust.js";
 import { breakWall } from "./slot.js";
 import { heroKeys, abilityLabel, addAbility, learnPitch, learnablePitches } from "./abilities.js";
+import { grantLegendNote } from "./mountainCamp.js";
 
 const abilityName = (k, cfg) => abilityLabel(k, cfg);
 const room = (p, k) => p.pot[k] - p.ab[k]; // 本当の伸びしろまでの残り（コーチの一言・覚醒で伸ばす能力選び）
@@ -250,6 +251,10 @@ export function finishWinter(p, cfg = CONFIG) {
     p.life.trust = clamp(p.life.trust + W.poorTrust, cfg.trust.min, cfg.trust.max);
     news.push({ type: "winter", text: `ウインターリーグでは結果を残せず、監督の評価が少し下がった（${W.poorTrust}）` });
   }
+  if (w.score >= (cfg.mountainCamp?.winterGreatScore ?? 11)) {
+    const noteNews = grantLegendNote(p, "winter");
+    if (noteNews) news.push(noteNews);
+  }
   p.life.winter = null;
   p.life.winterTired = true; // 翌春に疲れが残る
   return news;
@@ -261,5 +266,8 @@ export function lastLesson(G, saved, rng, cfg = CONFIG) {
   const L = G.L, p = L.players[G.heroId];
   if (L.players[saved.id]) return []; // まだ現役
   if (saved.affinity < cfg.events.mentor.lastLessonAffinity) return [];
-  return lesson(p, saved, "both", rng, cfg, true).map((t) => ({ type: "lesson", text: t }));
+  const out = lesson(p, saved, "both", rng, cfg, true).map((t) => ({ type: "lesson", text: t }));
+  const noteNews = grantLegendNote(p, "lastLesson", { mentorName: saved.name });
+  if (noteNews) out.push(noteNews);
+  return out;
 }

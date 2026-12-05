@@ -18,6 +18,7 @@ import { personFace } from "../people.js";
 import { duelCard } from "./rivals.js";
 import { doctorBanner } from "./doctor.js";
 import { captainBanner } from "./captain.js";
+import { mountainCampBanner } from "./mountainCamp.js";
 import { presidentOf } from "../../core/hero/president.js";
 import { lineOps, statusLabel } from "../../core/hero/trust.js";
 import { atCap as isAtCap } from "../../core/hero/slot.js";
@@ -362,6 +363,10 @@ function newsFace(G, p, n, year, week, rep = null) {
     return personFace("president", { seed: pres.seed, teamId: p.teamId, expression: "normal", size: 40 });
   }
   if (n.type === "doctor") return personFace("doctor", { seed: "clinic-doctor", expression: "normal", size: 40 });
+  if (n.type === "mountainCamp") {
+    const exp = n.action === "success" || n.action === "note" ? "smile" : n.action === "fail" ? "serious" : "normal";
+    return personFace("oldMaster", { seed: "mountain-master", variant: "hanten", expression: exp, size: 40 });
+  }
   if (n.type === "scandal") return personFace("tabloid", { seed: `scandal-${year}-${week}`, expression: "smile", size: 40 });
   if (n.type === "goal" || n.type === "goalMiss") {
     return personFace("manager", { teamId: p.teamId, expression: n.type === "goalMiss" ? "serious" : "smile", size: 40 });
@@ -413,7 +418,7 @@ export function summaryScreen(app) {
         h("div", {}, h("strong", {}, `${up ? "🎉 " : ""}${s.status.reason}`), h("br"), `${STATUS_ICON[s.status.from]} ${statusLabel(p, CONFIG, s.status.from)} → ${STATUS_ICON[s.status.to]} ${statusLabel(p, CONFIG, s.status.to)}`)));
   }
   // お知らせは大事な順に3つまで。残りは「ほか○件」を押すとその場で開く（新聞 › できごと にも残る）
-  const ORDER = { awaken: 0, injury: 1, doctor: 2, captain: 3, title: 4, lesson: 5, skill: 6, winter: 7, allStar: 8, coach: 9 };
+  const ORDER = { awaken: 0, injury: 1, doctor: 2, mountainCamp: 2, captain: 3, title: 4, lesson: 5, skill: 6, winter: 7, allStar: 8, coach: 9 };
   const news = s.news.filter((n) => n.type !== "status").sort((a, b) => (ORDER[a.type] ?? 9) - (ORDER[b.type] ?? 9));
   const room = s.status ? 2 : 3;
   if (weekScene && weekScene.target === "news" && weekScene.newsItem) {
@@ -445,6 +450,8 @@ export function summaryScreen(app) {
   if (docPrompt) body.push(docPrompt);
   const capPrompt = captainBanner(app, { summary: s });
   if (capPrompt) body.push(capPrompt);
+  const mcampPrompt = mountainCampBanner(app, { summary: s });
+  if (mcampPrompt) body.push(mcampPrompt);
 
   // ライバルとの対決（おまかせでも実況を見せる。設定で消せる）
   if (app.S.settings.showDuels !== false) body.push(duelCard(G, s.duels));
