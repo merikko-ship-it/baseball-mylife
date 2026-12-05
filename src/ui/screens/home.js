@@ -30,6 +30,7 @@ import { dilemmaTodo } from "./dilemma.js";
 import { doctorTodo } from "./doctor.js";
 import { captainTodo } from "./captain.js";
 import { mountainCampTodo } from "./mountainCamp.js";
+import { encounterTodo } from "./encounter.js";
 import { weeksLeftInPhase } from "../../core/batch.js";
 import { partnerOf, traitDef, dateOptions } from "../../core/hero/family.js";
 import { peekName } from "../peek.js";
@@ -349,6 +350,7 @@ export function homeScreen(app) {
   todo.push(...doctorTodo(app, p, todo.length > 0)); // 最先端クリニックの医師
   todo.push(...captainTodo(app, p, todo.length > 0)); // キャプテンの打診
   todo.push(...mountainCampTodo(app, p, todo.length > 0)); // 秘境の特訓
+  todo.push(...encounterTodo(app, p, todo.length > 0)); // 出会いのできごと
   if (meetingPending(G)) todo.push(button(todo.length ? "🗣️ 面談" : "🗣️ 監督と面談", () => app.go("meeting", { back: "home" }), "btn small"));
   if (life.winterOffer) todo.push(button(todo.length ? "🌏 ウインター" : "🌏 ウインターリーグの誘い", () => winterDialog(app), "btn small"));
   // ケガは赤い帯で。やることの帯と重なるときは、1つの帯にまとめて1画面に収める

@@ -274,10 +274,29 @@ export const CONFIG = {
     loseStreakMotivation: -3,
   },
 
+  // 出会いイベント（T-039）：人物ごとの物語（良い出会い・悪い出会いをプレイごとにシードで決定）
+  encounters: {
+    maxNewPerYear: 2,        // 1年に始まる新しい出会いの最大数（1〜2人）
+    maxActive: 2,            // 同時に進む物語の最大数（2人まで）
+    defaultBadChance: 0.25,  // 悪い版になる標準確率（全体で約75%良い・25%悪い）
+    clueChanceBad: 0.55,     // 悪い版で怪しさの手がかりが出る確率（出ないこともある）
+    clueChanceGood: 0.2,     // 良い版でも誤解しやすいひと言が出る確率
+    earlyGainChanceBad: 0.4, // 悪い版でも序盤に小さな得をさせる確率
+    goodMissChance: 0.15,    // 良い版でも本番の結果が外れる確率
+  },
+
   // 秘境の特訓と「伝説の練習ノート」（T-031）：オフに年1回まで、山奥の謎の元名選手が地獄の特訓に誘う
   mountainCamp: {
-    annualChance: 0.25,       // 1年あたりの発生確率（叩き台 25%）
+    annualChance: 0.25,       // 1年あたりの発生確率（旧設定：未出会いの人には使わない）
     offerWeeks: 2,            // オフ3週のうち判定する週数（年越しの最終週を除く2週）
+    meetPhases: ["exhibition", "seasonFirst", "interleague", "allStar", "seasonSecond"], // オープン戦〜公式戦後半（28週）
+    meetAnnualChance: 0.4,    // 1シーズンで約40%出会う目安
+    meetChance: 0.0181,       // 週ごとの出会い確率（28週で約40.0%）
+    chatChance: 0.11,         // 出会った後、同じシーズン中に仲良くなる週確率
+    maxChats: 2,              // 仲良くなる会話の最大回数（0〜2回）
+    repeatChance: 0.35,       // 翌年以降、その年に仲良くなる会話がなかったときのオフ誘い確率
+    regardBonusPerPoint: 0.01, // 見込み1点につき成功率 +1%
+    regardMaxBonus: 0.06,     // 見込みによる成功率アップの上限（+6%）
     baseSuccessChance: 0.3,   // 通常時の成功率（30%）
     noteSuccessChance: 0.95,  // 伝説の練習ノート使用時の成功率（95%）
     abilityChance: 0.6,       // 成功時に能力UPになる割合（残りは特殊能力 40%）

@@ -1,14 +1,15 @@
-// 秘境の特訓と「伝説の練習ノート」（T-031）の小窓・案内帯・リール演出。計算は core/hero/mountainCamp.js
+// 秘境の特訓と「伝説の練習ノート」（T-031 / T-039）の小窓・案内帯・リール演出。計算は core/hero/mountainCamp.js
 import { h, button, alertDialog } from "../dom.js";
 import { CONFIG } from "../../core/config.js";
 import { heroOf } from "../../core/career.js";
-import { pendingMountainCamp, hasLegendNote, answerMountainCamp } from "../../core/hero/mountainCamp.js";
+import { pendingMountainCamp, hasLegendNote, answerMountainCamp, mountainCampSuccessChance } from "../../core/hero/mountainCamp.js";
+import { buildOldMasterOfferLines, pickOldMasterResultLine } from "../../core/encounters/oldMaster.js";
 import { personFace } from "../people.js";
 import { itemIcon } from "../format.js";
 import { sceneView, talk } from "../scene.js";
 import { prefersReducedMotion } from "../fx.js";
 import { playSfx } from "../sfx.js";
-import { pickDialog, finish } from "./family.js";
+import { createChatDialog } from "./encounter.js";
 
 const REEL_CELL_H = 64;
 const REEL_DECOYS = [
@@ -105,11 +106,7 @@ export function createMountainCampReel(res, opts = {}) {
 function showMountainCampResultDialog(p, res, fast) {
   return new Promise((resolve) => {
     const exp = res.accepted ? (res.success ? "smile" : "serious") : "normal";
-    const line = !res.accepted
-      ? "「そうか、無理は禁物じゃ。また気が向いたら山へ来るがよい。」"
-      : res.success
-        ? "「見事じゃ！ 地獄の特訓をやり抜いたな。来季の活躍を楽しみにしておるぞ。」"
-        : "「むう…少し厳しすぎたかのう。焦らず立て直すのじゃ。」";
+    const line = res.resultLine || pickOldMasterResultLine(res);
 
     const resultScene = sceneView({
       sceneId: "mountainCamp",
@@ -125,7 +122,7 @@ function showMountainCampResultDialog(p, res, fast) {
     });
     const resultTalk = talk({
       face: personFace("oldMaster", { seed: "mountain-master", variant: "hanten", expression: exp, size: 48 }),
-      name: "謎の元名選手",
+      name: "山奥のおっさん",
       lines: [line, res.news[0].text],
       fast: true,
       compact: true,
@@ -179,8 +176,8 @@ export function mountainCampBanner(app, opts = {}) {
   const face = personFace("oldMaster", { seed: "mountain-master", variant: "hanten", expression: "normal", size: 40 });
   const hasNote = hasLegendNote(p);
   const msg = hasNote
-    ? "山奥の謎の元名選手が地獄の特訓に誘ってきた（伝説の練習ノートあり）"
-    : "山奥の謎の元名選手が地獄の特訓に誘ってきた";
+    ? "山奥のおっさんが迎えに来た（伝説の練習ノートあり）"
+    : "山奥のおっさんが「ついてこい」と誘ってきた";
   return h("div", { class: "banner banner-avatar doctor-banner" },
     face,
     h("div", { class: "doctor-banner-body" },
@@ -188,81 +185,79 @@ export function mountainCampBanner(app, opts = {}) {
       button("話を聞く", () => mountainCampDialog(app, opts), "btn small")));
 }
 
-/** 秘境の特訓の誘いを聞くダイアログ */
+function planPreviewLabel(plan) {
+  if (!plan) return "能力大幅UPか特殊能力";
+  if (plan.reward === "ability") return `${plan.name} +8〜15`;
+  if (plan.reward === "skill") return `特殊能力「${plan.skillLabel}」`;
+  return "士気が大きく高まる";
+}
+
+/** 秘境の特訓の誘いを聞くダイアログ（LINE風会話 → リール結果） */
 export function mountainCampDialog(app, opts = {}) {
+  if (typeof document !== "undefined" && document.querySelector?.(".overlay")) return;
   const G = app.S.G;
   const p = heroOf(G);
   const offer = pendingMountainCamp(p);
   if (!offer) return;
 
-  const M = CONFIG.mountainCamp;
   const hasNote = hasLegendNote(p);
   const fast = app.S.settings.speed === "fast";
-  const basePct = Math.round(M.baseSuccessChance * 100);
-  const notePct = Math.round(M.noteSuccessChance * 100);
+  const baseRate = mountainCampSuccessChance(p, false, CONFIG);
+  const noteRate = mountainCampSuccessChance(p, true, CONFIG);
+  const basePct = Math.round(baseRate * 100);
+  const notePct = Math.round(noteRate * 100);
+  const baseBonusPct = Math.max(0, basePct - Math.round((CONFIG.mountainCamp?.baseSuccessChance ?? 0.3) * 100));
+  const rewardPreview = planPreviewLabel(offer.plan);
 
-  const face = personFace("oldMaster", { seed: "mountain-master", variant: "hanten", expression: "normal", size: 52 });
-  const scene = sceneView({
-    sceneId: "mountainCamp",
-    variant: "success",
-    time: "day",
-    teamId: p.teamId,
-    people: [
-      { pos: "left", kind: "oldMaster", opts: { seed: "mountain-master", variant: "hanten", expression: "normal" } },
-      { pos: "right", kind: "hero", player: p, opts: { wearCap: false, condition: p.life.condition } },
-    ],
-    fast,
-    compact: true,
-  });
-
-  const talkLines = [
-    "「ほう、若いの。わしの山奥で地獄の特訓に挑んでみる気はないか？」",
-    hasNote
-      ? `「おお、それは伝説の練習ノートではないか！ ノートを使えば成功の見込みは${notePct}%じゃ（使うとなくなる）。」`
-      : `「成功すれば一気に化けるが（${basePct}%）、失敗すればケガやスランプの危険もあるぞ。」`,
-  ];
-  const bubble = talk({
-    face,
-    name: "謎の元名選手",
-    lines: talkLines,
-    fast,
-    compact: true,
-  });
-
+  const lines = buildOldMasterOfferLines(p, offer, CONFIG);
   const choices = [];
   if (hasNote) {
     choices.push({
+      id: "accept-note",
       value: "accept-note",
-      label: "📓 伝説の練習ノートを使って特訓を受ける",
+      label: "📓 伝説の練習ノートを手に挑む",
       right: `成功 ${notePct}%`,
-      sub: "ノートは1回でなくなる。成功で能力大幅UP(+8〜15)か特殊能力（金特級も）",
+      speech: "「伝説の練習ノートを持ってきました。よろしくお願いします！」",
+      sub: `成功で ${rewardPreview}（ノートは1回でなくなる）`,
     });
   }
   choices.push({
+    id: "accept",
     value: "accept",
-    label: hasNote ? "ノートを使わずに特訓を受ける" : "地獄の特訓を受ける",
-    right: `成功 ${basePct}%`,
-    sub: "成功で能力大幅UP(+8〜15)か特殊能力／失敗でケガ(3〜6週)か能力ダウン",
+    label: hasNote ? "ノートを使わずに挑む" : "やる！（特訓に挑む）",
+    right: `成功 ${basePct}%${baseBonusPct > 0 ? `（+${baseBonusPct}%）` : ""}`,
+    speech: "「やります！ どこまでもついていきます！」",
+    sub: `成功で ${rewardPreview}／失敗でケガ(3〜6週)か能力ダウン`,
   });
   choices.push({
+    id: "decline",
     value: "decline",
-    label: "断る",
+    label: "やめておく",
     right: "安全",
+    speech: "「すみません、今回はやめておきます。」",
     sub: "無理はせず、いつものオフの調整を続ける",
   });
 
   const noteBadge = hasNote ? itemIcon("legendNote", 20, { teamId: p.teamId }) : null;
-  pickDialog(
-    "🏔️ 山奥の謎の元名選手\n地獄の特訓に挑みますか？",
+  let pendingResult = null;
+
+  return createChatDialog({
+    title: "🏔️ 山奥のおっさん",
+    speakerName: "山奥のおっさん",
+    face: { kind: "oldMaster", seed: "mountain-master", variant: "hanten", expression: "normal" },
+    scene: { sceneId: "farmField", time: "day" },
+    player: p,
+    headerExtra: noteBadge,
+    lines,
     choices,
-    "決める",
-    async (choice) => {
+    fast,
+    onChoose: async (choice) => {
       let res;
       try {
-        res = answerMountainCamp(G, choice);
+        res = answerMountainCamp(G, choice.value);
       } catch (e) {
         await alertDialog(String(e.message));
-        return;
+        return { closeImmediate: true };
       }
       G.log = G.log || [];
       for (const n of res.news) G.log.push({ year: G.L.year, week: G.week, ...n });
@@ -272,12 +267,22 @@ export function mountainCampDialog(app, opts = {}) {
         opts.batchTotals.news.push(...res.news.map((n) => ({ ...n, week: w })));
       }
       await app.save();
-      await showMountainCampResultDialog(p, res, fast);
-      app.refresh();
+
+      if (res.accepted) {
+        pendingResult = res;
+        // テキスト会話窓を閉じてリール＆結果小窓へバトンタッチ
+        queueMicrotask(async () => {
+          await showMountainCampResultDialog(p, pendingResult, fast);
+          app.refresh();
+        });
+        return { handOff: true };
+      }
+
+      return {
+        speech: choice.speech,
+        reply: [{ side: "npc", expression: "normal", text: res.resultLine || pickOldMasterResultLine(res) }],
+      };
     },
-    "あとで",
-    null,
-    noteBadge || face,
-    { scene, talk: bubble }
-  );
+    onDone: () => app.refresh(),
+  });
 }

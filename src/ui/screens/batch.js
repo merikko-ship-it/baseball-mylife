@@ -8,6 +8,7 @@ import { duelCard } from "./rivals.js";
 import { doctorBanner } from "./doctor.js";
 import { captainBanner } from "./captain.js";
 import { mountainCampBanner } from "./mountainCamp.js";
+import { encounterBanner } from "./encounter.js";
 import { abilityName, rank, gameLine, money, appeared, isPitchStats, eraText, actionIcon, ACTION_SHORT, NEWS_ICON } from "../format.js";
 import { velocityKmh } from "../../core/hero/abilities.js";
 import { peekName, linkPlayerNames } from "../peek.js";
@@ -90,6 +91,8 @@ export function batchScreen(app) {
   if (capPrompt) body.push(capPrompt);
   const mcampPrompt = mountainCampBanner(app, { batchTotals: totals });
   if (mcampPrompt) body.push(mcampPrompt);
+  const encPrompt = encounterBanner(app, { batchTotals: totals });
+  if (encPrompt) body.push(encPrompt);
 
   // 伸びた能力
   const gains = Object.keys(totals.gains).filter((k) => {

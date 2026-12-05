@@ -1925,3 +1925,132 @@ body.sheet-open {
 .fx-injury-overlay.is-reduced .fx-injury-stage {
   animation: none;
 }
+
+/* ---- 出会いイベント LINE 風会話（T-039） ---- */
+.enc-dialog {
+  padding: 14px;
+  max-height: calc(100dvh - 24px);
+}
+.enc-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.enc-title {
+  font-size: 14px;
+  color: var(--navy);
+}
+.enc-scene {
+  margin-bottom: 8px;
+}
+.enc-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 220px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 8px;
+  background: #f1f5f9;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin-bottom: 8px;
+  cursor: pointer;
+}
+.enc-msg {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  max-width: 100%;
+  animation: encPop 0.16s ease-out;
+}
+.enc-msg.is-npc {
+  justify-content: flex-start;
+}
+.enc-msg.is-hero {
+  justify-content: flex-end;
+}
+.enc-msg.is-note {
+  justify-content: center;
+}
+.enc-face {
+  flex: none;
+}
+.enc-bubble {
+  max-width: 82%;
+  padding: 7px 10px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.45;
+  word-break: break-word;
+}
+.enc-bubble.is-npc {
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-bottom-left-radius: 4px;
+  color: var(--ink);
+}
+.enc-bubble.is-hero {
+  background: #dcfce7;
+  border: 1px solid #86efac;
+  border-bottom-right-radius: 4px;
+  color: #14532d;
+}
+.enc-name {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--navy);
+  margin-bottom: 2px;
+}
+.enc-text {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.enc-note {
+  font-size: 11.5px;
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.78);
+  border-radius: 999px;
+  padding: 3px 10px;
+  text-align: center;
+}
+.enc-controls {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.enc-controls[hidden] { display: none; }
+.enc-controls .btn.small {
+  width: auto;
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: 12px;
+  margin: 0;
+}
+.enc-choices {
+  margin-top: 4px;
+}
+.enc-choices[hidden] { display: none; }
+.enc-choice-btn {
+  width: 100%;
+  text-align: left;
+}
+.enc-foot {
+  margin-top: 8px;
+  display: flex;
+  gap: 8px;
+}
+.enc-foot .btn {
+  margin: 0;
+}
+.enc-foot [hidden] { display: none; }
+@keyframes encPop {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .enc-msg { animation: none !important; }
+}

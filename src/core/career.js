@@ -28,7 +28,8 @@ import { weeklyScandal } from "./hero/scandal.js";
 import { weeklyGoals } from "./hero/goals.js";
 import { weeklyDilemma } from "./hero/dilemmas.js";
 import { maybeOfferDoctor, expireDoctorOffer } from "./hero/doctor.js";
-import { maybeOfferMountainCamp, expireMountainCampOffer } from "./hero/mountainCamp.js";
+import { expireMountainCampOffer } from "./hero/mountainCamp.js";
+import { weeklyEncounters, expireEncounterPending } from "./hero/encounters.js";
 import { ensureAllCaptains, reviewSpringCampCaptains, expireCaptainOffer, checkCaptainLoseStreak } from "./hero/captain.js";
 import { isIntlWeek, intlStageLabel, createIntlTournament, playIntlSingleGameIter, finalizeIntlTournament } from "./hero/intl.js";
 import { ensureRivals, noteDuel, rivalSide, trackRivalStarts, weeklyRivals, rivalsYearEnd, rivalsAfterOff } from "./hero/rivals.js";
@@ -558,6 +559,7 @@ export function finishWeek(G, cfg = CONFIG) {
   const docExpired = expireDoctorOffer(p);
   const capExpired = expireCaptainOffer(G, cfg);
   const mcampExpired = expireMountainCampOffer(p);
+  const encExpired = expireEncounterPending(p, cfg);
   ws.rep.pitchFatigue = ws.pitchFatigue || 0;
   const rep = finishHeroWeek(p, rng, ws.rep, ws.gamesPlayed, cfg);
   const trust = weeklyTrust(p, ws.perf, rep, info, cfg, L);
@@ -565,7 +567,7 @@ export function finishWeek(G, cfg = CONFIG) {
   const inSeason = info.games === "league" || info.games === "interleague";
   const status = reviewStatus(L, p, { week: G.week, info, perf: ws.perf, inSeason }, cfg);
   const news = ws.news.slice();
-  news.push(...docExpired, ...capExpired, ...mcampExpired);
+  news.push(...docExpired, ...capExpired, ...mcampExpired, ...encExpired);
   let intlSummaryData = null;
   if (ws.intl && !ws.intl.finalized) {
     const intlRes = finalizeIntlTournament(G, ws.intl, cfg);
@@ -621,11 +623,10 @@ export function finishWeek(G, cfg = CONFIG) {
       news.push({ type: "doctor", text: `海外の最先端クリニックの医師から新しい治療の案内が届いた（費用 ${docOffer.cost.toLocaleString("ja-JP")}万円）` });
     }
   } else if (!p.life.injury) {
-    const mcampOffer = maybeOfferMountainCamp(G, info, null, cfg, { year: L.year, week: G.week });
-    if (mcampOffer) {
-      summary.mountainCampOffer = mcampOffer;
-      news.push({ type: "mountainCamp", action: "offer", text: "山奥で暮らす謎の元名選手から、地獄の特訓の誘いが届いた（ホームから返事をする）" });
-    }
+    const encRes = weeklyEncounters(G, info, null, cfg, { year: L.year, week: G.week });
+    if (encRes.mountainCampOffer) summary.mountainCampOffer = encRes.mountainCampOffer;
+    if (encRes.pending) summary.encounterPending = encRes.pending;
+    if (encRes.news.length) news.push(...encRes.news);
   }
   for (const e of rep.skillEvents || []) if (e.type !== "cue") news.push({ type: "skill", text: e.text });
   if (rep.taught) news.push({ type: "skill", text: rep.taught.text });
@@ -688,7 +689,7 @@ function yearEnd(G, cfg) {
     seriesWinner: L.post ? L.post.champion : null,
     heroTitles: p.titles.filter((t) => t.year === L.year).map((t) => t.name),
     standings: L.history[0] && L.history[0].year === L.year ? L.history[0].standings : null,
-    news: [...closeContract(p), ...expireMountainCampOffer(p), ...finishWinter(p, cfg), ...nextPitchRole(p, cfg)], // 契約更改の締めと、ウインターリーグの成果（衰えより先に）
+    news: [...closeContract(p), ...expireMountainCampOffer(p), ...expireEncounterPending(p, cfg), ...finishWinter(p, cfg), ...nextPitchRole(p, cfg)], // 契約更改の締めと、ウインターリーグの成果（衰えより先に）
     decline: heroYearEnd(p, G.rng, cfg),
     retire, seasonAge, posting,
   };

@@ -25,6 +25,8 @@ export function ensureLife(p, cfg = CONFIG) {
   if (!life.mates || typeof life.mates !== "object") life.mates = {};
   if (life.legendNote == null) life.legendNote = false;
   if (life.multiYear === undefined) life.multiYear = null;
+  if (!life.encounters || typeof life.encounters !== "object") life.encounters = {};
+  if (life.encounterPending === undefined) life.encounterPending = null;
   ensureIntl(p);
   if (!life.practiceLog || typeof life.practiceLog !== "object") {
     const s = life.slotLog;

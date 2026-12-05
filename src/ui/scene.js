@@ -4,6 +4,8 @@ import { weekInfo } from "../core/calendar.js";
 import { Rng } from "../core/rng.js";
 import { lookOf, normalizeLook } from "../core/look.js";
 import { presidentOf } from "../core/hero/president.js";
+import { getEncounterDef } from "../core/encounters/index.js";
+import { resolveEncounterProfile } from "../core/hero/encounters.js";
 import { sceneSvg, poseSvg } from "./svg/index.js";
 import { teamArt, toSvgLook, expressionOf, renderMascotSvg } from "./svgBridge.js";
 import { avatarSvg, numberOf } from "./avatar.js";
@@ -733,6 +735,29 @@ export function pickWeekScene(G, s, p) {
         teamId: p.teamId,
         people: [
           { pos: "left", kind: "oldMaster", opts: { seed: "mountain-master", variant: "hanten", expression: exp } },
+          { pos: "right", kind: "hero", player: p, opts: { wearCap: false, condition: p.life?.condition ?? 2 } },
+        ],
+      },
+    };
+  }
+
+  // 10.6 出会いイベント
+  const encIdx = findIdx((n) => n.type === "encounter");
+  if (encIdx >= 0) {
+    const n = news[encIdx];
+    const def = getEncounterDef(n.encounterId);
+    const prof = def ? resolveEncounterProfile(G, def) : null;
+    const face = prof?.face || { kind: "oldMaster", seed: "mountain-master", variant: "hanten" };
+    return {
+      target: "news",
+      newsIndex: encIdx,
+      newsItem: n,
+      sceneOpts: {
+        sceneId: n.stage === "chat" && n.chatIndex === 1 ? "baseballClinic" : "farmField",
+        time: n.stage === "chat" && n.chatIndex === 1 ? "day" : "evening",
+        teamId: p.teamId,
+        people: [
+          { pos: "left", kind: face.kind, opts: { ...face, expression: "normal" } },
           { pos: "right", kind: "hero", player: p, opts: { wearCap: false, condition: p.life?.condition ?? 2 } },
         ],
       },

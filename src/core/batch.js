@@ -11,10 +11,11 @@ import { meetingPending } from "./hero/meeting.js";
 import { pendingDoctor } from "./hero/doctor.js";
 import { pendingCaptainOffer } from "./hero/captain.js";
 import { pendingMountainCamp } from "./hero/mountainCamp.js";
+import { pendingEncounter } from "./hero/encounters.js";
 import { isIntlWeek } from "./hero/intl.js";
 
 // これが出たら止まる（週のまとめの知らせの種類）
-const STOP_NEWS = new Set(["awaken", "title", "lesson", "winter", "camp", "contract", "danger", "scandal", "love", "retire", "allStar", "intl", "goal", "goalMiss", "trade", "doctor", "captain", "mountainCamp"]);
+const STOP_NEWS = new Set(["awaken", "title", "lesson", "winter", "camp", "contract", "danger", "scandal", "love", "retire", "allStar", "intl", "goal", "goalMiss", "trade", "doctor", "captain", "mountainCamp", "encounter"]);
 
 /** 「やること」（答えが要るもの）が出ているか。出ていればその名前 */
 export function pendingTodo(G) {
@@ -32,6 +33,7 @@ export function pendingTodo(G) {
   if (pendingDoctor(p)) return "最先端クリニックの案内";
   if (pendingCaptainOffer(p)) return "キャプテンの打診";
   if (pendingMountainCamp(p)) return "秘境の特訓の誘い";
+  if (pendingEncounter(p)) return "出会いのできごと";
   return null;
 }
 

@@ -1,4 +1,4 @@
-// 秘境の特訓と「伝説の練習ノート」（T-031）：計算と判定のみ（DOM 不使用）。数値は CONFIG.mountainCamp、乱数は Rng
+// 秘境の特訓と「伝説の練習ノート」（T-031 / T-039）：計算と判定のみ（DOM 不使用）。数値は CONFIG.mountainCamp、乱数は Rng
 import { CONFIG } from "../config.js";
 import { Rng } from "../rng.js";
 import { clamp } from "../league/player.js";
@@ -6,6 +6,7 @@ import { forRole, grade, has, pickRivalTeam, skillDisplayName } from "../league/
 import { heroKeys, abilityLabel, addAbility, forteGrowthMul } from "./abilities.js";
 import { breakWall } from "./slot.js";
 import { mountainCampIssue } from "../newspaper.js";
+import { pickOldMasterResultLine } from "../encounters/oldMaster.js";
 
 /** 伝説の練習ノートを持っているか */
 export function hasLegendNote(p) {
@@ -34,50 +35,30 @@ export function pendingMountainCamp(p) {
   return offer && offer.pending ? offer : null;
 }
 
-/** オフの1週あたりの発生確率（offerWeeks 週合計で annualChance になるように換算） */
-export function mountainCampWeekChance(cfg = CONFIG) {
+/**
+ * 成功率を計算する。
+ * ノート使用時は noteSuccessChance（95%）のまま。
+ * 通常時は baseSuccessChance（30%）に、おっさんとの見込み1点につき +1%（最大 +6%）を加算する。
+ */
+export function mountainCampSuccessChance(p, useNote = false, cfg = CONFIG) {
   const M = cfg.mountainCamp || {};
-  const annual = M.annualChance ?? 0.25;
+  if (useNote) return M.noteSuccessChance ?? 0.95;
+  const base = M.baseSuccessChance ?? 0.3;
+  const regard = Math.max(0, p?.life?.encounters?.oldMaster?.regard || 0);
+  const per = M.regardBonusPerPoint ?? 0.01;
+  const maxBonus = M.regardMaxBonus ?? 0.06;
+  const bonus = Math.min(maxBonus, regard * per);
+  return Math.min(0.99, base + bonus);
+}
+
+/** オフの1週あたりの発生確率（annualProb を offerWeeks 週に換算） */
+export function mountainCampWeekChance(cfg = CONFIG, annualProb = null) {
+  const M = cfg.mountainCamp || {};
+  const annual = annualProb != null ? annualProb : (M.annualChance ?? 0.25);
   const weeks = Math.max(1, M.offerWeeks ?? 2);
   if (annual <= 0) return 0;
   if (annual >= 1) return 1;
   return 1 - Math.pow(1 - annual, 1 / weeks);
-}
-
-/**
- * オフの週に、秘境の特訓の誘いを出すか判定する。
- * 年に1回まで・ケガ中／ウインターリーグ中／最終週は判定しない。G.rng は消費しない。
- */
-export function maybeOfferMountainCamp(GOrP, info, rng = null, cfg = CONFIG, meta = {}) {
-  const G = GOrP && GOrP.L && GOrP.L.players ? GOrP : null;
-  const p = G ? G.L.players[G.heroId] : GOrP;
-  if (!p?.life || !info?.phase || info.phase.id !== "offseason") return null;
-  const offerWeeks = cfg.mountainCamp?.offerWeeks ?? Math.max(1, info.phase.weeks - 1);
-  if (info.weekInPhase >= offerWeeks) return null;
-  if (p.life.injury || (p.life.winter && p.life.winter.weeksLeft > 0)) return null;
-  if (pendingMountainCamp(p)) return null;
-
-  const year = meta.year ?? G?.L?.year ?? 1;
-  const week = meta.week ?? G?.week ?? info.week ?? 0;
-  if (p.life.mountainCampYear === year) return null;
-
-  const useRng = rng || Rng.fromSeed(`${G?.seed || "mcamp"}-mcamp-offer-${year}-${week}`);
-  if (!useRng.chance(mountainCampWeekChance(cfg))) return null;
-
-  p.life.mountainCampYear = year;
-  const offer = { pending: true, year, week };
-  p.life.mountainCampOffer = offer;
-  return offer;
-}
-
-/** 週を越した／年を越したときに未回答の誘いを期限切れにする */
-export function expireMountainCampOffer(p) {
-  const offer = p?.life?.mountainCampOffer;
-  if (!offer) return [];
-  const wasPending = !!offer.pending;
-  p.life.mountainCampOffer = null;
-  if (!wasPending) return [];
-  return [{ type: "mountainCamp", action: "expired", text: "謎の元名選手の地獄の特訓の誘いは期限を過ぎ、見送った" }];
 }
 
 function abilityCandidates(p, cfg) {
@@ -116,6 +97,116 @@ function lowerCandidates(p, cfg) {
     }
     return true;
   });
+}
+
+function previewSkillLabel(p, d, cfg) {
+  const disp = skillDisplayName(d.id, p, cfg);
+  if (d.kind === "grade") {
+    const v = grade(p, d.id, cfg) + 1;
+    const letter = cfg.skills.grades[v + 3];
+    return `${disp} ${letter}`;
+  }
+  return disp;
+}
+
+/**
+ * 誘いの時点で、今回伸ばす能力／特殊能力の中身を決める。
+ */
+export function pickMountainCampPlan(p, rng, cfg = CONFIG) {
+  const M = cfg.mountainCamp || {};
+  const abCand = abilityCandidates(p, cfg);
+  const { supers, normals } = skillCandidates(p, cfg);
+  const hasSkills = supers.length > 0 || normals.length > 0;
+  const pickAbility = abCand.length > 0 && (!hasSkills || rng.chance(M.abilityChance ?? 0.6));
+
+  if (pickAbility) {
+    const withRoom = abCand.filter((k) => ((p.pot && p.pot[k]) ?? 0) - p.ab[k] > 1e-9);
+    const key = rng.pick(withRoom.length ? withRoom : abCand);
+    return { reward: "ability", key, name: abilityLabel(key, cfg) };
+  }
+  if (hasSkills) {
+    const pickSuper = supers.length > 0 && (!normals.length || rng.chance(M.superSkillChance ?? 0.35));
+    const d = rng.pick(pickSuper ? supers : normals);
+    return {
+      reward: "skill",
+      skillId: d.id,
+      skillLabel: previewSkillLabel(p, d, cfg),
+      isSuper: d.kind === "super",
+      kind: d.kind,
+    };
+  }
+  return { reward: "motivation" };
+}
+
+function isPlanStillValid(p, plan, cfg) {
+  if (!plan || !plan.reward) return false;
+  if (plan.reward === "ability") {
+    return abilityCandidates(p, cfg).includes(plan.key);
+  }
+  if (plan.reward === "skill") {
+    const d = (cfg.skills?.defs || []).find((x) => x.id === plan.skillId);
+    if (!d || d.kind === "minus" || !forRole(d, p.role)) return false;
+    if (d.kind === "grade") return grade(p, d.id, cfg) < 3;
+    return !has(p, d.id);
+  }
+  return plan.reward === "motivation";
+}
+
+/**
+ * オフの週に、秘境の特訓の誘いを出すか判定する。
+ * 年に1回まで・ケガ中／ウインターリーグ中／最終週は判定しない。G.rng は消費しない。
+ * 山奥のおっさんと出会っていない人には誘いが来ない。
+ * 出会った年・その年に仲良くなる会話があった年は必ず誘いが来る（最終判定週までに確定）。
+ */
+export function maybeOfferMountainCamp(GOrP, info, rng = null, cfg = CONFIG, meta = {}) {
+  const G = GOrP && GOrP.L && GOrP.L.players ? GOrP : null;
+  const p = G ? G.L.players[G.heroId] : GOrP;
+  if (!p?.life || !info?.phase || info.phase.id !== "offseason") return null;
+  const offerWeeks = cfg.mountainCamp?.offerWeeks ?? Math.max(1, info.phase.weeks - 1);
+  if (info.weekInPhase >= offerWeeks) return null;
+  if (p.life.injury || (p.life.winter && p.life.winter.weeksLeft > 0)) return null;
+  if (pendingMountainCamp(p)) return null;
+
+  const st = p.life.encounters?.oldMaster;
+  if (!st || !st.met) return null;
+
+  const year = meta.year ?? G?.L?.year ?? 1;
+  const week = meta.week ?? G?.week ?? info.week ?? 0;
+  if (p.life.mountainCampYear === year) return null;
+
+  const useRng = rng || Rng.fromSeed(`${G?.seed || "mcamp"}-mcamp-offer-${year}-${week}`);
+  const guaranteed = st.metYear === year || st.lastChatYear === year;
+  let shouldOffer = false;
+  if (guaranteed) {
+    const remaining = Math.max(1, offerWeeks - info.weekInPhase);
+    shouldOffer = remaining <= 1 || useRng.chance(1 / remaining);
+  } else {
+    const repChance = cfg.mountainCamp?.repeatChance ?? 0.35;
+    shouldOffer = useRng.chance(mountainCampWeekChance(cfg, repChance));
+  }
+  if (!shouldOffer) return null;
+
+  const planRng = rng || Rng.fromSeed(`${G?.seed || "mcamp"}-mcamp-plan-${year}-${week}`);
+  const plan = pickMountainCampPlan(p, planRng, cfg);
+
+  p.life.mountainCampYear = year;
+  const offer = { pending: true, year, week, plan };
+  p.life.mountainCampOffer = offer;
+  return offer;
+}
+
+/** 週を越した／年を越したときに未回答の誘いを期限切れにする */
+export function expireMountainCampOffer(p) {
+  const offer = p?.life?.mountainCampOffer;
+  if (!offer) return [];
+  const wasPending = !!offer.pending;
+  p.life.mountainCampOffer = null;
+  if (!wasPending) return [];
+  if (p.life?.encounters?.oldMaster) {
+    p.life.encounters.oldMaster.done = true;
+    p.life.encounters.oldMaster.lastYear = offer.year ?? p.life.encounters.oldMaster.lastYear ?? null;
+  }
+  return [{ type: "mountainCamp", action: "expired", text: "山奥のおっさんの地獄の特訓の誘いは期限を過ぎ、見送った" }];
 }
 
 function applySkillReward(p, d, rng, cfg) {
@@ -161,15 +252,27 @@ export function answerMountainCamp(GOrP, choiceOrOpts, rng = null, cfg = CONFIG)
     useNote = true;
   }
 
+  const markEncounterDone = () => {
+    if (p.life?.encounters?.oldMaster) {
+      p.life.encounters.oldMaster.done = true;
+      p.life.encounters.oldMaster.lastYear = offer.year ?? G?.L?.year ?? p.life.encounters.oldMaster.lastYear ?? null;
+    }
+  };
+
+  const useRng = rng || Rng.fromSeed(`${G?.seed || "mcamp"}-mcamp-ans-${offer.year ?? 0}-${offer.week ?? 0}-${useNote ? "n" : "b"}`);
+
   if (choice === "decline") {
     p.life.mountainCampOffer = null;
-    return {
+    markEncounterDone();
+    const out = {
       choice: "decline",
       accepted: false,
       usedNote: false,
       success: false,
-      news: [{ type: "mountainCamp", action: "declined", text: "山奥の謎の元名選手の地獄の特訓は辞退した" }],
+      news: [{ type: "mountainCamp", action: "declined", text: "山奥のおっさんの地獄の特訓は辞退した" }],
     };
+    out.resultLine = pickOldMasterResultLine(out, useRng);
+    return out;
   }
 
   if (choice !== "accept") throw new Error(`選べない：${choice}`);
@@ -178,21 +281,17 @@ export function answerMountainCamp(GOrP, choiceOrOpts, rng = null, cfg = CONFIG)
   const M = cfg.mountainCamp;
   if (useNote) p.life.legendNote = false;
   p.life.mountainCampOffer = null;
+  markEncounterDone();
 
-  const useRng = rng || Rng.fromSeed(`${G?.seed || "mcamp"}-mcamp-ans-${offer.year ?? 0}-${offer.week ?? 0}-${useNote ? "n" : "b"}`);
-  const rate = useNote ? M.noteSuccessChance : M.baseSuccessChance;
+  const rate = mountainCampSuccessChance(p, useNote, cfg);
   const success = useRng.chance(rate);
 
   let result;
   if (success) {
-    const abCand = abilityCandidates(p, cfg);
-    const { supers, normals } = skillCandidates(p, cfg);
-    const hasSkills = supers.length > 0 || normals.length > 0;
-    const pickAbility = abCand.length > 0 && (!hasSkills || useRng.chance(M.abilityChance));
+    const plan = isPlanStillValid(p, offer.plan, cfg) ? offer.plan : pickMountainCampPlan(p, useRng, cfg);
 
-    if (pickAbility) {
-      const withRoom = abCand.filter((k) => ((p.pot && p.pot[k]) ?? 0) - p.ab[k] > 1e-9);
-      const key = useRng.pick(withRoom.length ? withRoom : abCand);
+    if (plan.reward === "ability") {
+      const key = plan.key;
       const rawGain = useRng.int(M.abilityGain[0], M.abilityGain[1]) * forteGrowthMul(p, key, cfg);
       const before = p.ab[key];
       const gain = addAbility(p, key, rawGain, cfg);
@@ -206,6 +305,7 @@ export function answerMountainCamp(GOrP, choiceOrOpts, rng = null, cfg = CONFIG)
         accepted: true,
         usedNote: useNote,
         success: true,
+        successChance: rate,
         reward: "ability",
         key,
         name,
@@ -214,9 +314,8 @@ export function answerMountainCamp(GOrP, choiceOrOpts, rng = null, cfg = CONFIG)
         gain,
         news: [{ type: "mountainCamp", action: "success", text: `${noteTag}秘境の特訓が実を結んだ！ ${name} +${gInt}（${Math.floor(before)}→${Math.floor(after)}）` }],
       };
-    } else if (hasSkills) {
-      const pickSuper = supers.length > 0 && (!normals.length || useRng.chance(M.superSkillChance));
-      const d = useRng.pick(pickSuper ? supers : normals);
+    } else if (plan.reward === "skill") {
+      const d = (cfg.skills?.defs || []).find((x) => x.id === plan.skillId);
       const sk = applySkillReward(p, d, useRng, cfg);
       const noteTag = useNote ? "伝説の練習ノートを手に挑んだ" : "山奥での";
       result = {
@@ -224,6 +323,7 @@ export function answerMountainCamp(GOrP, choiceOrOpts, rng = null, cfg = CONFIG)
         accepted: true,
         usedNote: useNote,
         success: true,
+        successChance: rate,
         reward: "skill",
         ...sk,
         news: [{ type: "mountainCamp", action: "success", text: `${noteTag}秘境の特訓で極意をつかんだ！ 特殊能力「${sk.skillLabel}」を習得` }],
@@ -235,6 +335,7 @@ export function answerMountainCamp(GOrP, choiceOrOpts, rng = null, cfg = CONFIG)
         accepted: true,
         usedNote: useNote,
         success: true,
+        successChance: rate,
         reward: "motivation",
         news: [{ type: "mountainCamp", action: "success", text: "秘境の特訓をやり抜き、士気が大きく高まった！" }],
       };
@@ -253,6 +354,7 @@ export function answerMountainCamp(GOrP, choiceOrOpts, rng = null, cfg = CONFIG)
         accepted: true,
         usedNote: useNote,
         success: false,
+        successChance: rate,
         penalty: "injury",
         weeks,
         news: [{ type: "mountainCamp", action: "fail", text: `秘境の特訓は過酷すぎた…足腰を痛めて離脱（${weeks}週）` }],
@@ -261,7 +363,7 @@ export function answerMountainCamp(GOrP, choiceOrOpts, rng = null, cfg = CONFIG)
       const key = useRng.pick(downCand);
       const rawLoss = useRng.int(M.failAbilityLoss[0], M.failAbilityLoss[1]);
       const before = p.ab[key];
-      const delta = addAbility(p, key, -rawLoss, cfg);
+      addAbility(p, key, -rawLoss, cfg);
       const after = p.ab[key];
       const loss = Math.max(0, Math.round((before - after) * 10) / 10);
       const name = abilityLabel(key, cfg);
@@ -270,6 +372,7 @@ export function answerMountainCamp(GOrP, choiceOrOpts, rng = null, cfg = CONFIG)
         accepted: true,
         usedNote: useNote,
         success: false,
+        successChance: rate,
         penalty: "ability",
         key,
         name,
@@ -281,6 +384,7 @@ export function answerMountainCamp(GOrP, choiceOrOpts, rng = null, cfg = CONFIG)
     }
   }
 
+  result.resultLine = pickOldMasterResultLine(result, useRng);
   if (G) mountainCampIssue(G, result);
   return result;
 }

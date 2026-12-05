@@ -1,6 +1,6 @@
 # T-039 出会いイベントの仕組み＋1人目「山奥のおっさん」（出会い → 仲良く → 誘い → 修行）
 
-- 状態：依頼中
+- 状態：完了報告あり
 - 計画の項目：テストプレイの直し（2026-12-06 ユーザーの要望・決定：案A）
 - 担当：Antigravity
 
@@ -69,16 +69,32 @@
 - 試合の計算は変えない（`npm run sim` の打率・得点・盗塁が変わらない）
 
 ## 完成の条件（確かめ方）
-- [ ] `npm test` がすべて通る。足すテスト：仕組みにテスト用の人物データを1つ足して、出会い→仲良く→本番→結果が進む／良い版・悪い版がプレイの seed で決まり、seed が違えば入れかわる・名前と顔が変わる／同時に進むのは2人まで／シーズン中に出会いが起きる／出会った年のオフに必ず誘い／修行の中身が誘いの時点で決まり、結果がそれと一致／見込みで成功率が最大+6%／古いセーブの誘いに答えられる／出会わない人の年あたりの誘いの割合
-- [ ] `npm run sim` が変わらない
+- [x] `npm test` がすべて通る。足すテスト：仕組みにテスト用の人物データを1つ足して、出会い→仲良く→本番→結果が進む／良い版・悪い版がプレイの seed で決まり、seed が違えば入れかわる・名前と顔が変わる／同時に進むのは2人まで／シーズン中に出会いが起きる／出会った年のオフに必ず誘い／修行の中身が誘いの時点で決まり、結果がそれと一致／見込みで成功率が最大+6%／古いセーブの誘いに答えられる／出会わない人の年あたりの誘いの割合
+- [x] `npm run sim` が変わらない
 - [ ] 375px で会話の画面が崩れない（確かめられなければ「375px：未確認」）
 
 ---
 
 ## 完了報告（Antigravity が書く）
 - 変えたファイル：
+  - `src/core/config.js`（`CONFIG.encounters` と `CONFIG.mountainCamp` の出会い・仲良く・見込み補正・翌年以降の確率を追加）
+  - `src/core/encounters/oldMaster.js`（新規：1人目「山奥のおっさん」の物語データ・事前決定セリフ・結果セリフ）
+  - `src/core/encounters/index.js`（新規：人物定義の登録一覧）
+  - `src/core/hero/encounters.js`（新規：出会いイベント共通エンジン。良い/悪い版・名前・顔のシード決定、年上限・同時2人上限、手がかり、序盤小得、2択返答と結果適用）
+  - `src/core/hero/mountainCamp.js`（未出会い時は誘わない・出会った年は必ず誘う・翌年以降は会話ありで必ず／なしで35%・見込み1点+1%最大+6%・誘い時に能力/特能を事前決定・古いセーブ互換）
+  - `src/core/hero/life.js`、`src/core/career.js`、`src/core/batch.js`（`life.encounters`/`encounterPending` 初期化・週次判定・期限切れ・まとめ進行の停止判定）
+  - `src/ui/screens/encounter.js`（新規：LINE風の共通会話ダイアログ・ホーム「やること」ボタン・週のまとめ案内帯）
+  - `src/ui/screens/mountainCamp.js`、`src/ui/screens/home.js`、`src/ui/screens/week.js`、`src/ui/screens/batch.js`、`src/ui/format.js`、`src/ui/scene.js`、`css/style.css`、`index.html`（会話画面・リール連携・アイコン・場面挿絵・スタイル・preload更新）
+  - `tests/encounters.test.js`（新規）、`tests/mountainCamp.test.js`、`tests/all.js`
 - 確かめたこと：
+  - `npm test`：355 件成功 / 0 件失敗（`index.html` の `modulepreload` 最新チェック含む。出会い仕組み・seed分岐・2人上限・山奥のおっさん流れ・事前決定・見込み最大+6%・古いセーブ・LINE風UIモックDOM・禁則語チェック）
+  - `npm run sim`：リーグ打率 0.240・1試合の得点 3.800・チーム盗塁 69.502（変更前と完全一致）
 - 自分で決めたこと：
+  - `meetChance` を 0.0181（オープン戦〜公式戦後半28週で年約40%出会い）、`chatChance` を 0.11、`regardBonusPerPoint` を 0.01（最大 +0.06）、`encounters` の既定確率（`clueChanceBad: 0.55`, `clueChanceGood: 0.2`, `earlyGainChanceBad: 0.4`, `goodMissChance: 0.15`）を `CONFIG` に設定した
+  - 1人目の「出会い」をスルーして週を越した場合（`onExpireMeet: "default"`）は、見込み +0 で出会い済みとして話が続くようにした
+  - LINE 風会話の選択肢は、会話がすべて出た後にタップ1回で返事を送信する形にした
 - 確認したいこと：
+  - 375px：未確認（実機・ブラウザでの見た目、特に `.enc-chat` の高さ `max-height: 220px` で場面挿絵＋2択が1画面に収まるかの確認をお願いします）
+  - 各確率の数値（`meetChance: 0.0181`、`chatChance: 0.11`、悪い版の手がかり率など）のプレイ感の調整が必要かご確認ください
 
 ## 確認（Claude が書く）
