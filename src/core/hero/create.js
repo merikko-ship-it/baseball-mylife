@@ -5,6 +5,7 @@ import { createPlayer, clamp } from "../league/player.js";
 import { fitPitches } from "../league/pitches.js";
 import { breakingRaw } from "./abilities.js";
 import { ensureLife } from "./life.js";
+import { lookFromSeed, normalizeLook } from "../look.js";
 
 /** 区分の一覧（画面で選ぶ用） */
 /** 年齢で中身が変わる区分（育成の高卒・大卒・社会人）の、その年齢の値 */
@@ -32,9 +33,10 @@ export function createHero(L, rng, o, cfg = CONFIG) {
   const keys = role === "p" ? cfg.league.pitcherKeys : cfg.ability.keys;
   const age = o.age && dc.ages.includes(o.age) ? o.age : dc.ages[0];
   const H = cfg.hero;
+  const gender = o.gender === "female" || o.look?.gender === "female" ? "female" : "male";
 
   // 架空選手と同じ形で作ってから、主人公用に上書きする
-  const p = createPlayer(L, rng, { role, pos: o.pos, age, level: dc.avg, typeWeights: dc.typeWeights }, cfg);
+  const p = createPlayer(L, rng, { role, pos: o.pos, age, level: dc.avg, typeWeights: dc.typeWeights, gender }, cfg);
   const profile = role === "f" ? cfg.league.positionProfile[o.pos] || {} : {};
   // 素質：伸びしろの中心を選手ごとに1つ決める（当たり外れを大きくする）
   const [lo, hi] = dc.potential;
@@ -65,6 +67,9 @@ export function createHero(L, rng, o, cfg = CONFIG) {
   p.tendencies = {};
 
   p.name = o.name || "主人公";
+  p.gender = gender;
+  const baseLook = lookFromSeed(p.id, { gender, age, role }, cfg);
+  p.look = o.look ? normalizeLook({ ...o.look, gender }, baseLook, cfg) : baseLook;
   p.hero = true;
   p.keepHistory = true;
   const hands = parseHand(o.hand);

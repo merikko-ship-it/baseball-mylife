@@ -229,7 +229,7 @@ const KINDS = {
         text: `派手なCMの出演依頼が来た。ギャラは${fee.toLocaleString()}万円。ただ、ふざけた役どころで…`,
         choices: [
           { id: "accept", label: "出る", sub: `${fee.toLocaleString()}万円。「野球に集中しろ」と言われることもある` },
-          { id: "decline", label: "断る", sub: "「硬派だ」とイメージが上がる" },
+          { id: "decline", label: "断る", sub: "「野球一筋だ」とイメージが上がる" },
         ],
         safe: "decline",
       };

@@ -8,6 +8,7 @@ import { statusLabel } from "./hero/trust.js";
 import { ensurePitches } from "./league/pitches.js";
 import { ensureLife } from "./hero/life.js";
 import { rollNpcSkills, pickRivalTeam } from "./league/skills.js";
+import { lookFromSeed, normalizeLook } from "./look.js";
 
 export const SAVE_VERSION = 1;
 const EXPORT_PREFIX = "YML1."; // 書き出した文字列の頭につける目印
@@ -56,6 +57,15 @@ function migrate(o) {
   // 第2弾 N9：因縁の相手の相手球団が欠けているセーブを補う
   for (const p of Object.values(o.L.players || {})) {
     if (p.skills && p.skills.rival && p.rivalTeam == null) p.rivalTeam = pickRivalTeam(Rng.fromSeed(`rival-${p.id}`), p);
+  }
+  // 第2弾 2f T-015：主人公の性別・外見が欠けている古いセーブを補う（男性・シードの外見）
+  const hero = o.L && o.L.players && o.L.players[o.heroId];
+  if (hero) {
+    if (hero.gender !== "male" && hero.gender !== "female") {
+      hero.gender = hero.look?.gender === "female" ? "female" : "male";
+    }
+    const baseLook = lookFromSeed(hero.id, { gender: hero.gender, age: hero.age, role: hero.role }, CONFIG);
+    hero.look = hero.look ? normalizeLook({ ...hero.look, gender: hero.gender }, baseLook, CONFIG) : baseLook;
   }
   return o;
 }

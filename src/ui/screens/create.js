@@ -3,7 +3,9 @@ import { h, button, card, sleep, setChildren } from "../dom.js";
 import { CONFIG } from "../../core/config.js";
 import { newCareer, heroOf } from "../../core/career.js";
 import { classForAge } from "../../core/hero/create.js";
+import { lookFromSeed, normalizeLook } from "../../core/look.js";
 import { team, money } from "../format.js";
+import { avatar } from "../avatar.js";
 
 const TYPE_TEXT = {
   contact: "🎯 ミート +8",
@@ -69,11 +71,178 @@ function pitchPicker(d) {
   return { box, note, sync };
 }
 
+function lookCard(d, nameInput) {
+  const L = CONFIG.look;
+  const previewBox = h("div", { class: "look-preview" });
+  const tabBar = h("div", { class: "seg", role: "group" });
+  const tabBody = h("div", { class: "look-tab-body" });
+
+  const renderPreview = () => {
+    const p = {
+      id: 0,
+      name: d.name || "主人公",
+      teamId: null,
+      number: 1,
+      age: 22,
+      gender: d.gender,
+      look: d.look,
+    };
+    setChildren(previewBox, avatar(p, { size: 112, condition: 3, wearCap: d.previewCap, look: d.look }));
+  };
+
+  const pickRow = (label, items, key, cls = "choices three look-choices", renderLabel = (x) => x.label) => {
+    const box = h("div", { class: cls });
+    for (const item of items) {
+      const btn = h("button", {
+        class: "choice",
+        type: "button",
+        "aria-pressed": String(d.look[key] === item.id),
+        onclick: () => {
+          d.look[key] = item.id;
+          for (const x of box.children) x.setAttribute("aria-pressed", String(x === btn));
+          renderPreview();
+        },
+      }, renderLabel(item));
+      box.append(btn);
+    }
+    return h("div", { class: "field" }, h("span", {}, label), box);
+  };
+
+  const renderTabBar = () => {
+    const tabs = [["body", "体・肌"], ["hair", "髪"], ["face", "顔"], ["gear", "小物"]];
+    setChildren(tabBar, tabs.map(([id, label]) =>
+      h("button", {
+        type: "button",
+        "aria-pressed": String(d.lookTab === id),
+        onclick: () => {
+          d.lookTab = id;
+          renderTabBar();
+          renderTabBody();
+        },
+      }, label)));
+  };
+
+  const renderTabBody = () => {
+    const items = [];
+    if (d.lookTab === "body") {
+      items.push(pickRow("体型", L.bodyTypes, "bodyType", "choices four look-choices"));
+      items.push(pickRow("肌色", L.skinTones, "skinTone", "choices three look-choices", (s) =>
+        h("span", { class: "skin-choice" }, h("span", { class: "swatch-dot", style: `background:${s.base}` }), s.label)));
+    } else if (d.lookTab === "hair") {
+      items.push(pickRow("髪型", L.hairStyles[d.gender], "hairStyle", "choices three look-choices"));
+      const curColor = L.hairColors.find((x) => x.id === d.look.hairColor) || L.hairColors[0];
+      const colorLabel = h("span", {}, `髪色：${curColor.label}`);
+      const grid = h("div", { class: "swatch-grid" });
+      for (const c of L.hairColors) {
+        const btn = h("button", {
+          class: "swatch-btn",
+          type: "button",
+          title: c.label,
+          "aria-label": c.label,
+          "aria-pressed": String(d.look.hairColor === c.id),
+          onclick: () => {
+            d.look.hairColor = c.id;
+            colorLabel.textContent = `髪色：${c.label}`;
+            for (const x of grid.children) x.setAttribute("aria-pressed", String(x === btn));
+            renderPreview();
+          },
+        }, h("span", { class: "swatch-dot", style: `background:${c.hex}` }));
+        grid.append(btn);
+      }
+      items.push(h("div", { class: "field" }, colorLabel, grid));
+    } else if (d.lookTab === "face") {
+      items.push(pickRow("目", L.eyes, "eyes", "choices three look-choices"));
+      items.push(pickRow("眉", L.brows, "brows", "choices four look-choices"));
+      if (d.gender === "male") {
+        items.push(pickRow("ヒゲ", L.beards, "beard", "choices three look-choices"));
+      }
+    } else {
+      items.push(pickRow("メガネ", L.eyewears, "eyewear", "choices three look-choices"));
+      const gearBox = h("div", { class: "choices three look-choices" });
+      for (const g of L.gears) {
+        const on = !!d.look.gear?.[g.id];
+        const btn = h("button", {
+          class: "choice",
+          type: "button",
+          "aria-pressed": String(on),
+          onclick: () => {
+            d.look.gear = d.look.gear || {};
+            d.look.gear[g.id] = !d.look.gear[g.id];
+            btn.setAttribute("aria-pressed", String(!!d.look.gear[g.id]));
+            renderPreview();
+          },
+        }, g.label);
+        gearBox.append(btn);
+      }
+      items.push(h("div", { class: "field" }, h("span", {}, "野球ギア（複数可）"), gearBox));
+    }
+    setChildren(tabBody, items);
+  };
+
+  const capBtn = h("button", {
+    class: "choice",
+    type: "button",
+    "aria-pressed": String(d.previewCap),
+    onclick: () => {
+      d.previewCap = !d.previewCap;
+      capBtn.textContent = d.previewCap ? "🧢 帽子：あり" : "🧢 帽子：なし";
+      capBtn.setAttribute("aria-pressed", String(d.previewCap));
+      renderPreview();
+    },
+  }, d.previewCap ? "🧢 帽子：あり" : "🧢 帽子：なし");
+
+  const randBtn = h("button", {
+    class: "choice",
+    type: "button",
+    onclick: () => {
+      d.lookSeq = (d.lookSeq || 1) + 1;
+      d.look = lookFromSeed(`create-${d.lookSeq}`, { gender: d.gender, role: d.role });
+      renderPreview();
+      renderTabBody();
+    },
+  }, "🎲 おまかせ");
+
+  const genderPick = choiceGroup(
+    L.genders.map((g) => ({ value: g.id, label: g.label })),
+    d.gender,
+    (v) => {
+      if (v === d.gender) return;
+      d.gender = v;
+      const base = lookFromSeed(`create-${d.lookSeq || 1}`, { gender: v, role: d.role });
+      d.look = normalizeLook({ ...d.look, gender: v, beard: v === "female" ? "none" : d.look.beard }, base);
+      nameInput.placeholder = v === "female" ? "例：山田 陽菜" : "例：山田 太郎";
+      renderPreview();
+      renderTabBody();
+    },
+    "choices two"
+  );
+
+  renderPreview();
+  renderTabBar();
+  renderTabBody();
+
+  return card("外見",
+    h("div", { class: "look-top" },
+      previewBox,
+      h("div", { class: "look-controls" },
+        genderPick,
+        h("div", { class: "look-actions" }, randBtn, capBtn))),
+    tabBar,
+    tabBody);
+}
+
 export function createScreen(app) {
-  const d = app.S.newHero || (app.S.newHero = { role: "f", name: "", pos: "遊撃手", hand: "右投右打", type: "contact", pitches: [] });
+  const d = app.S.newHero || (app.S.newHero = { role: "f", name: "", pos: "遊撃手", hand: "右投右打", type: "contact", pitches: [], gender: "male", lookSeq: 1 });
   d.role = d.role || "f";
+  d.gender = d.gender === "female" ? "female" : "male";
+  d.lookSeq = d.lookSeq || 1;
+  d.lookTab = d.lookTab || "body";
+  if (d.previewCap === undefined) d.previewCap = true;
+  const baseLook = lookFromSeed(`create-${d.lookSeq}`, { gender: d.gender, role: d.role });
+  d.look = d.look ? normalizeLook({ ...d.look, gender: d.gender }, baseLook) : baseLook;
+
   const pit = d.role === "p";
-  const name = h("input", { class: "input", type: "text", maxLength: 10, value: d.name, placeholder: "例：山田 太郎", autocomplete: "off", oninput: (e) => { d.name = e.target.value; } });
+  const name = h("input", { class: "input", type: "text", maxLength: 10, value: d.name, placeholder: d.gender === "female" ? "例：山田 陽菜" : "例：山田 太郎", autocomplete: "off", oninput: (e) => { d.name = e.target.value; } });
   const err = h("p", { class: "down small", hidden: true }, "名前を入れてください（10文字まで）");
   const types = pit ? CONFIG.pitcherTypes : CONFIG.heroTypes;
   if (!types.some((t) => t.id === d.type)) d.type = types[0].id;
@@ -81,6 +250,7 @@ export function createScreen(app) {
   return {
     title: "選手を作る",
     body: [
+      lookCard(d, name),
       card(null,
         h("label", { class: "field" }, h("span", {}, "名前"), name),
         h("div", { class: "field" }, h("span", {}, "野手か投手か"),
@@ -183,8 +353,8 @@ export function revealScreen(app) {
   if (!d.pending) {
     const seed = `${Date.now()}-${Math.floor(Math.random() * 1e9)}`;
     const o = d.role === "p"
-      ? { role: "p", name: d.name, hand: d.hand, type: d.type, pitches: d.pitches || [], draftClass: d.draftClass, age: d.age }
-      : { name: d.name, pos: d.pos, hand: d.hand, type: d.type, draftClass: d.draftClass, age: d.age };
+      ? { role: "p", name: d.name, hand: d.hand, type: d.type, pitches: d.pitches || [], draftClass: d.draftClass, age: d.age, gender: d.gender || "male", look: d.look ? structuredClone(d.look) : undefined }
+      : { name: d.name, pos: d.pos, hand: d.hand, type: d.type, draftClass: d.draftClass, age: d.age, gender: d.gender || "male", look: d.look ? structuredClone(d.look) : undefined };
     if (d.teamId != null) o.teamId = d.teamId;
     d.pending = { G: newCareer(seed, o), round: pickRound(dc, Math.random) };
   }

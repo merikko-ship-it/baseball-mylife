@@ -12,8 +12,15 @@ export const GIVEN_NAMES = (
   "竜也 啓太 洋平 俊 克也 哲也 秀人 雅人 和真 悠斗"
 ).split(" ");
 
-export function randomName(rng) {
-  return rng.pick(SURNAMES) + " " + rng.pick(GIVEN_NAMES);
+export const FEMALE_GIVEN_NAMES = (
+  "陽菜 結衣 さくら 葵 凛 結菜 芽依 彩花 七海 真央 美月 莉子 杏 遥 千尋 明日香 舞 麻衣 優花 早紀 " +
+  "沙也加 茜 楓花 紗希 奈々 瑞希 萌 理沙 菜摘 栞 琴音 紬 凪 美羽 柚希 華 詩織 優奈 紗季 玲奈 " +
+  "菜々子 香織 恵理 友美 絵里"
+).split(" ");
+
+export function randomName(rng, gender = "male") {
+  const given = gender === "female" ? FEMALE_GIVEN_NAMES : GIVEN_NAMES;
+  return rng.pick(SURNAMES) + " " + rng.pick(given);
 }
 
 // 第2弾 L3：交際相手と子どもの名前（よくある名前を組み合わせるだけ）

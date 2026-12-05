@@ -95,7 +95,7 @@ function pitchStory(rng, p, line, f, ctx) {
   if (f.k10) return { pr: 5, head: `${nm} ${line.so}奪三振の快投`, sub: won ? `${my}、${opp}に${score}` : `${my}は${score}で${tie ? "引き分け" : "敗れる"}`, body: [`${nm}が三振の山を築いた。`, today, res] };
   if (f.cg && won) return { pr: 5, head: `${nm} 完投勝利`, sub: `${my}、${opp}に${score}`, body: [`${nm}が最後まで一人で投げ抜き、${opp}を下した。`, today, `${nm}「打線に助けられた」`] };
   if (f.milestones && f.milestones.length) return { pr: 8, head: `${nm} ${f.milestones[0]}`, sub: "節目の記録に到達", body: [`${nm}が${f.milestones[0]}に到達した。`, today, res] };
-  if (line.w) return { pr: 6, head: pick(rng, [`${nm} ${p.s.w}勝目`, `${nm} 好投で${p.s.w}勝目`]), sub: `${my}、${opp}に${score}`, body: [today, res, pick(rng, ["「テンポよく投げられた」と振り返った。", "女房役の好リードにも感謝した。"])] };
+  if (line.w) return { pr: 6, head: pick(rng, [`${nm} ${p.s.w}勝目`, `${nm} 好投で${p.s.w}勝目`]), sub: `${my}、${opp}に${score}`, body: [today, res, pick(rng, ["「テンポよく投げられた」と振り返った。", "捕手の好リードにも感謝した。"])] };
   if (line.sv) return { pr: 6, head: `${nm} ${p.s.sv}セーブ目`, sub: `${my}、${opp}に${score}`, body: [`最終回を${nm}が締めた。`, res] };
   if (line.l && line.r >= 5) return { pr: 7, head: `${nm} ${line.r}失点で${p.s.l}敗目`, sub: `${my}、${opp}に${score}で敗れる`, body: [`${nm}が${opp}打線につかまった。`, today, "「申し訳ない。次で取り返す」と唇をかんだ。"] };
   return { pr: 9, head: won ? `${my} ${opp}を下す` : tie ? `${my} ${opp}と引き分け` : `${my} ${opp}に敗れる`, sub: `${nm}は${ip}${line.r}失点`, body: [`${my}は${opp}と対戦し、${score}で${won ? "勝利" : tie ? "引き分け" : "敗れた"}。`, `${nm}は${today}`] };

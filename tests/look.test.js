@@ -1,5 +1,12 @@
 import { CONFIG } from "../src/core/config.js";
+import { Rng } from "../src/core/rng.js";
 import { ageStageOf, lookFromSeed, lookOf, normalizeLook } from "../src/core/look.js";
+import { createLeague } from "../src/core/league/season.js";
+import { FEMALE_GIVEN_NAMES, PARTNER_NAMES, randomName } from "../src/core/league/names.js";
+import { createHero } from "../src/core/hero/create.js";
+import { newCareer, heroOf, advanceWeek } from "../src/core/career.js";
+import { serialize, deserialize } from "../src/core/save.js";
+import { familyFarewell } from "../src/core/hero/family.js";
 import { avatarSvg, numberOf } from "../src/ui/avatar.js";
 import { ok, equal, deepEqual } from "./assert.js";
 
@@ -204,5 +211,137 @@ export const tests = {
     const weirdSvg = avatarSvg(weird, { size: 44 });
     assertValidSvg(weirdSvg, weird, { size: 44 });
     ok(weirdSvg.includes("&lt;テスト &amp; &quot;選手&quot;&gt;のアイコン"), "SVG属性のエスケープが不十分");
+  },
+
+  "主人公の性別・外見が保存され、男女で能力・成長計算が同じ": () => {
+    const customLook = {
+      gender: "female",
+      bodyType: "slim",
+      skinTone: "pale",
+      hairColor: "pink",
+      hairStyle: "short", // 男性髪型を渡しても女性髪型に正規化
+      eyes: "bright",
+      brows: "soft",
+      beard: "full-beard", // 女性は none に正規化
+      eyewear: "round-glasses",
+      gear: { eyeblack: true, necklace: true },
+    };
+
+    const r1 = Rng.fromSeed("hero-gender-eq");
+    const L1 = createLeague(r1);
+    const male = createHero(L1, r1, { name: "山田 太郎", pos: "遊撃手", hand: "右投右打", type: "contact", draftClass: "col1", gender: "male" });
+
+    const r2 = Rng.fromSeed("hero-gender-eq");
+    const L2 = createLeague(r2);
+    const female = createHero(L2, r2, { name: "山田 陽菜", pos: "遊撃手", hand: "右投右打", type: "contact", draftClass: "col1", gender: "female", look: customLook });
+
+    equal(male.gender, "male");
+    equal(female.gender, "female");
+    equal(female.look.gender, "female");
+    equal(female.look.beard, "none");
+    equal(female.look.hairColor, "pink");
+    equal(female.look.gear.eyeblack, true);
+    equal(female.look.gear.necklace, true);
+    ok(CONFIG.look.hairStyles.female.some((x) => x.id === female.look.hairStyle));
+
+    deepEqual(female.ab, male.ab);
+    deepEqual(female.pot, male.pot);
+    equal(female.gtype, male.gtype);
+    equal(female.talent, male.talent);
+  },
+
+  "古いセーブのmigrateで主人公の性別・外見が補われ、新しい外見は保存往復できる": () => {
+    const G = newCareer("save-look-custom", {
+      name: "佐藤 葵",
+      pos: "中堅手",
+      hand: "左投左打",
+      type: "speed",
+      draftClass: "hs1",
+      gender: "female",
+      look: { gender: "female", hairStyle: "ponytail", hairColor: "ashGray", eyes: "cool", eyewear: "sunglasses", gear: { bandana: true } },
+    });
+    const saved = deserialize(serialize(G));
+    const h = heroOf(saved);
+    equal(h.gender, "female");
+    equal(h.look.hairStyle, "ponytail");
+    equal(h.look.hairColor, "ashGray");
+    equal(h.look.gear.bandana, true);
+
+    // 古いセーブを模擬：主人公の gender と look を削除して読み込む
+    const raw = JSON.parse(serialize(G));
+    delete raw.L.players[raw.heroId].gender;
+    delete raw.L.players[raw.heroId].look;
+    const migrated = deserialize(JSON.stringify(raw));
+    const mh = heroOf(migrated);
+    equal(mh.gender, "male");
+    deepEqual(mh.look, lookFromSeed(mh.id, { gender: "male", age: mh.age, role: mh.role }));
+  },
+
+  "架空の女子プロ選手と女性名候補が生成される": () => {
+    ok(FEMALE_GIVEN_NAMES.length >= 30, "女性名候補が少ない");
+    const nameRng = Rng.fromSeed("female-names");
+    for (let i = 0; i < 20; i++) {
+      const full = randomName(nameRng, "female");
+      const given = full.split(" ")[1];
+      ok(FEMALE_GIVEN_NAMES.includes(given), `女性名候補以外が選ばれた: ${full}`);
+    }
+
+    let total = 0, females = 0;
+    for (let s = 0; s < 5; s++) {
+      const L = createLeague(Rng.fromSeed(`lg-female-${s}`));
+      for (const p of Object.values(L.players)) {
+        total++;
+        if (p.gender === "female") {
+          females++;
+          const given = p.name.split(" ")[1];
+          ok(FEMALE_GIVEN_NAMES.includes(given), `女子プロ選手の名前が女性名でない: ${p.name}`);
+          const lk = lookOf(p);
+          equal(lk.gender, "female");
+          equal(lk.beard, "none");
+          ok(CONFIG.look.hairStyles.female.some((x) => x.id === lk.hairStyle));
+        } else {
+          equal(p.gender, "male");
+        }
+      }
+    }
+    const rate = females / total;
+    ok(rate > 0.01 && rate < 0.06, `女性選手の割合が想定外: ${females}/${total} (${(rate * 100).toFixed(2)}%)`);
+  },
+
+  "性別に関わる家族・引退メッセージと交際相手（女性のときも女性）": () => {
+    const G = newCareer("female-family", { name: "高橋 凛", pos: "二塁手", hand: "右投右打", type: "contact", draftClass: "col1", gender: "female" });
+    const p = heroOf(G);
+    p.life.spouse = { name: "鈴木 陽菜", kind: "fan", trait: "gourmet", year: 1 };
+    p.life.children = [];
+
+    const saveChance = CONFIG.life.family.childChance;
+    const saveGap = CONFIG.life.family.childGapWeeks;
+    CONFIG.life.family.childChance = 1;
+    CONFIG.life.family.childGapWeeks = 0;
+    let birthNews = null;
+    try {
+      const res = advanceWeek(G, { action: "rest" });
+      birthNews = res.news.find((n) => n.type === "family" && n.text.includes("生まれた"));
+    } finally {
+      CONFIG.life.family.childChance = saveChance;
+      CONFIG.life.family.childGapWeeks = saveGap;
+    }
+    ok(birthNews && birthNews.text.includes("母親") && !birthNews.text.includes("父親"), `誕生文が女性向けでない: ${birthNews?.text}`);
+    ok(familyFarewell(p).includes("ママ") && !familyFarewell(p).includes("パパ"), `引退の言葉が女性向けでない: ${familyFarewell(p)}`);
+
+    // 女性主人公でも交際相手は女性候補から選ばれる
+    const G2 = newCareer("female-meet", { name: "田中 葵", pos: "投手", role: "p", hand: "右投右打", type: "fastball", draftClass: "col1", gender: "female" });
+    const p2 = heroOf(G2);
+    p2.age = 22;
+    const saveMeet = CONFIG.life.love.meetChance;
+    CONFIG.life.love.meetChance = 1;
+    try {
+      advanceWeek(G2, { action: "rest" });
+    } finally {
+      CONFIG.life.love.meetChance = saveMeet;
+    }
+    ok(p2.life.meetOffer, "出会いが発生しない");
+    const partnerGiven = p2.life.meetOffer.name.split(" ")[1];
+    ok(PARTNER_NAMES.includes(partnerGiven), `交際相手が女性候補でない: ${p2.life.meetOffer.name}`);
   },
 };

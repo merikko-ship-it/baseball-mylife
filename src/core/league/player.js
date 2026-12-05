@@ -1,5 +1,6 @@
 // 選手の生成・能力の評価・架空選手の成長。DOM は使わない
 import { CONFIG } from "../config.js";
+import { Rng } from "../rng.js";
 import { randomName } from "./names.js";
 import { blankBatting, blankPitching } from "./stats.js";
 import { rollNpcSkills, rollNpcTendencies } from "./skills.js";
@@ -86,6 +87,15 @@ export function rollPotential(rng, value, age, gtype, cfg = CONFIG) {
 export function createPlayer(L, rng, o, cfg = CONFIG) {
   const g = cfg.league.generate;
   const role = o.role;
+  const femaleRate = cfg.look?.femaleRate ?? 0;
+  // 本筋の乱数を動かさない（既存テスト・シミュレーションの再現性を保つ）
+  const gender = o.gender === "female"
+    ? "female"
+    : o.gender === "male"
+      ? "male"
+      : Rng.fromSeed(`gender:${L.nextId}:${rng.getState().join(",")}`).chance(femaleRate)
+        ? "female"
+        : "male";
   const keys = abilityKeys(role, cfg);
   const pos = role === "p" ? "投手" : o.pos;
   const good = rng.int(0, keys.length - 1);
@@ -115,7 +125,8 @@ export function createPlayer(L, rng, o, cfg = CONFIG) {
 
   const p = {
     id: L.nextId++,
-    name: randomName(rng),
+    name: randomName(rng, gender),
+    gender,
     role,
     pos,
     ...rollHands(rng, role),

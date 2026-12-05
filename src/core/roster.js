@@ -158,6 +158,7 @@ export function populateLeagueFromRoster(L, rng, pack, cfg = CONFIG) {
       rookieEligible: true,
     };
     if (raw.number != null) p.number = raw.number;
+    if (raw.gender === "female" || raw.gender === "male") p.gender = raw.gender;
     if (raw.trajectory != null) p.trajectory = raw.trajectory;
     if (raw.pitchRole) p.pitchRole = raw.pitchRole;
     if (raw.skills && Object.keys(raw.skills).length) p.skills = structuredClone(raw.skills);

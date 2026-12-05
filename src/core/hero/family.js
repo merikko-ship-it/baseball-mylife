@@ -64,7 +64,7 @@ export function weeklyFamily(G, rep, rng, cfg = CONFIG) {
       life.lastBirthWeek = L.year * 100 + G.week; // 年をまたぐ比べ方は粗くてよい（40週あける目安）
       motivate(p, F.childMotivation, cfg);
       addFans(p, F.childFans, cfg);
-      news.push({ type: "family", text: `${["第一子", "第二子", "第三子"][kids.length - 1]}の${name}が生まれた！ 父親としての自覚がわいてきた` });
+      news.push({ type: "family", text: `${["第一子", "第二子", "第三子"][kids.length - 1]}の${name}が生まれた！ ${p.gender === "female" ? "母親" : "父親"}としての自覚がわいてきた` });
     } else if ((info.games === "postseason" || info.games === "allStar") && !life.familyCheered?.[`${L.year}-${info.games}`]) {
       life.familyCheered = { ...(life.familyCheered || {}), [`${L.year}-${info.games}`]: true };
       motivate(p, F.bigStageMotivation, cfg);
@@ -72,7 +72,7 @@ export function weeklyFamily(G, rep, rng, cfg = CONFIG) {
     } else if (kids.length && rng.chance(F.smallEventChance)) {
       const k = rng.pick(kids);
       const lines = [
-        `${k.name}が「パパの試合、また見に行きたい」と言ってくれた`,
+        `${k.name}が「${p.gender === "female" ? "ママ" : "パパ"}の試合、また見に行きたい」と言ってくれた`,
         `${k.name}がテレビの前でバットを振るまねをしていたらしい`,
         `${k.name}の描いた似顔絵が、ロッカーに貼ってある`,
         `休みの日に${k.name}とキャッチボールをした`,
@@ -188,7 +188,7 @@ export function familyFarewell(p) {
   const life = p.life || {};
   if (life.spouse) {
     const kids = life.children || [];
-    if (kids.length) return `${life.spouse.name}と${kids.map((k) => k.name).join("・")}が、花束を持って待っていた。「おつかれさま、パパ」`;
+    if (kids.length) return `${life.spouse.name}と${kids.map((k) => k.name).join("・")}が、花束を持って待っていた。「おつかれさま、${p.gender === "female" ? "ママ" : "パパ"}」`;
     return `${life.spouse.name}が「ずっと見てたよ。おつかれさま」と迎えてくれた`;
   }
   if (life.partner && life.partner.stage !== "met") return `${life.partner.name}さんが、球場の外で待っていてくれた`;

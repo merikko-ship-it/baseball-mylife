@@ -692,3 +692,17 @@ details.duel summary { font-size: 14px; font-weight: 600; cursor: pointer; }
     animation: none;
   }
 }
+
+/* ---- 選手作成：外見選択（375px 幅対応） ---- */
+.look-top { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; }
+.look-preview { flex: none; display: grid; place-items: center; }
+.look-controls { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.look-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.look-actions .choice { min-height: 36px; font-size: 13px; padding: 4px 6px; }
+.look-choices .choice { font-size: 12px; padding: 6px 4px; min-height: 38px; line-height: 1.25; }
+.skin-choice { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.swatch-dot { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid rgba(30, 41, 59, 0.35); flex: none; }
+.swatch-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.swatch-btn { min-height: 36px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); display: grid; place-items: center; cursor: pointer; }
+.swatch-btn .swatch-dot { width: 22px; height: 22px; }
+.swatch-btn[aria-pressed="true"] { border-color: var(--grass); background: #e3f1e8; box-shadow: inset 0 0 0 1px var(--grass); }

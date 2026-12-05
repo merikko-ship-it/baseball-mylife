@@ -320,7 +320,7 @@ export function rivalsAfterOff(G) {
   for (const r of R.list) {
     if (r.retired || G.L.players[r.id]) continue;
     r.retired = { year: G.L.year - 1, age: r.snap ? r.snap.age + 1 : null };
-    news.push({ type: "rival", text: `ライバルの${r.name}が現役を引退した。${r.kind === "duel" && r.h2h.pa ? `通算の対決は${h2hText(r.h2h)}。` : ""}「お前がいたから、ここまでやれた」` });
+    news.push({ type: "rival", text: `ライバルの${r.name}が現役を引退した。${r.kind === "duel" && r.h2h.pa ? `通算の対決は${h2hText(r.h2h)}。` : ""}「君がいたから、ここまでやれた」` });
   }
   return news;
 }

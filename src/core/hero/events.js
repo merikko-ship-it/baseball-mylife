@@ -157,10 +157,10 @@ export function weeklyEvents(G, rep, perf, info, rng, cfg = CONFIG) {
   if (!life.typeRevealed && L.year >= E.coach.revealYear && G.week >= E.coach.revealWeek) {
     life.typeRevealed = true;
     const T = {
-      early: "お前は若いうちにぐんと伸びるタイプだ。今のうちに鍛えておけ",
-      normal: "焦るな。お前は20代の後半に花開くタイプだ",
-      late: "お前は遅咲きだ。25を過ぎてから化けるぞ",
-      genius: "…正直に言う。お前は本物の天才だ",
+      early: "君は若いうちにぐんと伸びるタイプだ。今のうちに鍛えておけ",
+      normal: "焦るな。君は20代の後半に花開くタイプだ",
+      late: "君は遅咲きだ。25を過ぎてから化けるぞ",
+      genius: "…正直に言う。君は本物の天才だ",
     };
     news.push({ type: "coach", text: `コーチ「${T[p.gtype]}」（成長の型：${cfg.growthTypeNames[p.gtype]}）` });
   }
