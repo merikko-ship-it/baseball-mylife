@@ -67,7 +67,6 @@ export const OLD_MASTER_ENCOUNTER = {
         {
           id: "polite",
           label: "礼儀正しく挨拶する",
-          right: "見込み +2",
           sub: "「ありがとうございます！ 毎日欠かさず走っています」",
           regardDelta: 2,
           speech: "「ありがとうございます！ 毎日欠かさず走り込んでいます。」",
@@ -80,7 +79,6 @@ export const OLD_MASTER_ENCOUNTER = {
         {
           id: "blunt",
           label: "そっけなく返す",
-          right: "見込み +0",
           sub: "「どうも…これからケアがあるので失礼します」",
           regardDelta: 0,
           speech: "「どうも。これから体のケアがあるので、これで失礼します。」",
@@ -104,7 +102,6 @@ export const OLD_MASTER_ENCOUNTER = {
           {
             id: "listen",
             label: "熱心に耳を傾ける",
-            right: "見込み +2",
             sub: "「ぜひ詳しく教えてください！」",
             regardDelta: 2,
             speech: "「本当ですか？ 気づいていない点があれば、ぜひ教えてください。」",
@@ -116,7 +113,6 @@ export const OLD_MASTER_ENCOUNTER = {
           {
             id: "nod",
             label: "軽く受け流す",
-            right: "見込み +0",
             sub: "「はあ、まあ自分なりに考えてやっていますので」",
             regardDelta: 0,
             speech: "「はあ…自分なりに考えてやっていますので、大丈夫です。」",
@@ -138,7 +134,6 @@ export const OLD_MASTER_ENCOUNTER = {
           {
             id: "eager",
             label: "「ぜひ連れていってください！」",
-            right: "見込み +2",
             sub: "オフの特訓に前向きな返事をする",
             regardDelta: 2,
             speech: "「ぜひ連れていってください！ 強くなれるならどこへでも行きます。」",
@@ -150,7 +145,6 @@ export const OLD_MASTER_ENCOUNTER = {
           {
             id: "cautious",
             label: "「そのときになってみないと…」",
-            right: "見込み +0",
             sub: "オフの予定を見てから考える",
             regardDelta: 0,
             speech: "「ありがとうございます。ただ、オフの予定を見てから考えさせてください。」",
