@@ -1,5 +1,6 @@
 // ホーム（週の画面）と、行動を選ぶ画面
-import { h, button, card, meter, miniMeter, confirmDialog, alertDialog } from "../dom.js";
+import { h, setChildren, button, card, meter, miniMeter, confirmDialog, alertDialog, bottomSheet } from "../dom.js";
+import { prefersReducedMotion } from "../fx.js";
 import { CONFIG } from "../../core/config.js";
 import { weekInfo, weekLabel } from "../../core/calendar.js";
 import { heroOf, weekPlan, expectedGain, matesCandidates, mateMatchForAction } from "../../core/career.js";
@@ -348,8 +349,6 @@ export function actionsScreen(app) {
   const candidates = matesCandidates(G);
   const sel = { action: null, mode: "normal", mateId: null, target: null, place: null, bet: null, weeks: 1 };
   const tiles = h("div", { class: "tiles" });
-  const detail = h("p", { class: "tile-detail" }, "今週はどうすごす？");
-  const extras = h("div", { class: "action-extras" });
   const selectedMate = () => candidates.find((c) => c.id === sel.mateId) || null;
   const practiceOptsFor = (actionId, target = null) => {
     const m = selectedMate();
@@ -360,30 +359,6 @@ export function actionsScreen(app) {
       mate: sel.mode === "mates" && m ? m.player : null,
     };
   };
-
-  const go = button("この1週間をすごす", async () => {
-    if (!sel.action) return;
-    const a = CONFIG.actions.find((x) => x.id === sel.action);
-    const isPract = !!(a && isPractice(a));
-    const choice = {
-      action: sel.action,
-      mode: isPract ? sel.mode : null,
-      mateId: isPract && sel.mode === "mates" ? sel.mateId : null,
-      target: sel.target,
-      place: sel.place,
-      bet: sel.bet,
-    };
-    if (sel.weeks > 1) { // まとめて進める（疲れたら自動で休養）
-      go.disabled = true;
-      go.textContent = "進めています…";
-      await new Promise((r) => setTimeout(r, 30));
-      await runBatch(app, choice, sel.weeks);
-      return;
-    }
-    if (needsConfirm(p, sel.action) && !(await confirmDialog(`疲れがたまっています（疲労 ${Math.round(life.fatigue)}）。\n無理をして練習しますか？ ケガをしやすくなります。`, "無理をする"))) return;
-    go.disabled = true;
-    beginWeek(app, choice);
-  }, "btn", { disabled: true });
 
   const tileRefs = [];
   const refreshTilePreview = () => {
@@ -418,148 +393,230 @@ export function actionsScreen(app) {
     }
   };
 
-  const renderDetail = () => {
-    const a = CONFIG.actions.find((x) => x.id === sel.action);
-    if (!a) {
-      detail.textContent = "今週はどうすごす？";
-      return;
-    }
-    const title = actionFullName(a, p);
-    const gainTxt = isPractice(a) ? formatGainText(G, p, a.id, practiceOptsFor(a.id, sel.target), false) : "";
-    const eff = actionEffect(a, p);
-    detail.textContent = gainTxt ? `${title}　${gainTxt}（${eff}）` : `${title}：${eff}`;
-  };
+  // まとめて進める週数（1週は今まで通り。ケガ中・ウインターリーグ中は出さない）
+  const phaseLeft = weeksLeftInPhase(G.week);
+  // 同じ週数なら「時期の終わり」の方を残す
+  const spans = [[1, "1週"], [4, "4週"], [8, "8週"], [phaseLeft, `時期の終わり（${phaseLeft}週）`]].filter(([n], i, arr) => i === 0 || (n > 1 && arr.findLastIndex((x) => x[0] === n) === i));
+  const showSpans = !life.injury && !(life.winter && life.winter.weeksLeft > 0) && spans.length > 1;
 
-  const updateGo = () => {
-    const a = CONFIG.actions.find((x) => x.id === sel.action);
-    if (!a) { go.disabled = true; return; }
-    if (a.gamble) { go.disabled = !sel.bet; return; }
-    if (a.id === "date") {
-      const d = CONFIG.life.love.dates.find((x) => x.id === sel.place);
-      go.disabled = !d || life.money < d.cost[1];
-      return;
-    }
-    if (a.grows === "choose" && !sel.target) { go.disabled = true; return; }
-    if (isPractice(a) && sel.mode === "mates" && !selectedMate()) { go.disabled = true; return; }
-    go.disabled = false;
-  };
+  const openActionSheet = (a, tileBtn) => {
+    sel.action = a.id;
+    sel.target = null;
+    sel.place = null;
+    sel.bet = null;
+    sel.mode = "normal";
+    sel.mateId = null;
+    sel.weeks = 1;
+    for (const x of tiles.children) x.setAttribute("aria-pressed", String(x === tileBtn));
+    refreshTilePreview();
 
-  const renderExtras = () => {
-    const a = CONFIG.actions.find((x) => x.id === sel.action);
-    extras.replaceChildren();
-    if (!a) { updateGo(); return; }
-    if (a.gamble) {
-      // 賭ける額
-      const box = h("div", { class: "choices three" });
-      for (const b of CONFIG.life.gamble.bets) {
-        const btn = h("button", { class: "choice", type: "button", disabled: life.money < b.amount, "aria-pressed": String(sel.bet === b.amount), onclick: () => {
-          sel.bet = b.amount;
-          for (const x of box.children) x.setAttribute("aria-pressed", String(x === btn));
-          updateGo();
-        } }, `${b.amount}万円`);
-        box.append(btn);
+    const detail = h("p", { class: "sheet-detail" });
+    const extras = h("div", { class: "action-extras" });
+    let sheet;
+
+    const go = button("この1週間をすごす", async () => {
+      if (!sel.action) return;
+      const isPract = !!isPractice(a);
+      const choice = {
+        action: sel.action,
+        mode: isPract ? sel.mode : null,
+        mateId: isPract && sel.mode === "mates" ? sel.mateId : null,
+        target: sel.target,
+        place: sel.place,
+        bet: sel.bet,
+      };
+      if (sel.weeks > 1) { // まとめて進める（疲れたら自動で休養）
+        go.disabled = true;
+        go.textContent = "進めています…";
+        await new Promise((r) => setTimeout(r, 30));
+        await runBatch(app, choice, sel.weeks);
+        return;
       }
-      extras.append(h("div", { class: "cta-extra" }, h("div", { class: "small muted" }, "いくら賭ける？"), box));
-      updateGo();
-      return;
-    }
-    if (a.id === "date") {
-      // デートの行き先（相手の好きな行き先だと親密度がよく上がる）
-      const box = h("div", { class: "choices three" });
-      for (const d of CONFIG.life.love.dates) {
-        const b = h("button", { class: "choice", type: "button", "aria-pressed": String(sel.place === d.id), onclick: () => {
-          sel.place = d.id;
-          for (const x of box.children) x.setAttribute("aria-pressed", String(x === b));
-          updateGo();
-        } }, h("span", {}, d.name), h("span", { class: "small muted", style: "display:block" }, `${d.cost[0]}〜${d.cost[1]}万`));
-        box.append(b);
+      if (needsConfirm(p, sel.action) && !(await confirmDialog(`疲れがたまっています（疲労 ${Math.round(life.fatigue)}）。\n無理をして練習しますか？ ケガをしやすくなります。`, "無理をする"))) return;
+      go.disabled = true;
+      sheet.close({ silent: true });
+      beginWeek(app, choice);
+    }, "btn", { disabled: true });
+
+    let spanBox = null;
+    if (showSpans) {
+      spanBox = h("div", { class: "span-row" }, h("span", { class: "small muted" }, "⏩ 続ける"));
+      for (const [n, label] of spans) {
+        const sb = h("button", { class: "span-btn", type: "button", "aria-pressed": String(n === 1), onclick: () => {
+          sel.weeks = n;
+          for (const x of spanBox.querySelectorAll(".span-btn")) x.setAttribute("aria-pressed", String(x === sb));
+          go.textContent = n === 1 ? "この1週間をすごす" : `${n}週まとめて進める`;
+        } }, label);
+        spanBox.append(sb);
       }
-      extras.append(h("div", { class: "cta-extra" }, h("div", { class: "small muted" }, "どこに行く？"), box));
-      updateGo();
-      return;
     }
-    if (a.grows === "choose") {
-      const box = h("div", { class: "choices" });
-      for (const k of heroKeys(p)) {
-        const gainVal = expectedGain(G, a.id, practiceOptsFor(a.id, k))[k];
-        const subGain = gainVal == null ? null
-          : p.role === "p" && k === "velocity" ? `+${velocityDeltaKmh(gainVal).toFixed(1)}km/h`
-          : p.role === "p" && k === "breaking" ? `+${breakingLvGain(p, gainVal).toFixed(1)}`
-          : `+${gainVal.toFixed(1)}`;
-        const b = h("button", { class: "choice", type: "button", "aria-pressed": String(sel.target === k), onclick: () => {
-          sel.target = k;
-          renderDetail();
-          renderExtras();
-          refreshTilePreview();
-        } }, abilityName(k), subGain != null ? h("span", { class: "sub" }, subGain) : null);
-        box.append(b);
+
+    const renderDetail = () => {
+      const gainTxt = isPractice(a) ? formatGainText(G, p, a.id, practiceOptsFor(a.id, sel.target), false) : "";
+      const eff = actionEffect(a, p);
+      if (gainTxt) setChildren(detail, h("span", { class: "sheet-action-gain" }, gainTxt), `（${eff}）`);
+      else setChildren(detail, eff);
+    };
+
+    const updateGo = () => {
+      if (a.gamble) { go.disabled = !sel.bet; return; }
+      if (a.id === "date") {
+        const d = CONFIG.life.love.dates.find((x) => x.id === sel.place);
+        go.disabled = !d || life.money < d.cost[1];
+        return;
       }
-      extras.append(h("div", { class: "cta-extra" }, h("div", { class: "small muted" }, "どの能力を鍛える？"), box));
-    }
-    if (isPractice(a)) {
-      const M = CONFIG.practice.modes;
-      const modes = [
-        { id: "normal", label: "通常", sub: `伸び ×${M.normal.growthMul}` },
-        { id: "hard", label: "ハード", sub: `伸び ×${M.hard.growthMul}`, warn: "疲れ・ケガ注意" },
-        { id: "mates", label: "仲間と", sub: candidates.length ? "疲れ少・伝授あり" : "候補なし", disabled: !candidates.length },
-      ];
-      const modeBox = h("div", { class: "choices three mode-choices" });
-      for (const m of modes) {
-        const b = h("button", {
-          class: "choice mode-btn",
-          type: "button",
-          disabled: !!m.disabled,
-          "aria-pressed": String(sel.mode === m.id),
-          onclick: () => {
-            sel.mode = m.id;
-            if (m.id === "mates") {
-              if (candidates.length === 1) sel.mateId = candidates[0].id;
-              else if (!candidates.some((c) => c.id === sel.mateId)) sel.mateId = null;
-            } else {
-              sel.mateId = null;
-            }
+      if (a.grows === "choose" && !sel.target) { go.disabled = true; return; }
+      if (isPractice(a) && sel.mode === "mates" && !selectedMate()) { go.disabled = true; return; }
+      go.disabled = false;
+    };
+
+    const renderExtras = () => {
+      extras.replaceChildren();
+      if (a.gamble) {
+        // 賭ける額
+        const box = h("div", { class: "choices three" });
+        for (const b of CONFIG.life.gamble.bets) {
+          const btn = h("button", { class: "choice", type: "button", disabled: life.money < b.amount, "aria-pressed": String(sel.bet === b.amount), onclick: () => {
+            sel.bet = b.amount;
+            for (const x of box.children) x.setAttribute("aria-pressed", String(x === btn));
+            updateGo();
+          } }, `${b.amount}万円`);
+          box.append(btn);
+        }
+        extras.append(h("div", { class: "cta-extra" }, h("div", { class: "small muted" }, "いくら賭ける？"), box));
+        updateGo();
+        return;
+      }
+      if (a.id === "date") {
+        // デートの行き先（相手の好きな行き先だと親密度がよく上がる）
+        const box = h("div", { class: "choices three" });
+        for (const d of CONFIG.life.love.dates) {
+          const b = h("button", { class: "choice", type: "button", "aria-pressed": String(sel.place === d.id), onclick: () => {
+            sel.place = d.id;
+            for (const x of box.children) x.setAttribute("aria-pressed", String(x === b));
+            updateGo();
+          } }, h("span", {}, d.name), h("span", { class: "small muted", style: "display:block" }, `${d.cost[0]}〜${d.cost[1]}万`));
+          box.append(b);
+        }
+        extras.append(h("div", { class: "cta-extra" }, h("div", { class: "small muted" }, "どこに行く？"), box));
+        updateGo();
+        return;
+      }
+      if (a.grows === "choose") {
+        const box = h("div", { class: "choices" });
+        for (const k of heroKeys(p)) {
+          const gainVal = expectedGain(G, a.id, practiceOptsFor(a.id, k))[k];
+          const subGain = gainVal == null ? null
+            : p.role === "p" && k === "velocity" ? `+${velocityDeltaKmh(gainVal).toFixed(1)}km/h`
+            : p.role === "p" && k === "breaking" ? `+${breakingLvGain(p, gainVal).toFixed(1)}`
+            : `+${gainVal.toFixed(1)}`;
+          const b = h("button", { class: "choice", type: "button", "aria-pressed": String(sel.target === k), onclick: () => {
+            sel.target = k;
             renderDetail();
             renderExtras();
             refreshTilePreview();
-          },
-        },
-        h("span", { class: "mode-head" }, h("span", { class: "mode-icon", "aria-hidden": "true" }, ACTION_ICON[m.id] || ""), m.label),
-        h("span", { class: "sub" }, m.sub),
-        m.warn ? h("span", { class: "mode-warn" }, m.warn) : null);
-        modeBox.append(b);
+          } }, abilityName(k), subGain != null ? h("span", { class: "sub" }, subGain) : null);
+          box.append(b);
+        }
+        extras.append(h("div", { class: "cta-extra" }, h("div", { class: "small muted" }, "どの能力を鍛える？"), box));
       }
-      extras.append(h("div", { class: "cta-extra" }, h("div", { class: "small muted" }, "練習の仕方"), modeBox));
-
-      if (sel.mode === "mates" && candidates.length) {
-        const mateList = h("div", { class: "mate-list" });
-        for (const c of candidates) {
-          const match = mateMatchForAction(G, a.id, c.player, { target: sel.target });
+      if (isPractice(a)) {
+        const M = CONFIG.practice.modes;
+        const modes = [
+          { id: "normal", label: "通常", sub: `伸び ×${M.normal.growthMul}` },
+          { id: "hard", label: "ハード", sub: `伸び ×${M.hard.growthMul}`, warn: "疲れ・ケガ注意" },
+          { id: "mates", label: "仲間と", sub: candidates.length ? "疲れ少・伝授あり" : "候補なし", disabled: !candidates.length },
+        ];
+        const modeBox = h("div", { class: "choices three mode-choices" });
+        for (const m of modes) {
           const b = h("button", {
-            class: "mate-card",
+            class: "choice mode-btn",
             type: "button",
-            "aria-pressed": String(sel.mateId === c.id),
+            disabled: !!m.disabled,
+            "aria-pressed": String(sel.mode === m.id),
             onclick: () => {
-              sel.mateId = c.id;
-              for (const x of mateList.children) x.setAttribute("aria-pressed", String(x === b));
+              sel.mode = m.id;
+              if (m.id === "mates") {
+                if (candidates.length === 1) sel.mateId = candidates[0].id;
+                else if (!candidates.some((c) => c.id === sel.mateId)) sel.mateId = null;
+              } else {
+                sel.mateId = null;
+              }
               renderDetail();
+              renderExtras();
               refreshTilePreview();
-              updateGo();
             },
           },
-          avatar(c.player, { size: 44, condition: 3 }),
-          h("div", { class: "mate-info" },
-            h("div", { class: "mate-top" }, h("strong", {}, c.name), h("span", { class: "chip gray mate-kind" }, c.label)),
-            h("div", { class: "muted small mate-sub" }, `得意：${abilityName(c.bestKey)} ${c.player && c.player.role === "p" && c.bestKey === "velocity" ? formatVelocity(c.bestVal) : c.player && c.player.role === "p" && c.bestKey === "breaking" ? rank(c.bestVal) : Math.floor(c.bestVal)}・親密度 ${Math.round(c.affinity)}`)),
-          h("div", { class: "mate-badge" },
-            match.matched
-              ? h("span", { class: "mate-match" }, `得意！×${match.mul.toFixed(1)}`)
-              : h("span", { class: "muted small" }, `×${match.mul.toFixed(1)}`)));
-          mateList.append(b);
+          h("span", { class: "mode-head" }, h("span", { class: "mode-icon", "aria-hidden": "true" }, ACTION_ICON[m.id] || ""), m.label),
+          h("span", { class: "sub" }, m.sub),
+          m.warn ? h("span", { class: "mode-warn" }, m.warn) : null);
+          modeBox.append(b);
         }
-        extras.append(h("div", { class: "cta-extra" }, h("div", { class: "small muted" }, "だれと練習する？（1人選ぶ）"), mateList));
+        extras.append(h("div", { class: "cta-extra" }, h("div", { class: "small muted" }, "練習の仕方"), modeBox));
+
+        if (sel.mode === "mates" && candidates.length) {
+          const mateList = h("div", { class: "mate-list" });
+          for (const c of candidates) {
+            const match = mateMatchForAction(G, a.id, c.player, { target: sel.target });
+            const b = h("button", {
+              class: "mate-card",
+              type: "button",
+              "aria-pressed": String(sel.mateId === c.id),
+              onclick: () => {
+                sel.mateId = c.id;
+                for (const x of mateList.children) x.setAttribute("aria-pressed", String(x === b));
+                renderDetail();
+                refreshTilePreview();
+                updateGo();
+              },
+            },
+            avatar(c.player, { size: 44, condition: 3 }),
+            h("div", { class: "mate-info" },
+              h("div", { class: "mate-top" }, h("strong", {}, c.name), h("span", { class: "chip gray mate-kind" }, c.label)),
+              h("div", { class: "muted small mate-sub" }, `得意：${abilityName(c.bestKey)} ${c.player && c.player.role === "p" && c.bestKey === "velocity" ? formatVelocity(c.bestVal) : c.player && c.player.role === "p" && c.bestKey === "breaking" ? rank(c.bestVal) : Math.floor(c.bestVal)}・親密度 ${Math.round(c.affinity)}`)),
+            h("div", { class: "mate-badge" },
+              match.matched
+                ? h("span", { class: "mate-match" }, `得意！×${match.mul.toFixed(1)}`)
+                : h("span", { class: "muted small" }, `×${match.mul.toFixed(1)}`)));
+            mateList.append(b);
+          }
+          extras.append(h("div", { class: "cta-extra" }, h("div", { class: "small muted" }, "だれと練習する？（1人選ぶ）"), mateList));
+        }
       }
-    }
-    updateGo();
+      updateGo();
+    };
+
+    renderDetail();
+    renderExtras();
+
+    const bodyItems = [extras.childElementCount ? extras : null, spanBox].filter(Boolean);
+    const fullName = actionFullName(a, p);
+    const headEl = h("div", { class: "sheet-action-head" },
+      h("div", { class: "sheet-action-title" },
+        h("span", { class: "sheet-action-icon", "aria-hidden": "true" }, actionIcon(a.id, 26)),
+        h("span", { class: "sheet-action-name" }, fullName)),
+      detail);
+
+    sheet = bottomSheet({
+      title: headEl,
+      body: bodyItems.length ? bodyItems : null,
+      actions: h("div", { class: "btn-row wide-right" },
+        button("もどる", () => sheet.close(), "btn secondary"),
+        go),
+      ariaLabel: fullName,
+      noAnim: app.S.settings.speed === "fast" || prefersReducedMotion(),
+      onClose: () => {
+        sel.action = null;
+        sel.target = null;
+        sel.place = null;
+        sel.bet = null;
+        sel.mode = "normal";
+        sel.mateId = null;
+        sel.weeks = 1;
+        for (const x of tiles.children) x.setAttribute("aria-pressed", "false");
+        refreshTilePreview();
+      },
+    });
   };
 
   const acts = availableActions(p, G.week).filter((x) => !x.hidden);
@@ -568,23 +625,7 @@ export function actionsScreen(app) {
   for (const { action: a, ok, reason } of acts) {
     const gainEl = isPractice(a) ? h("span", { class: "tile-gain" }, "") : null;
     const subEl = h("span", { class: "tile-sub" }, "");
-    const b = h("button", { class: "tile", type: "button", disabled: !ok, "aria-pressed": "false", onclick: () => {
-      sel.action = a.id;
-      sel.target = null;
-      sel.place = null;
-      sel.bet = null;
-      if (!isPractice(a)) {
-        sel.mode = "normal";
-        sel.mateId = null;
-      } else if (sel.mode === "mates" && candidates.length === 0) {
-        sel.mode = "normal";
-        sel.mateId = null;
-      }
-      for (const x of tiles.children) x.setAttribute("aria-pressed", String(x === b));
-      refreshTilePreview();
-      renderDetail();
-      renderExtras();
-    } },
+    const b = h("button", { class: "tile", type: "button", disabled: !ok, "aria-pressed": "false", onclick: () => openActionSheet(a, b) },
     h("span", { class: "tile-icon", "aria-hidden": "true" }, actionIcon(a.id, 26)),
     h("span", { class: "tile-name" }, actionShortName(a, p)),
     gainEl,
@@ -593,25 +634,6 @@ export function actionsScreen(app) {
     tiles.append(b);
   }
   refreshTilePreview();
-
-  // まとめて進める週数（1週は今まで通り。ケガ中・ウインターリーグ中は出さない）
-  const phaseLeft = weeksLeftInPhase(G.week);
-  // 同じ週数なら「時期の終わり」の方を残す
-  const spans = [[1, "1週"], [4, "4週"], [8, "8週"], [phaseLeft, `時期の終わり（${phaseLeft}週）`]].filter(([n], i, arr) => i === 0 || (n > 1 && arr.findLastIndex((x) => x[0] === n) === i));
-  const spanBox = h("div", { class: "span-row" }, h("span", { class: "small muted" }, "⏩ 続ける"));
-  for (const [n, label] of spans) {
-    const b = h("button", { class: "span-btn", type: "button", "aria-pressed": String(n === 1), onclick: () => {
-      sel.weeks = n;
-      for (const x of spanBox.querySelectorAll(".span-btn")) x.setAttribute("aria-pressed", String(x === b));
-      go.textContent = n === 1 ? "この1週間をすごす" : `${n}週まとめて進める`;
-    } }, label);
-    spanBox.append(b);
-  }
-  const showSpans = !life.injury && !(life.winter && life.winter.weeksLeft > 0) && spans.length > 1;
-
-  // 選べる行動が1つだけ（ウインターリーグ中・ケガ中）なら、最初から選んでおく
-  const onlyOk = [...tiles.children].filter((t) => !t.disabled);
-  if (onlyOk.length === 1) onlyOk[0].click();
 
   const fat = Math.round(life.fatigue);
   return {
@@ -626,12 +648,7 @@ export function actionsScreen(app) {
             h("span", { class: "muted small" }, weekGamesText(G, plan, p))),
           meter("疲労", fat, 100, { cls: fat > 70 ? "bad" : fat > 50 ? "warn" : "", text: `${fat}（${fatigueWord(fat)}）` }))),
       tiles,
-      detail,
-      extras,
-      showSpans ? spanBox : null,
-      h("div", { class: "btn-row wide-right" },
-        button("もどる", () => app.go("home"), "btn secondary"),
-        go),
+      h("div", { class: "actions-back" }, button("もどる", () => app.go("home"), "btn secondary")),
     ],
   };
 }

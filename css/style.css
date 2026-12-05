@@ -293,9 +293,9 @@ textarea.input { min-height: 120px; font-size: 13px; font-family: ui-monospace, 
 .tile-gain { font-size: 10px; font-weight: 700; color: var(--up); line-height: 1.2; text-align: center; }
 .tiles.crowded .tile-gain { grid-column: 1 / -1; text-align: center; }
 .tile-sub { font-size: 11px; color: var(--muted); }
-.tile-detail { min-height: 38px; margin: 8px 2px 4px; font-size: 13px; }
 .btn-row.wide-right { grid-template-columns: 1fr 2fr; margin-top: 4px; }
-.action-extras { min-height: 52px; } /* 練習の仕方・追加選択の欄 */
+.action-extras { min-height: 0; } /* 練習の仕方・追加選択の欄 */
+.actions-back { margin-top: 12px; }
 .mode-choices .mode-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 6px 4px; }
 .mode-choices .mode-btn:disabled { opacity: 0.45; cursor: default; }
 .mode-head { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; font-size: 13px; }
@@ -833,6 +833,10 @@ details.duel summary { font-size: 14px; font-weight: 600; cursor: pointer; }
   .fx-practice-card {
     animation: none;
   }
+  .sheet-overlay,
+  .sheet-panel {
+    animation: none;
+  }
   .fx-flash-overlay { display: none; }
 }
 
@@ -1095,4 +1099,110 @@ details.duel summary { font-size: 14px; font-weight: 600; cursor: pointer; }
   display: flex;
   align-items: flex-start;
   gap: 8px;
+}
+
+/* ---- ボトムシート（下から出す選択画面） ---- */
+html.sheet-open,
+body.sheet-open {
+  overflow: hidden;
+}
+.sheet-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(15, 25, 35, 0.5);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  overscroll-behavior: contain;
+  animation: sheetFadeIn 0.2s ease-out;
+}
+.sheet-panel {
+  width: 100%;
+  max-width: 560px;
+  max-height: 85dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  border-radius: 18px 18px 0 0;
+  box-shadow: 0 -8px 28px rgba(15, 25, 35, 0.24);
+  overflow: hidden;
+  animation: sheetSlideUp 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.sheet-overlay.no-anim,
+.sheet-overlay.no-anim .sheet-panel {
+  animation: none;
+}
+@keyframes sheetFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes sheetSlideUp {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+.sheet-handle {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  padding: 8px 0 4px;
+}
+.sheet-handle > span {
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: #cbc5b7;
+}
+.sheet-head {
+  flex: none;
+  padding: 4px 14px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.sheet-action-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--navy);
+  line-height: 1.3;
+}
+.sheet-action-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.sheet-action-name {
+  min-width: 0;
+}
+.sheet-detail {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.sheet-action-gain {
+  font-weight: 700;
+  color: var(--up);
+}
+.sheet-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: 10px 14px;
+}
+.sheet-body .action-extras { min-height: 0; }
+.sheet-body .cta-extra:last-child { margin-bottom: 0; }
+.sheet-body .span-row { margin: 8px 0 0; }
+.sheet-body .action-extras:empty + .span-row { margin-top: 0; }
+.sheet-actions {
+  flex: none;
+  padding: 10px 14px calc(10px + var(--safe-b));
+  background: var(--card);
+  border-top: 1px solid var(--line);
+}
+.sheet-actions .btn-row {
+  margin-top: 0;
 }

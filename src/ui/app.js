@@ -1,6 +1,6 @@
 // 画面部分の入口：今の画面を描き、画面の切り替えとセーブをまとめる。
 // 計算は src/core/ に任せ、ここでは表示と操作だけを扱う。
-import { h } from "./dom.js";
+import { h, dismissBottomSheet } from "./dom.js";
 import { loadSettings, saveSettings, saveToSlot, loadCustomRoster, deleteCustomRoster } from "./storage.js";
 import { initSfx, setSfxEnabled } from "./sfx.js";
 import { dismissActiveClash } from "./fx.js";
@@ -40,6 +40,7 @@ export const app = {
   /** 画面を切り替える */
   go(screen, params = {}) {
     dismissActiveClash();
+    dismissBottomSheet();
     this.S.screen = screen;
     this.S.params = params;
     initSfx({ enabled: app.S.settings.sound !== false });
@@ -49,6 +50,7 @@ render();
 
   /** 今の画面を描き直す（同じ画面のまま中身を変えたいとき） */
   refresh() {
+    dismissBottomSheet();
     initSfx({ enabled: app.S.settings.sound !== false });
 render();
   },

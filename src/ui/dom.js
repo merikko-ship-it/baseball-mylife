@@ -94,3 +94,68 @@ export function alertDialog(message) {
 }
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let activeSheetClose = null;
+
+function hasContent(x) {
+  if (x === null || x === undefined || x === false) return false;
+  if (Array.isArray(x)) return x.some(hasContent);
+  return true;
+}
+
+/** 開いているボトムシートを静かに閉じる（画面遷移時などの後始末用） */
+export function dismissBottomSheet() {
+  if (typeof activeSheetClose === "function") {
+    const fn = activeSheetClose;
+    activeSheetClose = null;
+    fn({ silent: true });
+  }
+}
+
+/** 下から出るボトムシート。{ el, panel, close } を返す */
+export function bottomSheet({ title, body, actions, onClose, noAnim = false, ariaLabel } = {}) {
+  dismissBottomSheet();
+
+  let closed = false;
+  const close = ({ silent = false } = {}) => {
+    if (closed) return;
+    closed = true;
+    document.removeEventListener("keydown", onKey);
+    document.documentElement.classList.remove("sheet-open");
+    document.body.classList.remove("sheet-open");
+    overlay.remove();
+    if (activeSheetClose === close) activeSheetClose = null;
+    if (!silent && typeof onClose === "function") onClose();
+  };
+
+  const onKey = (e) => {
+    if (e.key !== "Escape") return;
+    if (document.querySelector(".overlay")) return; // 上に確認ダイアログが開いているときは閉じない
+    e.preventDefault();
+    close();
+  };
+
+  const panel = h("div", { class: "sheet-panel" },
+    h("div", { class: "sheet-handle", "aria-hidden": "true" }, h("span", {})),
+    hasContent(title) ? h("div", { class: "sheet-head" }, title) : null,
+    hasContent(body) ? h("div", { class: "sheet-body" }, body) : null,
+    hasContent(actions) ? h("div", { class: "sheet-actions" }, actions) : null);
+
+  const overlay = h("div", {
+    class: "sheet-overlay" + (noAnim ? " no-anim" : ""),
+    role: "dialog",
+    "aria-modal": "true",
+    "aria-label": ariaLabel,
+    onclick: (e) => {
+      if (e.target === overlay) close();
+    },
+  }, panel);
+
+  activeSheetClose = close;
+  document.documentElement.classList.add("sheet-open");
+  document.body.classList.add("sheet-open");
+  document.addEventListener("keydown", onKey);
+  document.body.append(overlay);
+
+  return { el: overlay, panel, close };
+}
