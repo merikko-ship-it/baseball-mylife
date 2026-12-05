@@ -1321,7 +1321,7 @@ export const CONFIG = {
       { id: "legendNote", name: "伝説の練習ノート", svgId: "legendNote", emoji: "📓", desc: "秘境の特訓で使うと成功率が95%になる（使うとなくなる・1冊まで）", source: "先輩の最後の教え・ウインターリーグの大活躍", consumable: true, effect: { mountainCampSuccess: true } },
       { id: "captainBand", name: "主将の腕章", svgId: "captain", emoji: "🎖️", desc: "監督の信頼度が下がるときの幅 ×0.8", source: "キャプテンに任命されたとき", effect: { trustLossMul: 0.8 } },
       { id: "intlMedal", name: "代表の金メダル", svgId: "intl-goldMedal", emoji: "🥇", desc: "やる気が下がる速さ ×0.8", source: "国際大会で優勝したとき", effect: { motivationDropMul: 0.8 } },
-      { id: "championRing", name: "日本一のリング", svgId: null, emoji: "💍", desc: "練習の伸び ×1.02", source: "ポストシーズンで優勝したとき（1つ目だけ）", effect: { growthMul: 1.02 } },
+      { id: "championRing", name: "日本一のリング", svgId: "ring-3", emoji: "💍", desc: "練習の伸び ×1.02", source: "ポストシーズンで優勝したとき（1つ目だけ）", effect: { growthMul: 1.02 } },
       { id: "rookieBall", name: "初ヒットのボール", svgId: "milestoneBall", svgNumber: 1, emoji: "⚾", desc: "一軍で初安打（投手は初勝利か初セーブ）を記念した思い出の品", source: "一軍で初安打（投手は初勝利か初セーブ）のとき", effect: {} },
     ],
     consumables: [
