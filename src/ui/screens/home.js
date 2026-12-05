@@ -634,6 +634,9 @@ export function actionsScreen(app) {
     tiles.append(b);
   }
   refreshTilePreview();
+  // 選べる行動が1つだけ（ウインターリーグ中・ケガ中など）なら、画面を出したあとにシートを開く（2026-12-05 Claude）
+  const onlyOk = [...tiles.children].filter((t) => !t.disabled);
+  if (onlyOk.length === 1) setTimeout(() => { if (onlyOk[0].isConnected) onlyOk[0].click(); }, 0);
 
   const fat = Math.round(life.fatigue);
   return {
