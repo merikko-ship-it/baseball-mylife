@@ -169,9 +169,12 @@ export function practiceWeek(p, rng, o, cfg = CONFIG) {
     }
     // 大成功・ひらめきで特殊能力のきっかけ。今の上限に届いた能力の練習は、ふだんでもきっかけになることがある
     rep.atCap = a.grows !== "winter" && keys.length > 0 && keys.every((k) => atCap(p, k, cfg));
-    const insight = !great && keys.length > 0 && rng.chance(probs.gold);
+    // きっかけは、今までのスロットの金・虹と同じ確率で引く（覚える特殊能力の数を変えないため。大成功とは別。2026-12-05 Claude）
+    const u = keys.length > 0 ? rng.next() : 1;
+    const cueTier = u < probs.rainbow ? "rainbow" : u < probs.rainbow + probs.gold ? "gold" : "normal";
+    const insight = cueTier !== "normal";
     rep.great = great;
-    rep.skillEvents = practiceCue(p, rng, keys, { great, insight, atCap: rep.atCap }, cfg);
+    rep.skillEvents = practiceCue(p, rng, keys, { great: cueTier === "rainbow", insight: cueTier === "gold", atCap: rep.atCap }, cfg);
     rep.insight = insight && rep.skillEvents.length > 0;
     if (rep.atCap) rep.capOpening = keys.some((k) => p.pot[k] - p.ab[k] > 0.5); // まだ本当の上限ではない
     const L = life.practiceLog || (life.practiceLog = { count: 0, great: 0, insight: 0, teach: 0 });
