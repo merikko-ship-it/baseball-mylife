@@ -5,7 +5,7 @@ import { Rng } from "../core/rng.js";
 import { lookOf, normalizeLook } from "../core/look.js";
 import { presidentOf } from "../core/hero/president.js";
 import { sceneSvg, poseSvg } from "./svg/index.js";
-import { teamArt, toSvgLook, expressionOf } from "./svgBridge.js";
+import { teamArt, toSvgLook, expressionOf, renderMascotSvg } from "./svgBridge.js";
 import { avatarSvg, numberOf } from "./avatar.js";
 import { personSvg } from "./people.js";
 import { appeared } from "./format.js";
@@ -86,48 +86,80 @@ export function heroPose(hero, poseId, opts = {}) {
   return wrap;
 }
 
-function normalizeSlots(people, pose, hero, teamId) {
-  const list = [];
-  if (Array.isArray(people)) {
-    for (const item of people) {
-      if (!item) continue;
-      if (typeof Node !== "undefined" && item instanceof Node) {
-        list.push({ el: item, isPose: item.classList?.contains("hero-pose") || false });
-        continue;
-      }
-      if (typeof item === "string") {
-        list.push({ svg: item, isPose: false });
-        continue;
-      }
-      list.push(item);
+function resolveMascotSvg(spec, fallbackTeamId, defaultCfg) {
+  const mTeamId = spec?.opts?.teamId ?? spec?.teamId ?? fallbackTeamId;
+  const pose = spec?.opts?.pose ?? spec?.pose ?? "normal";
+  const seed = spec?.opts?.seed ?? spec?.seed;
+  const cfg = spec?.opts?.cfg ?? spec?.cfg ?? defaultCfg;
+  return renderMascotSvg(mTeamId, { pose, size: 120, seed, cfg });
+}
+
+function normalizeSlots(people, pose, hero, teamId, mascot = null, defaultCfg = CONFIG) {
+  const mainList = [];
+  const cornerList = [];
+  const pushItem = (item) => {
+    if (!item) return;
+    if (typeof Node !== "undefined" && item instanceof Node) {
+      mainList.push({ el: item, isPose: item.classList?.contains("hero-pose") || false, isMascot: item.classList?.contains("mascot-icon") || false });
+      return;
     }
+    if (typeof item === "string") {
+      mainList.push({ svg: item, isPose: false, isMascot: false });
+      return;
+    }
+    if (item.kind === "mascot") {
+      const svg = resolveMascotSvg(item, teamId, defaultCfg);
+      if (!svg) return;
+      const resolved = { ...item, svg, isMascot: true, isPose: false };
+      if (item.pos === "corner-br") cornerList.push({ pos: "corner-br", svg, isMascot: true, isPose: false });
+      else mainList.push(resolved);
+      return;
+    }
+    if (item.pos === "corner-br") {
+      cornerList.push(item);
+      return;
+    }
+    mainList.push(item);
+  };
+
+  if (Array.isArray(people)) {
+    for (const item of people) pushItem(item);
   }
   if (pose) {
     if (typeof pose === "string") {
-      list.push({ poseId: pose, hero });
+      mainList.push({ poseId: pose, hero });
     } else if (typeof Node !== "undefined" && pose instanceof Node) {
-      list.push({ el: pose, isPose: true });
+      mainList.push({ el: pose, isPose: true });
     } else if (typeof pose === "object") {
-      list.push({ ...pose, poseId: pose.poseId || pose.id || "standing", hero: pose.hero || hero });
+      mainList.push({ ...pose, poseId: pose.poseId || pose.id || "standing", hero: pose.hero || hero });
+    }
+  }
+  if (mascot) {
+    const mSpec = typeof mascot === "object" ? mascot : { pose: typeof mascot === "string" ? mascot : "normal" };
+    const svg = resolveMascotSvg(mSpec, teamId, defaultCfg);
+    if (svg) {
+      const mPos = mSpec.pos === "left" || mSpec.pos === "center" || mSpec.pos === "right" || mSpec.pos === "corner-br" ? mSpec.pos : "corner-br";
+      const entry = { pos: mPos, svg, isMascot: true, isPose: false };
+      if (mPos === "corner-br") cornerList.push(entry);
+      else mainList.push(entry);
     }
   }
 
-  const trimmed = list.slice(0, 3);
+  const trimmed = mainList.slice(0, 3);
   const autoPos = trimmed.length === 1 ? ["center"] : trimmed.length === 2 ? ["left", "right"] : ["left", "center", "right"];
 
-  return trimmed.map((item, idx) => {
-    const pos = item.pos === "left" || item.pos === "center" || item.pos === "right" ? item.pos : autoPos[idx];
+  const resolveSlot = (item, pos) => {
     if (item.el) {
-      return { pos, el: item.el, isPose: Boolean(item.isPose) };
+      return { pos, el: item.el, isPose: Boolean(item.isPose), isMascot: Boolean(item.isMascot) };
     }
     if (item.svg) {
-      return { pos, svg: item.svg, isPose: Boolean(item.isPose) };
+      return { pos, svg: item.svg, isPose: Boolean(item.isPose), isMascot: Boolean(item.isMascot) };
     }
     if (item.poseId || item.pose) {
       const pSpec = typeof item.pose === "object" ? item.pose : item;
       const pid = pSpec.poseId || pSpec.id || (typeof item.pose === "string" ? item.pose : "standing");
       const hObj = pSpec.hero || item.hero || hero;
-      return { pos, svg: heroPoseSvg(hObj, pid, { teamId, ...pSpec }), isPose: true };
+      return { pos, svg: heroPoseSvg(hObj, pid, { teamId, ...pSpec }), isPose: true, isMascot: false };
     }
     if (item.kind === "player" || item.kind === "hero") {
       const pl = item.player || hero || { id: 0, teamId };
@@ -135,6 +167,7 @@ function normalizeSlots(people, pose, hero, teamId) {
         pos,
         svg: avatarSvg(pl, { size: 120, bg: false, blink: false, ...(item.opts || {}) }),
         isPose: false,
+        isMascot: false,
       };
     }
     if (item.kind) {
@@ -142,16 +175,26 @@ function normalizeSlots(people, pose, hero, teamId) {
         pos,
         svg: personSvg(item.kind, { size: 120, bg: false, blink: false, teamId, ...(item.opts || {}) }),
         isPose: false,
+        isMascot: false,
       };
     }
-    return { pos, svg: "", isPose: false };
-  }).filter((s) => s.el || s.svg);
+    return { pos, svg: "", isPose: false, isMascot: false };
+  };
+
+  const out = trimmed.map((item, idx) => {
+    const pos = item.pos === "left" || item.pos === "center" || item.pos === "right" ? item.pos : autoPos[idx];
+    return resolveSlot(item, pos);
+  });
+  for (const c of cornerList) {
+    out.push(resolveSlot(c, "corner-br"));
+  }
+  return out.filter((s) => s.el || s.svg);
 }
 
 function buildSceneBg(opts = {}) {
   const sceneId = opts.sceneId || "managerRoom";
   const time = VALID_TIMES.has(opts.time) ? opts.time : "day";
-  const art = teamArt(opts.teamId);
+  const art = teamArt(opts.teamId, opts.cfg || CONFIG);
   const apiOpts = {
     time,
     color: opts.color || art.color,
@@ -175,10 +218,10 @@ function stageClassName(opts = {}) {
 /** 16:9 場面の挿絵 HTML 文字列を返す（DOM 不使用） */
 export function sceneViewHtml(opts = {}) {
   const bgSvg = buildSceneBg(opts);
-  const slots = normalizeSlots(opts.people, opts.pose, opts.hero, opts.teamId);
+  const slots = normalizeSlots(opts.people, opts.pose, opts.hero, opts.teamId, opts.mascot, opts.cfg || CONFIG);
   const slotsHtml = slots.map((s) => {
     const inner = s.svg || s.el?.outerHTML || "";
-    const kindCls = s.isPose ? "is-pose" : "is-face";
+    const kindCls = s.isPose ? "is-pose" : s.isMascot ? "is-mascot" : "is-face";
     return `<div class="scene-slot pos-${s.pos} ${kindCls}">${inner}</div>`;
   }).join("");
   const capHtml = opts.caption ? `<div class="scene-caption">${escHtml(opts.caption)}</div>` : "";
@@ -197,14 +240,15 @@ export function sceneView(opts = {}) {
     return sceneViewHtml(opts);
   }
   const bgSvg = buildSceneBg(opts);
-  const slots = normalizeSlots(opts.people, opts.pose, opts.hero, opts.teamId);
+  const slots = normalizeSlots(opts.people, opts.pose, opts.hero, opts.teamId, opts.mascot, opts.cfg || CONFIG);
 
   const bgEl = h("div", { class: "scene-bg", "aria-hidden": "true" });
   bgEl.innerHTML = bgSvg;
 
   const layerEl = h("div", { class: "scene-layer", "aria-hidden": "true" });
   for (const s of slots) {
-    const slotEl = h("div", { class: `scene-slot pos-${s.pos} ${s.isPose ? "is-pose" : "is-face"}` });
+    const kindCls = s.isPose ? "is-pose" : s.isMascot ? "is-mascot" : "is-face";
+    const slotEl = h("div", { class: `scene-slot pos-${s.pos} ${kindCls}` });
     if (s.el) slotEl.append(s.el);
     else slotEl.innerHTML = s.svg;
     layerEl.append(slotEl);
@@ -376,6 +420,16 @@ export function pickWeekScene(G, s, p) {
   const news = Array.isArray(s.news) ? s.news : [];
   const time = sceneTime(s.week);
   const findIdx = (pred) => news.findIndex(pred);
+  let phId = null;
+  let weekInPhase = -1;
+  try {
+    const wInfo = weekInfo(s.week);
+    phId = wInfo.phase?.id || null;
+    weekInPhase = wInfo.weekInPhase ?? -1;
+  } catch {
+    phId = null;
+    weekInPhase = -1;
+  }
 
   // 1. ケガをした週
   const injuryIdx = findIdx((n) => n.type === "injury");
@@ -410,6 +464,22 @@ export function pickWeekScene(G, s, p) {
     };
   }
 
+  // 2.5 優勝（日本一・リーグ優勝）
+  const isJapanChamp = phId === "postseason" && weekInPhase === 1 && G?.L?.post?.done && G.L.post.champion === p.teamId;
+  const isLeagueChamp = phId === "postseason" && weekInPhase === 0 && Array.isArray(G?.L?.awards?.champions) && G.L.awards.champions.includes(p.teamId);
+  if (isJapanChamp || isLeagueChamp) {
+    return {
+      target: "action",
+      sceneOpts: {
+        sceneId: "allStar",
+        time: "night",
+        teamId: p.teamId,
+        people: [{ pos: "center", kind: "hero", player: p, opts: { condition: 4 } }],
+        mascot: { teamId: p.teamId, pose: "cheer", pos: "corner-br" },
+      },
+    };
+  }
+
   // 3. オールスター
   const allStarIdx = findIdx((n) => n.type === "allStar");
   if (allStarIdx >= 0 || appeared(s.perf?.allStar)) {
@@ -421,7 +491,10 @@ export function pickWeekScene(G, s, p) {
         sceneId: "allStar",
         time: "night",
         teamId: p.teamId,
-        people: [{ kind: "hero", player: p, opts: { condition: 4 } }],
+        people: [
+          { kind: "hero", player: p, opts: { condition: 4 } },
+          { kind: "mascot", opts: { teamId: p.teamId, pose: "wave" } },
+        ],
       },
     };
   }
@@ -599,6 +672,27 @@ export function pickWeekScene(G, s, p) {
     };
   }
 
+  // 11.5 オフのファン感謝デー（ファンに関わるできごとがあればそこに出す）
+  if (phId === "offseason") {
+    const fansIdx = findIdx((n) => n.type === "fans");
+    if (fansIdx >= 0) {
+      return {
+        target: "news",
+        newsIndex: fansIdx,
+        newsItem: news[fansIdx],
+        sceneOpts: {
+          sceneId: "fanDay",
+          time: "day",
+          teamId: p.teamId,
+          people: [
+            { kind: "hero", player: p, opts: { condition: 3 } },
+            { kind: "mascot", opts: { teamId: p.teamId, pose: "cheer" } },
+          ],
+        },
+      };
+    }
+  }
+
   // 12. その週の行動（上に該当なしの場合のみ）
   if (rep.action === "care") {
     const injured = Boolean(p.life?.injury);
@@ -707,8 +801,6 @@ export function pickWeekScene(G, s, p) {
     };
   }
 
-  let phId = null;
-  try { phId = weekInfo(s.week).phase.id; } catch { phId = null; }
   if (phId === "selfTraining" && p.life?.camp && p.life.camp.id !== "home") {
     const camp = p.life.camp;
     const starPlayer = camp.star && G?.L?.players ? G.L.players[camp.star.id] : null;
@@ -725,6 +817,22 @@ export function pickWeekScene(G, s, p) {
         time: "day",
         teamId: p.teamId,
         people,
+      },
+    };
+  }
+
+  // 13. オフ最初の週で他のできごとがなければ、ファン感謝デーを週のまとめに小さく出す
+  if (phId === "offseason" && weekInPhase === 0) {
+    return {
+      target: "fanDay",
+      sceneOpts: {
+        sceneId: "fanDay",
+        time: "day",
+        teamId: p.teamId,
+        people: [
+          { kind: "hero", player: p, opts: { condition: 3 } },
+          { kind: "mascot", opts: { teamId: p.teamId, pose: "cheer" } },
+        ],
       },
     };
   }

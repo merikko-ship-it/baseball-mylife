@@ -3,12 +3,14 @@ import { CONFIG } from "../src/core/config.js";
 import { CATEGORIES } from "../src/core/league/season.js";
 import { avatarSvg } from "../src/ui/avatar.js";
 import { personSvg } from "../src/ui/people.js";
-import { ACTION_ICON, NEWS_ICON } from "../src/ui/format.js";
+import { ACTION_ICON, NEWS_ICON, mascotName, mascotIcon } from "../src/ui/format.js";
 import {
   DEFAULT_TEAM_ART,
   ACTION_SVG_MAP,
   TITLE_ITEM_MAP,
   teamArt,
+  teamMascot,
+  renderMascotSvg,
   toSvgLook,
   expressionOf,
   toStaffVariant,
@@ -240,6 +242,66 @@ export const tests = {
   "NEWS_ICONは絵文字のままでSVGに変わっていない": () => {
     for (const [k, v] of Object.entries(NEWS_ICON)) {
       ok(typeof v === "string" && v.length > 0 && !v.includes("<svg"), `NEWS_ICON[${k}] が変わっている`);
+    }
+  },
+
+  "12球団すべてにmascot・mascotNameがあり、SVG生成とmascot欠損時の非表示が正しい": () => {
+    const names = new Set();
+    const ids = new Set();
+    for (const t of CONFIG.teams) {
+      const m = teamMascot(t.id);
+      ok(m && typeof m.motif === "string" && m.motif.length > 0, `team ${t.id} に mascot がない`);
+      ok(m && typeof m.name === "string" && m.name.length > 0, `team ${t.id} に mascotName がない`);
+      ok(!names.has(m.name), `mascotName が重複: ${m.name}`);
+      names.add(m.name);
+      equal(mascotName(t.id), m.name);
+
+      for (const pose of ["normal", "cheer", "wave"]) {
+        const svg = renderMascotSvg(t.id, { pose, size: 36 });
+        ok(svg.startsWith("<svg") && svg.includes('viewBox="0 0 200 200"') && svg.endsWith("</svg>"), `team ${t.id} (${pose}) のマスコットSVGが不正`);
+        for (const match of svg.matchAll(/\bid="([^"]+)"/g)) {
+          ok(!ids.has(match[1]), `マスコットSVGでID重複: ${match[1]}`);
+          ids.add(match[1]);
+        }
+        for (const teamCfg of CONFIG.teams) {
+          ok(!svg.includes(teamCfg.city) && !svg.includes(teamCfg.nickname), `マスコットSVGに球団名(${teamCfg.city}${teamCfg.nickname})が入った`);
+          ok(!svg.includes(teamCfg.mascotName), `マスコットSVGにマスコット名(${teamCfg.mascotName})が入った`);
+        }
+      }
+    }
+
+    // 実在データ等で mascot がないとき・範囲外チームIDのときは出さない
+    const realCfg = {
+      teams: [
+        { id: 0, color: "#112233", ink: "#ffffff", letter: "A" },
+        { id: 1, color: "#445566", ink: "#ffffff", letter: "B", mascot: "" },
+      ],
+    };
+    equal(teamMascot(0, realCfg), null);
+    equal(teamMascot(1, realCfg), null);
+    equal(teamMascot(999), null);
+    equal(renderMascotSvg(0, { cfg: realCfg }), "");
+    equal(renderMascotSvg(1, { cfg: realCfg }), "");
+    equal(renderMascotSvg(999), "");
+    equal(mascotName(0, realCfg), "");
+
+    const prevDoc = globalThis.document;
+    globalThis.document = {
+      createElement: () => ({
+        className: "",
+        attrs: {},
+        innerHTML: "",
+        setAttribute(k, v) { this.attrs[k] = String(v); },
+      }),
+    };
+    try {
+      const iconOk = mascotIcon(0, 24);
+      ok(iconOk && iconOk.innerHTML.includes("<svg"), "mascotIcon(0) が SVG 要素を返さない");
+      equal(mascotIcon(0, 24, { cfg: realCfg }), null);
+      equal(mascotIcon(999, 24), null);
+    } finally {
+      if (prevDoc === undefined) delete globalThis.document;
+      else globalThis.document = prevDoc;
     }
   },
 };

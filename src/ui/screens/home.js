@@ -6,7 +6,7 @@ import { weekInfo, weekLabel } from "../../core/calendar.js";
 import { heroOf, weekPlan, expectedGain, matesCandidates, mateMatchForAction } from "../../core/career.js";
 import { availableActions, needsConfirm, isPractice } from "../../core/hero/week.js";
 import { shouldRemindExport } from "../storage.js";
-import { abilityName, abil, rank, statusName, conditionName, team, money, fatigueWord, batLine, shortLine, ACTION_ICON, ACTION_SHORT, CONDITION_ICON, STATUS_ICON, actionIcon, itemIcon } from "../format.js";
+import { abilityName, abil, rank, statusName, conditionName, team, mascotIcon, money, fatigueWord, batLine, shortLine, ACTION_ICON, ACTION_SHORT, CONDITION_ICON, STATUS_ICON, actionIcon, itemIcon } from "../format.js";
 import { avatar, numberOf } from "../avatar.js";
 import { personFace } from "../people.js";
 import { sceneView, talk, campSceneId } from "../scene.js";
@@ -340,7 +340,7 @@ export function homeScreen(app) {
         p.name,
         p.captain || life.captain ? itemIcon("captain", 20, { teamId: p.teamId, ariaLabel: "キャプテン", decorative: false }) : null,
         h("span", { class: "hero-num" }, `#${numberOf(p)}`)),
-      h("div", { class: "muted small" }, `${team(p.teamId)}・${p.pos}・${p.age}歳`),
+      h("div", { class: "muted small team-info-line" }, mascotIcon(p.teamId, 24), h("span", {}, `${team(p.teamId)}・${p.pos}・${p.age}歳`)),
       h("div", { class: "row", style: "margin-top:4px;gap:4px" },
         h("span", { class: "chip" }, `${STATUS_ICON[life.status]} ${statusLabel(p)}`),
         h("span", { class: `chip ${COND_CHIP[life.condition]}` }, `${CONDITION_ICON[life.condition]} ${conditionName(life.condition)}`),

@@ -1,6 +1,6 @@
 // ゲームのデータ（config / look）と SVG ジェネレーター（src/ui/svg）の橋渡し。DOM 不使用
 import { CONFIG } from "../core/config.js";
-import { itemSvg as apiItemSvg } from "./svg/index.js";
+import { itemSvg as apiItemSvg, mascotSvg as apiMascotSvg } from "./svg/index.js";
 
 export const DEFAULT_TEAM_ART = { color: "#1f4a72", ink: "#ffffff", letter: "" };
 
@@ -40,6 +40,33 @@ export function teamArt(teamId, cfg = CONFIG) {
     ink: t.ink || DEFAULT_TEAM_ART.ink,
     letter: typeof t.letter === "string" ? t.letter : "",
   };
+}
+
+/** 球団のマスコット情報（motif・mascotName）。実在データ等で mascot がなければ null */
+export function teamMascot(teamId, cfg = CONFIG) {
+  const t = cfg.teams?.[teamId];
+  if (!t || typeof t.mascot !== "string") return null;
+  const motif = t.mascot.trim();
+  if (!motif) return null;
+  const name = typeof t.mascotName === "string" ? t.mascotName.trim() : "";
+  return { motif, name };
+}
+
+/** 球団マスコットの SVG 文字列を返す（mascot がなければ空文字） */
+export function renderMascotSvg(teamId, { pose = "normal", size = 48, seed, cfg = CONFIG, ariaLabel = "", decorative = true } = {}) {
+  const m = teamMascot(teamId, cfg);
+  if (!m) return "";
+  const art = teamArt(teamId, cfg);
+  const safePose = pose === "cheer" || pose === "wave" ? pose : "normal";
+  const raw = apiMascotSvg({
+    motif: m.motif,
+    color: art.color,
+    ink: art.ink,
+    letter: art.letter,
+    pose: safePose,
+    seed: seed ?? `mascot-${teamId}-${m.motif}-${safePose}`,
+  });
+  return finalizeItemSvg(raw, { size, ariaLabel, decorative });
 }
 
 /** ゲームの外見（look.js の形）を SVG API の引数（gender・skinTone・hairColor・look）へ変換する */

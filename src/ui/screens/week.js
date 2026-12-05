@@ -12,7 +12,7 @@ import {
 import { CONFIG } from "../../core/config.js";
 import { weekLabel } from "../../core/calendar.js";
 import { heroOf, startWeek, nextGame, finishWeek, weekIsWatchable, chooseRetire } from "../../core/career.js";
-import { abilityName, rank, statusName, conditionName, team, teamShort, gameLine, batLine, shortLine, leagueName, f3, money, appeared, isPitchStats, actionIcon, titleIcon, CONDITION_ICON, STATUS_ICON, NEWS_ICON } from "../format.js";
+import { abilityName, rank, statusName, conditionName, team, teamShort, mascotName, mascotIcon, gameLine, batLine, shortLine, leagueName, f3, money, appeared, isPitchStats, actionIcon, titleIcon, CONDITION_ICON, STATUS_ICON, NEWS_ICON } from "../format.js";
 import { avatar } from "../avatar.js";
 import { personFace } from "../people.js";
 import { duelCard } from "./rivals.js";
@@ -278,22 +278,56 @@ export function gamesScreen(app) {
   if (kind === "allStar") {
     const g = played[0];
     const fast = app.S.settings.speed === "fast";
+    const mName = mascotName(p.teamId);
     body.push(card("オールスター",
       g.picked ? sceneView({
         sceneId: "allStar",
         time: "night",
         teamId: p.teamId,
-        people: [{ kind: "hero", player: p, opts: { condition: 4 } }],
+        people: [
+          { kind: "hero", player: p, opts: { condition: 4 } },
+          { kind: "mascot", opts: { teamId: p.teamId, pose: "wave" } },
+        ],
         fast,
         compact: true,
       }) : null,
-      h("p", {}, g.picked ? `オールスターに選ばれた！ ${gameLine(g.heroLine)}` : "今年は選ばれなかった。")));
+      h("p", {}, g.picked
+        ? `オールスターに選ばれた！${mName ? `（${mName}も応援に駆けつけた）` : ""} ${gameLine(g.heroLine)}`
+        : "今年は選ばれなかった。")));
   } else if (kind === "postseason") {
     const g = played[0];
+    const fast = app.S.settings.speed === "fast";
     if (!g.games.length) body.push(card("ポストシーズン", h("p", {}, `${team(p.teamId)}は出場していない。`)));
     else body.push(postList(G, g.games));
     const post = G.L.post;
-    if (post && post.done) body.push(card("日本一", h("p", {}, `${team(post.champion)}が日本一！`)));
+    if (post && post.done) {
+      const champId = post.champion;
+      const mName = mascotName(champId);
+      body.push(card("日本一",
+        sceneView({
+          sceneId: "allStar",
+          time: "night",
+          teamId: champId,
+          people: champId === p.teamId ? [{ pos: "center", kind: "hero", player: p, opts: { condition: 4 } }] : [],
+          mascot: { teamId: champId, pose: "cheer", pos: "corner-br" },
+          fast,
+          compact: true,
+        }),
+        h("p", {}, `${team(champId)}が日本一！${mName ? `（マスコット：${mName}）` : ""}`)));
+    } else if (Array.isArray(G.L.awards?.champions) && G.L.awards.champions.includes(p.teamId)) {
+      const mName = mascotName(p.teamId);
+      body.push(card("リーグ優勝",
+        sceneView({
+          sceneId: "allStar",
+          time: "night",
+          teamId: p.teamId,
+          people: [{ pos: "center", kind: "hero", player: p, opts: { condition: 4 } }],
+          mascot: { teamId: p.teamId, pose: "cheer", pos: "corner-br" },
+          fast,
+          compact: true,
+        }),
+        h("p", {}, `${team(p.teamId)}がリーグ優勝！${mName ? `（マスコット：${mName}）` : ""}`)));
+    }
     const line = G.ws.perf.post;
     if (appeared(line)) body.push(card("ポストシーズンの成績", h("p", {}, gameLine(line))));
   } else {
@@ -449,6 +483,14 @@ export function summaryScreen(app) {
       : rep.cost ? h("p", { class: "muted small" }, `${rep.cost}万円 使った`) : null,
     perfRows.length ? h("dl", { class: "kv", style: "margin-top:4px" }, perfRows) : null);
   body.push(perfCard);
+  if (weekScene && weekScene.target === "fanDay") {
+    const mName = mascotName(p.teamId);
+    body.push(card("🎉 ファン感謝デー",
+      sceneView({ ...weekScene.sceneOpts, fast, compact: true }),
+      h("p", { class: "small", style: "margin:0" }, mName
+        ? `${teamShort(p.teamId)}のファン感謝デー！マスコットの${mName}と一緒にファンとふれあった。`
+        : `${teamShort(p.teamId)}のファン感謝デー！ファンとふれあった。`)));
+  }
   if (!flow.practiceCutinShown) {
     const cutins = collectPracticeCutins(rep, G);
     if (cutins.length) {
@@ -628,8 +670,14 @@ export function yearEndScreen(app) {
     y.standings && !decision && !G.retired ? h("table", { class: "table" },
       h("thead", {}, h("tr", {}, h("th", {}, "球団"), h("th", {}, "勝"), h("th", {}, "負"), h("th", {}, "分"))),
       h("tbody", {}, y.standings[lg].map((x, i) => h("tr", { class: x.teamId === p.teamId ? "me" : "" },
-        h("td", {}, `${i + 1} ${teamShort(x.teamId)}`), h("td", {}, x.w), h("td", {}, x.l), h("td", {}, x.t))))) : null,
-    y.seriesWinner !== null ? h("p", { class: "small", style: "margin:6px 0 0" }, `👑 日本一：${team(y.seriesWinner)}`) : null,
+        h("td", {}, h("span", { class: "team-cell" }, h("span", { class: "rank-no" }, `${i + 1}`), mascotIcon(x.teamId, 24), h("span", {}, teamShort(x.teamId)))),
+        h("td", {}, x.w), h("td", {}, x.l), h("td", {}, x.t))))) : null,
+    y.seriesWinner !== null ? (() => {
+      const mName = mascotName(y.seriesWinner);
+      return h("p", { class: "small team-cell", style: "margin:6px 0 0" },
+        mascotIcon(y.seriesWinner, 24, { pose: "cheer" }),
+        h("span", {}, `👑 日本一：${team(y.seriesWinner)}${mName ? `（${mName}）` : ""}`));
+    })() : null,
     awardNodes.length ? h("div", { class: "title-badges compact", style: "margin-top:6px" }, awardNodes) : null));
 
   const offerOpen = y.retire && y.retire.type === "offer" && !G.retired;

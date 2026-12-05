@@ -8,7 +8,7 @@ import { standings, leaders, CATEGORIES } from "../../core/league/season.js";
 import { addStats, blankBatting, blankPitching } from "../../core/league/stats.js";
 import { validateRosterPack, applyRosterPack, clearRosterPack, getActiveRoster, rosterSummary } from "../../core/roster.js";
 import { saveCustomRoster, deleteCustomRoster } from "../storage.js";
-import { team, teamShort, leagueName, avg, obp, ops, f3, eraText, statusName, abilityName, NEWS_ICON, titleIcon, itemIcon } from "../format.js";
+import { team, teamShort, mascotName, mascotIcon, leagueName, avg, obp, ops, f3, eraText, statusName, abilityName, NEWS_ICON, titleIcon, itemIcon } from "../format.js";
 import { careerMilestones } from "../svgBridge.js";
 import { showExport, importDialog } from "./title.js";
 import { skillTable, tendencyTable } from "../skillview.js";
@@ -123,7 +123,8 @@ function standingsView(G, rec = "rec") {
       h("caption", {}, leagueName(lg.id)),
       h("thead", {}, h("tr", {}, ["球団", "勝", "負", "分", "勝率", "差"].map((x) => h("th", {}, x)))),
       h("tbody", {}, st.map((x, i) => h("tr", { class: x.teamId === p.teamId ? "me" : "" },
-        h("td", {}, `${i + 1} ${teamShort(x.teamId)}`), h("td", {}, x.rec.w), h("td", {}, x.rec.l), h("td", {}, x.rec.t),
+        h("td", {}, h("span", { class: "team-cell" }, h("span", { class: "rank-no" }, `${i + 1}`), mascotIcon(x.teamId, 24), h("span", {}, teamShort(x.teamId)))),
+        h("td", {}, x.rec.w), h("td", {}, x.rec.l), h("td", {}, x.rec.t),
         h("td", {}, f3(x.pct)), h("td", {}, i ? x.gb.toFixed(1) : "-")))));
   }));
 }
@@ -227,10 +228,16 @@ function issueFront(G, x) {
       })(),
       h("p", { class: "paper-sub" }, x.sub),
       h("div", { class: "paper-body" }, x.body.map((t) => h("p", {}, t))),
-      h("div", { class: "paper-box" },
-        h("strong", {}, `${p.name}（${teamShort(p.teamId)}）`),
-        x.box.today ? h("div", {}, `今日：${x.box.today}`) : null,
-        h("div", {}, `今季：${x.box.season}`))),
+      (() => {
+        const mEl = mascotIcon(p.teamId, 36, { pose: x.pr <= 2 ? "cheer" : "normal" });
+        const mName = mascotName(p.teamId);
+        return h("div", { class: mEl ? "paper-box has-mascot" : "paper-box" },
+          h("div", { class: "paper-box-main" },
+            h("strong", {}, `${p.name}（${teamShort(p.teamId)}）`),
+            x.box.today ? h("div", {}, `今日：${x.box.today}`) : null,
+            h("div", {}, `今季：${x.box.season}`)),
+          mEl ? h("div", { class: "paper-mascot" }, mEl, mName ? h("span", { class: "paper-mascot-name" }, mName) : null) : null);
+      })()),
   ];
 }
 

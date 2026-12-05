@@ -1259,7 +1259,9 @@ body.sheet-open {
 .scene-slot.pos-center { left: 50%; transform: translateX(-50%); }
 .scene-slot.pos-right { left: 76%; transform: translateX(-50%); }
 .scene-slot.is-face { height: 68%; }
+.scene-slot.is-mascot { height: 70%; }
 .scene-slot.is-pose { height: 84%; bottom: -2%; }
+.scene-slot.pos-corner-br { left: auto; right: 3%; bottom: 2%; transform: none; height: 48%; z-index: 2; }
 .scene-slot svg {
   width: auto;
   height: 100%;
@@ -1339,6 +1341,15 @@ body.sheet-open {
 .welcome-card { padding-bottom: 10px; }
 .welcome-foot { display: flex; justify-content: flex-end; }
 .welcome-foot .btn { width: auto; min-height: 32px; padding: 4px 12px; font-size: 12px; margin: 0; }
+
+/* ---- 球団マスコット表示（T-030） ---- */
+.team-cell { display: inline-flex; align-items: center; gap: 4px; vertical-align: middle; }
+.team-cell .rank-no { min-width: 1.2em; display: inline-block; }
+.team-info-line { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.paper-box.has-mascot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.paper-box-main { flex: 1; min-width: 0; }
+.paper-mascot { flex: none; display: flex; flex-direction: column; align-items: center; gap: 1px; }
+.paper-mascot-name { font-size: 10px; line-height: 1.1; color: var(--muted); white-space: nowrap; }
 
 @media (prefers-reduced-motion: reduce) {
   .scene-stage,

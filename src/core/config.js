@@ -17,20 +17,20 @@ export const CONFIG = {
     { id: 1, name: "紅陽リーグ", reading: "こうよう", short: "紅" },
   ],
   // color：ユニフォームと帽子の色、ink：その上に書く文字の色（どちらもオリジナル）
-  // letter：帽子・ロゴの頭文字、mascot：マスコットのモチーフ（src/ui/svg/API.md の mascotSvg）。名前はマスコットに合わせて 2026-12-05 に変更
+  // letter：帽子・ロゴの頭文字、mascot：マスコットのモチーフ（src/ui/svg/API.md の mascotSvg）、mascotName：オリジナルのマスコット名。名前はマスコットに合わせて 2026-12-05 に変更
   teams: [
-    { id: 0, league: 0, city: "札幌", nickname: "スノーウルヴズ", color: "#0f9b8e", ink: "#ffffff", letter: "W", mascot: "wolf" },
-    { id: 1, league: 0, city: "仙台", nickname: "スタッグス", color: "#7a4a2a", ink: "#f6e7c8", letter: "S", mascot: "deer" },
-    { id: 2, league: 0, city: "新潟", nickname: "スノーベアーズ", color: "#5b7fa6", ink: "#ffffff", letter: "B", mascot: "bear" },
-    { id: 3, league: 0, city: "東京", nickname: "スカイランナーズ", color: "#1e88e5", ink: "#ffffff", letter: "R", mascot: "cloud" },
-    { id: 4, league: 0, city: "横浜", nickname: "ハーバータートルズ", color: "#1b2f5e", ink: "#9fd8f0", letter: "T", mascot: "turtle" },
-    { id: 5, league: 0, city: "静岡", nickname: "フェニックス", color: "#e8590c", ink: "#ffffff", letter: "P", mascot: "bird" },
-    { id: 6, league: 1, city: "名古屋", nickname: "オルカズ", color: "#1f2328", ink: "#ffffff", letter: "O", mascot: "dolphin" },
-    { id: 7, league: 1, city: "大阪", nickname: "ラッキーキャッツ", color: "#f2c230", ink: "#1f2328", letter: "C", mascot: "cat" },
-    { id: 8, league: 1, city: "神戸", nickname: "ラピッドラビッツ", color: "#6d3fc4", ink: "#ffffff", letter: "R", mascot: "rabbit" },
-    { id: 9, league: 1, city: "松山", nickname: "シトラス", color: "#5f9e1f", ink: "#fff7d6", letter: "M", mascot: "fruit" },
-    { id: 10, league: 1, city: "福岡", nickname: "サンブレイズ", color: "#c62828", ink: "#ffffff", letter: "B", mascot: "sun" },
-    { id: 11, league: 1, city: "沖縄", nickname: "マンタレイズ", color: "#d6336c", ink: "#ffffff", letter: "M", mascot: "fish" },
+    { id: 0, league: 0, city: "札幌", nickname: "スノーウルヴズ", color: "#0f9b8e", ink: "#ffffff", letter: "W", mascot: "wolf", mascotName: "ウルポン" },
+    { id: 1, league: 0, city: "仙台", nickname: "スタッグス", color: "#7a4a2a", ink: "#f6e7c8", letter: "S", mascot: "deer", mascotName: "スタックン" },
+    { id: 2, league: 0, city: "新潟", nickname: "スノーベアーズ", color: "#5b7fa6", ink: "#ffffff", letter: "B", mascot: "bear", mascotName: "ベアルン" },
+    { id: 3, league: 0, city: "東京", nickname: "スカイランナーズ", color: "#1e88e5", ink: "#ffffff", letter: "R", mascot: "cloud", mascotName: "モクラン" },
+    { id: 4, league: 0, city: "横浜", nickname: "ハーバータートルズ", color: "#1b2f5e", ink: "#9fd8f0", letter: "T", mascot: "turtle", mascotName: "タートン" },
+    { id: 5, league: 0, city: "静岡", nickname: "フェニックス", color: "#e8590c", ink: "#ffffff", letter: "P", mascot: "bird", mascotName: "フェニッチ" },
+    { id: 6, league: 1, city: "名古屋", nickname: "オルカズ", color: "#1f2328", ink: "#ffffff", letter: "O", mascot: "dolphin", mascotName: "オルピン" },
+    { id: 7, league: 1, city: "大阪", nickname: "ラッキーキャッツ", color: "#f2c230", ink: "#1f2328", letter: "C", mascot: "cat", mascotName: "フクにゃん" },
+    { id: 8, league: 1, city: "神戸", nickname: "ラピッドラビッツ", color: "#6d3fc4", ink: "#ffffff", letter: "R", mascot: "rabbit", mascotName: "ラビタン" },
+    { id: 9, league: 1, city: "松山", nickname: "シトラス", color: "#5f9e1f", ink: "#fff7d6", letter: "M", mascot: "fruit", mascotName: "シトりん" },
+    { id: 10, league: 1, city: "福岡", nickname: "サンブレイズ", color: "#c62828", ink: "#ffffff", letter: "B", mascot: "sun", mascotName: "サンボー" },
+    { id: 11, league: 1, city: "沖縄", nickname: "マンタレイズ", color: "#d6336c", ink: "#ffffff", letter: "M", mascot: "fish", mascotName: "マンティ" },
   ],
 
   positions: ["捕手", "一塁手", "二塁手", "三塁手", "遊撃手", "左翼手", "中堅手", "右翼手"],

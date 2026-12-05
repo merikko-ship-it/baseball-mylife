@@ -8,6 +8,8 @@ import {
   isActionSvg,
   titleItemId,
   renderItemSvg,
+  teamMascot,
+  renderMascotSvg,
 } from "./svgBridge.js";
 
 export const abilityName = (k) => CONFIG.ability.names[k] || CONFIG.league.pitcherNames[k] || k;
@@ -16,6 +18,7 @@ export const conditionName = (i) => CONFIG.condition.levels[i];
 export const team = (id) => teamName(id);
 export const teamShort = (id) => CONFIG.teams[id].nickname;
 export const leagueName = (id) => CONFIG.leagues[id].name;
+export const mascotName = (teamId, cfg = CONFIG) => teamMascot(teamId, cfg)?.name || "";
 
 /** 能力の数字（内部は小数なので切り捨て） */
 export const abil = (v) => Math.floor(v);
@@ -139,6 +142,17 @@ export function titleIcon(name, size = 20, opts = {}) {
   const el = itemIcon(itemId, size, opts);
   el.classList.add("title-icon");
   return el;
+}
+
+/** 球団マスコット SVG を DOM 要素として返す（mascot がなければ null） */
+export function mascotIcon(teamId, size = 24, opts = {}) {
+  const svg = renderMascotSvg(teamId, { ...opts, size });
+  if (!svg) return null;
+  const wrap = document.createElement("span");
+  wrap.className = "item-icon mascot-icon";
+  if (!opts.ariaLabel) wrap.setAttribute("aria-hidden", "true");
+  wrap.innerHTML = svg.trim();
+  return wrap;
 }
 export const ACTION_SHORT = {
   batting: "打撃", slugging: "長打", baserunning: "走塁", defense: "守備", weights: "筋トレ",

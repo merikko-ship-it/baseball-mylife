@@ -197,6 +197,7 @@ const TARGET_SCENES = [
   ["chapel", "normal"],
   ["chapel", "gorgeous"],
   ["nursery", null],
+  ["fanDay", null],
   ["allStar", null],
   ["retireCeremony", "batter"],
   ["retireCeremony", "pitcher"],
@@ -382,8 +383,103 @@ export const tests = {
 
   "style.cssに挿絵と吹き出しのスタイル・16:9・reduced-motion対応がある": () => {
     const css = readFileSync(new URL("../css/style.css", import.meta.url), "utf8");
-    for (const token of [".scene-stage", ".talk-box", ".talk-next", "aspect-ratio: 16 / 9", "prefers-reduced-motion"]) {
+    for (const token of [".scene-stage", ".talk-box", ".talk-next", "aspect-ratio: 16 / 9", "prefers-reduced-motion", ".pos-corner-br", ".paper-mascot", ".team-cell"]) {
       ok(css.includes(token), `css/style.css に ${token} がない`);
     }
+  },
+
+  "球団マスコットがfanDay・allStar・優勝挿絵に描かれ、mascot欠損時は省かれる": () => {
+    const fanHtml = sceneViewHtml({
+      sceneId: "fanDay",
+      time: "day",
+      teamId: 0,
+      people: [
+        { kind: "hero", player: SAMPLE_HERO, opts: { condition: 3 } },
+        { kind: "mascot", opts: { teamId: 0, pose: "cheer" } },
+      ],
+    });
+    ok(fanHtml.includes("pos-left") && fanHtml.includes("pos-right is-mascot"), "fanDay のマスコット配置が不正");
+
+    const asHtml = sceneViewHtml({
+      sceneId: "allStar",
+      time: "night",
+      teamId: 2,
+      people: [
+        { kind: "hero", player: SAMPLE_HERO, opts: { condition: 4 } },
+        { kind: "mascot", opts: { teamId: 2, pose: "wave" } },
+      ],
+    });
+    ok(asHtml.includes("pos-left") && asHtml.includes("pos-right is-mascot"), "allStar のマスコット配置が不正");
+
+    const champHtml = sceneViewHtml({
+      sceneId: "allStar",
+      time: "night",
+      teamId: 5,
+      people: [{ pos: "center", kind: "hero", player: SAMPLE_HERO, opts: { condition: 4 } }],
+      mascot: { teamId: 5, pose: "cheer", pos: "corner-br" },
+    });
+    ok(champHtml.includes("pos-center is-face") && champHtml.includes("pos-corner-br is-mascot"), "優勝挿絵の右下マスコット配置が不正");
+
+    // 実在データ等で mascot がないときはマスコット枠を出さず、残った人物を中央に寄せる
+    const noMascotCfg = { teams: [{ id: 3, color: "#123456", ink: "#ffffff", letter: "X" }] };
+    const noMascotHtml = sceneViewHtml({
+      sceneId: "fanDay",
+      time: "day",
+      teamId: 3,
+      cfg: noMascotCfg,
+      people: [
+        { kind: "hero", player: SAMPLE_HERO },
+        { kind: "mascot", opts: { teamId: 3, pose: "cheer", cfg: noMascotCfg } },
+      ],
+      mascot: { teamId: 3, pose: "cheer", cfg: noMascotCfg },
+    });
+    ok(!noMascotHtml.includes("is-mascot") && !noMascotHtml.includes("pos-corner-br"), "mascot なしなのにマスコット枠が出た");
+    ok(noMascotHtml.includes("pos-center is-face"), "mascot なしのとき主人公が中央にならない");
+  },
+
+  "pickWeekSceneがオフのファン感謝デー・オールスター・リーグ優勝・日本一のマスコット挿絵を選ぶ": () => {
+    const G = {
+      seed: "mascot-scene-seed",
+      L: {
+        players: {},
+        awards: { champions: [SAMPLE_HERO.teamId] },
+        post: { done: true, champion: SAMPLE_HERO.teamId },
+      },
+    };
+    const p = { ...SAMPLE_HERO };
+
+    // オールスターにマスコット wave が入る
+    const as = pickWeekScene(G, { year: 1, week: 20, rep: { action: "batting" }, news: [{ type: "allStar", text: "選ばれた" }], perf: {} }, p);
+    equal(as.sceneOpts.sceneId, "allStar");
+    equal(as.sceneOpts.people[1].kind, "mascot");
+    equal(as.sceneOpts.people[1].opts.pose, "wave");
+
+    // リーグ優勝（postseason 1週目 = week 34）と日本一（2週目 = week 35）
+    const lgChamp = pickWeekScene(G, { year: 1, week: 34, rep: { action: "batting" }, news: [], perf: {} }, p);
+    equal(lgChamp.sceneOpts.sceneId, "allStar");
+    equal(lgChamp.sceneOpts.mascot.pose, "cheer");
+    equal(lgChamp.sceneOpts.mascot.pos, "corner-br");
+
+    const jpChamp = pickWeekScene(G, { year: 1, week: 35, rep: { action: "batting" }, news: [], perf: {} }, p);
+    equal(jpChamp.sceneOpts.sceneId, "allStar");
+    equal(jpChamp.sceneOpts.mascot.pose, "cheer");
+    equal(jpChamp.sceneOpts.mascot.pos, "corner-br");
+
+    // オフのファン関わりできごと
+    const offNews = pickWeekScene(G, { year: 1, week: 39, rep: { action: "rest" }, news: [{ type: "fans", text: "ファンが増えた" }], perf: {} }, p);
+    equal(offNews.target, "news");
+    equal(offNews.sceneOpts.sceneId, "fanDay");
+    equal(offNews.sceneOpts.people[1].kind, "mascot");
+    equal(offNews.sceneOpts.people[1].opts.pose, "cheer");
+
+    // オフ最初の週（week 38）で他のできごとがなければファン感謝デー
+    const offFirst = pickWeekScene(G, { year: 1, week: 38, rep: { action: "rest" }, news: [], perf: {} }, p);
+    equal(offFirst.target, "fanDay");
+    equal(offFirst.sceneOpts.sceneId, "fanDay");
+    equal(offFirst.sceneOpts.people[1].kind, "mascot");
+    equal(offFirst.sceneOpts.people[1].opts.pose, "cheer");
+
+    // オフ2週目（week 39）で何もなければ null
+    equal(pickWeekScene(G, { year: 1, week: 39, rep: { action: "rest" }, news: [], perf: {} }, p), null);
   },
 };
