@@ -104,6 +104,7 @@ export function poseSvg(poseId = 'draftPress', options = {}) {
     hairStyle: look.hairStyle,
     hairColor: look.hairColor,
     eyes: look.eyes,
+    brows: look.brows,
     eyewear: look.eyewear,
     beard: look.beard,
     expression: expr,

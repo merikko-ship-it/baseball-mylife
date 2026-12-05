@@ -27,7 +27,7 @@ import { ok, equal, deepEqual } from "./assert.js";
 const stripIds = (svg) => svg.replace(/id="[^"]+"|url\(#[^)]+\)/g, "X");
 
 export const tests = {
-  "toSvgLookが目の名前・ヒゲ・小物5種・眉除外を正しく変換する": () => {
+  "toSvgLookが目の名前・眉・ヒゲ・小物5種を正しく変換する": () => {
     const male = toSvgLook({
       gender: "male",
       bodyType: "muscular",
@@ -45,10 +45,11 @@ export const tests = {
     equal(male.hairColor, "brown");
     equal(male.look.bodyType, "muscular");
     equal(male.look.hairStyle, "spiky");
-    equal(male.look.eyes, "bright");
-    equal(male.look.beard, "goatee");
+    equal(male.look.eyes, "determined");
+    equal(male.look.beard, "mustache-goatee");
     equal(male.look.eyewear, "cap-goggles");
-    equal("brows" in male.look, false);
+    equal(male.look.brows, "fierce");
+    equal(toSvgLook({}).look.brows, "normal");
     deepEqual(male.look.extras, {
       eyeBlack: true,
       necklace: true,
@@ -70,7 +71,7 @@ export const tests = {
       for (const hs of CONFIG.look.hairStyles[gender]) {
         const res = toSvgLook({ gender, hairStyle: hs.id, beard: "mustache-goatee" });
         equal(res.look.hairStyle, hs.id);
-        equal(res.look.beard, gender === "female" ? "none" : "goatee");
+        equal(res.look.beard, gender === "female" ? "none" : "mustache-goatee");
       }
     }
   },

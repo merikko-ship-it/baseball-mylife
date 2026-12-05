@@ -30,13 +30,14 @@
  * @param {string}         [options.hairColor]       v3キー名('black'〜'navyBlue') または HEX('#4a3222')
  * @param {boolean|string} [options.bg=true]         true:自動丸背景 / false:透過 / '#rrggbb':指定丸背景
  * @param {boolean}        [options.wearCap]         帽子の強制ON/OFF
- * @param {object}         [options.look]            外見詳細（bodyType, hairStyle, eyes, eyewear, beard, extras等）
+ * @param {object}         [options.look]            外見詳細（bodyType, hairStyle, eyes, brows, eyewear, beard, extras等）
  * @returns {string} 純SVG文字列
  */
 
 import {
   INK, HAIR_COLORS, SKIN_TONES, CLOTHING_COLORS, OUTFIT_STYLES,
   CASUAL_OUTFITS, ALL_OUTFITS, MALE_HAIR_STYLES, FEMALE_HAIR_STYLES,
+  EYE_STYLES, BROW_STYLES,
   uid, mulberry32, pick, sanitizeLetter, shadeHex, autoInk,
   normalizeLook, resolveSkin, renderHeadV3,
 } from './svgCore.js';
@@ -455,6 +456,7 @@ export function personSvg(kind = 'player', options = {}) {
     gender: optGender || optLook.gender,
     skinTone: optSkinTone || optLook.skinTone,
     hairColor: optHairColor || optLook.hairColor,
+    brows: options.brows || optLook.brows || optLook.browStyle,
     expression: optExpr || optLook.expression,
     mood: optMood || optLook.mood,
     outfitStyle: optOutfitStyle || optOutfit || optLook.outfitStyle || optLook.outfit,
@@ -467,6 +469,7 @@ export function personSvg(kind = 'player', options = {}) {
   let hairStyle = base.hairStyle;
   let hairColor = base.hairColor;
   let eyes = base.eyes;
+  let brows = base.brows;
   let eyewear = base.eyewear;
   let beard = base.beard;
   let expression = base.expression;
@@ -497,7 +500,8 @@ export function personSvg(kind = 'player', options = {}) {
     beard = 'none';
     eyewear = 'none';
     extras = {};
-    eyes = 'bright';
+    eyes = optLook.eyes || 'bright';
+    brows = options.brows || optLook.brows || 'soft';
     hairStyle = gender === 'female' ? pick(rng, ['bob', 'twintails', 'short-bob', 'ponytail']) : pick(rng, ['short', 'mash', 'spiky']);
     if (ageStage === 'elementary' && gender === 'male' && rng() < 0.45) {
       cap = { color, ink, letter: safeLetter, style: 'baseball' };
@@ -512,6 +516,7 @@ export function personSvg(kind = 'player', options = {}) {
     eyewear = 'none'; // 博士風回避
     extras = {};
     hairStyle = 'short';
+    brows = options.brows || optLook.brows || 'thick';
     cap = { color: '#f8fafc', ink: INK, letter: '', style: 'towel' };
     resolvedVariant = variant || 'hanten';
   } else if (kind === 'coach') {
@@ -526,6 +531,7 @@ export function personSvg(kind = 'player', options = {}) {
     ageStage = 'elder';
     wrinkles = true;
     hairColor = optHairColor || HAIR_COLORS.silver.hex;
+    brows = options.brows || optLook.brows || 'thick';
     beard = gender === 'male' ? 'mustache' : 'none';
     cap = { color, ink, letter: safeLetter, style: 'baseball' };
   } else if (kind === 'foreignRep') {
@@ -591,7 +597,7 @@ export function personSvg(kind = 'player', options = {}) {
   }
 
   const headParts = renderHeadV3({
-    gender, bodyType, skin, hairStyle, hairColor, eyes, eyewear, beard,
+    gender, bodyType, skin, hairStyle, hairColor, eyes, brows, eyewear, beard,
     expression, ageStage, wrinkles, cap, extras, showFx,
   });
 
@@ -636,7 +642,8 @@ export function generatePersonFromSeed(seed = 1, options = {}) {
   const skinTone = rng() < 0.82 ? pick(rng, ['pale', 'light', 'warm', 'tanned']) : pick(rng, Object.keys(SKIN_TONES));
   const hairColor = rng() < 0.72 ? pick(rng, ['black', 'darkBrown', 'brown', 'lightBrown']) : pick(rng, Object.keys(HAIR_COLORS));
   const hairStyle = pick(rng, gender === 'female' ? FEMALE_HAIR_STYLES : MALE_HAIR_STYLES);
-  const eyes = pick(rng, ['normal', 'bright', 'cool', 'gentle', 'closed', 'wink']);
+  const eyes = pick(rng, EYE_STYLES);
+  const brows = pick(rng, gender === 'female' ? ['normal', 'soft', 'normal', 'fierce'] : BROW_STYLES);
   const ageGroup = mode === 'team_off' ? pick(rng, ['rookie', 'prime', 'prime', 'veteran']) : pick(rng, ['rookie', 'prime', 'veteran']);
   const expression = pick(rng, ['normal', 'normal', 'smile', 'blush']);
 
@@ -644,7 +651,7 @@ export function generatePersonFromSeed(seed = 1, options = {}) {
   const outfitStyle = pick(rng, outfitPool);
   const outfitColor = pick(rng, CLOTHING_COLORS);
   const eyewear = rng() < 0.72 ? 'none' : pick(rng, ['round-glasses', 'square-glasses', 'sunglasses']);
-  const beard = (gender === 'male' && ageGroup !== 'rookie' && rng() < 0.35) ? pick(rng, ['stubble', 'mustache', 'goatee', 'full-beard']) : 'none';
+  const beard = (gender === 'male' && ageGroup !== 'rookie' && rng() < 0.35) ? pick(rng, ['stubble', 'mustache', 'goatee', 'mustache-goatee', 'full-beard']) : 'none';
   const extras = {
     earrings: gender === 'female' && rng() < 0.4,
     hairRibbon: gender === 'female' && rng() < 0.25,
@@ -654,7 +661,7 @@ export function generatePersonFromSeed(seed = 1, options = {}) {
   const config = {
     kind: options.kind || (mode === 'team_off' ? 'player' : 'mob'),
     seed,
-    gender, bodyType, skinTone, hairColor, hairStyle, eyes, expression, ageGroup,
+    gender, bodyType, skinTone, hairColor, hairStyle, eyes, brows, expression, ageGroup,
     outfitCategory: 'casual', outfitStyle, outfitColor, wearCap: false,
     capLetter: 'P', teamColor: '#e85d22', eyewear, beard, extras, bgColor: 'auto',
     ...(options.overrides || {}),

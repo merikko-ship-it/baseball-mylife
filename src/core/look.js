@@ -78,7 +78,7 @@ export function normalizeLook(raw, fallback, cfg = CONFIG) {
     hairColor: validId(L.hairColors, src.hairColor, base.hairColor),
     hairStyle: validId(styleList, src.hairStyle, styleFallback),
     eyes: validId(L.eyes, src.eyes, base.eyes),
-    brows: validId(L.brows, src.brows, base.brows),
+    brows: validId(L.brows, src.brows, "normal"), // 眉は 2026-12-05 にジェネレーターが対応。保存された外見に眉がなければ標準に
     beard: gender === "female" ? "none" : validId(L.beards, src.beard, base.beard),
     eyewear: validId(L.eyewears, src.eyewear, base.eyewear),
     gear,

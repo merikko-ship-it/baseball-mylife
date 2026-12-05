@@ -21,10 +21,15 @@ import { personSvg, renderAvatarSVG, generatePersonFromSeed, mascotSvg, poseSvg,
   - `bg`: `true`（自動丸背景） / `false`（透過） / `'#rrggbb'`
   - `skinTone`: `'pale'|'light'|'warm'|'tanned'|'brown'|'deep'` または HEX
   - `hairColor`: `'black'|'darkBrown'|'brown'|'lightBrown'|'blonde'|'ashGray'|'silver'|'wineRed'|'pink'|'navyBlue'` または HEX
-  - `look`: `{ bodyType: 'slim'|'normal'|'muscular'|'chubby', hairStyle, eyes: 'normal'|'bright'|'cool'|'gentle'|'closed'|'wink', eyewear: 'none'|'round-glasses'|'square-glasses'|'sunglasses'|'cap-goggles', beard: 'none'|'stubble'|'mustache'|'goatee'|'full-beard'|'chin', extras: { earrings, hairRibbon, idolHeadset, eyeBlack, necklace, bandage, headband, bubblegum } }`
-  - `hairStyle`（全17種）:
+  - `look`: `{ bodyType: 'slim'|'normal'|'muscular'|'chubby', hairStyle, eyes, brows, eyewear, beard, extras }`
+    - `eyes`（7種）: `'normal' | 'bright' | 'determined' | 'cool' | 'gentle' | 'closed' | 'wink'`（`'determined'`＝熱血つり目）
+    - `brows`（4種）: `'normal' | 'thick' | 'fierce' | 'soft'`（`expression` の `angry`/`sad` 等はこの形をベースに変形）
+    - `eyewear`（5種）: `'none' | 'round-glasses' | 'square-glasses' | 'sunglasses' | 'cap-goggles'`
+    - `beard`（7種）: `'none' | 'stubble' | 'mustache' | 'goatee' | 'mustache-goatee' | 'full-beard' | 'chin'`（`'full-beard'` はもみあげ〜ほお〜あご〜口ヒゲが一続き）
+    - `extras`: `{ earrings, hairRibbon, idolHeadset, eyeBlack, necklace, bandage, headband, bubblegum }`
+  - `hairStyle`（全17種・後ろ髪および別レイヤー前髪（`'long-hair'` / `'afro'` / 女性8種）は縁取りを髪色と同色にして継ぎ目・浮きを解消）:
     - 女8種: `'bob' | 'long-straight' | 'ponytail' | 'twintails' | 'wavy-long' | 'bun' | 'side-tail' | 'short-bob'`
-    - 男9種: `'short' | 'spiky' | 'center-part' | 'mash' | 'slick-back' | 'afro' | 'long-hair' | 'mohawk' | 'buzz'`
+    - 男9種: `'short' | 'spiky' | 'center-part' | 'mash' | 'slick-back' | 'afro' | 'long-hair' | 'mohawk' | 'buzz'`（`buzz` は半透明フィット型、`slick-back` はおでこ出し＆毛流れボリューム型）
   - `variant`:
     - `partner`: `'childhood' | 'announcer' | 'shop' | 'fan' | 'friend'`
     - `staff`: `'nutritionist' | 'trainer' | 'therapist'`
@@ -32,7 +37,7 @@ import { personSvg, renderAvatarSVG, generatePersonFromSeed, mascotSvg, poseSvg,
     - `player`: `'jersey-solid' | 'jersey-stripe' | 'jersey-raglan'` または私服ID（`wearCap: false`）
     - `mob`: `'hoodie'|'tshirt'|'polo'|'knit'|'jacket'|'cardigan'|'onepiece'|'aloha'|'suit'|'office-blazer'|'nurse'|'shop-apron'|'press'|'idol'`
   - `child`: `age` により `0-2(baby)` / `3-6(toddler)` / `7-12(elementary)` / `13-18(teen)` の4段階自動変化。`skinTone` / `hairColor` で親から継承。
-- v3互換エクスポート: `renderAvatarSVG(cfg)`, `generatePersonFromSeed(seed, { mode: 'town'|'team_off'|'women', gender, overrides })`, `HEROINE_PRESETS`, `HAIR_COLORS`, `SKIN_TONES`, `OUTFIT_COLORS`, `OUTFIT_STYLES`, `HAIRSTYLES`
+- v3互換エクスポート: `renderAvatarSVG(cfg)`, `generatePersonFromSeed(seed, { mode: 'town'|'team_off'|'women', gender, overrides })`, `HEROINE_PRESETS`, `HAIR_COLORS`, `SKIN_TONES`, `OUTFIT_COLORS`, `OUTFIT_STYLES`, `HAIRSTYLES`, `EYE_STYLES`, `BROW_STYLES`, `BEARD_STYLES`
 
 ## 2. 球団マスコット `mascotSvg({ motif, color, ink, letter, pose, seed })` (`0 0 200 200`, 透過)
 - `motif`（18種）: `'bird'|'deer'|'bear'|'wolf'|'lion'|'tiger'|'cat'|'dog'|'rabbit'|'fish'|'dolphin'|'crab'|'turtle'|'dragon'|'star'|'sun'|'cloud'|'fruit'`

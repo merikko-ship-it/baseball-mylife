@@ -116,8 +116,9 @@ export const ALL_HAIR_STYLES = [...FEMALE_HAIR_STYLES, ...MALE_HAIR_STYLES];
 
 export const BODY_TYPES = ['slim', 'normal', 'muscular', 'chubby'];
 export const EXPRESSIONS = ['normal', 'smile', 'blush', 'serious', 'sad', 'angry'];
-export const EYE_STYLES = ['normal', 'bright', 'cool', 'gentle', 'closed', 'wink'];
-export const BEARD_STYLES = ['none', 'stubble', 'mustache', 'goatee', 'full-beard', 'chin'];
+export const EYE_STYLES = ['normal', 'bright', 'determined', 'cool', 'gentle', 'closed', 'wink'];
+export const BROW_STYLES = ['normal', 'thick', 'fierce', 'soft'];
+export const BEARD_STYLES = ['none', 'stubble', 'mustache', 'goatee', 'mustache-goatee', 'full-beard', 'chin'];
 export const EYEWEAR_STYLES = ['none', 'round-glasses', 'square-glasses', 'sunglasses', 'cap-goggles'];
 export const EXTRA_KEYS = ['earrings', 'hairRibbon', 'idolHeadset', 'eyeBlack', 'necklace', 'bandage', 'headband', 'bubblegum'];
 
@@ -240,6 +241,20 @@ export function resolveHairHex(val) {
 }
 
 /**
+ * 髪・ヒゲ用の縁取り色（黒髪は #1e293b、それ以外は髪色を暗くした同系色）
+ */
+export function getHairStroke(hairHex) {
+  const m = String(hairHex || '').match(/^#?([0-9a-f]{6})$/i);
+  if (!m) return INK;
+  const r = parseInt(m[1].slice(0, 2), 16);
+  const g = parseInt(m[1].slice(2, 4), 16);
+  const b = parseInt(m[1].slice(4, 6), 16);
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  if (lum < 0.19) return INK;
+  return shadeHex(hairHex, -0.38);
+}
+
+/**
  * 体型・目・メガネ・ヒゲ・表情のエイリアス吸収
  */
 export function resolveBodyType(val) {
@@ -251,10 +266,21 @@ export function resolveEyeStyle(val) {
   const map = {
     normal: 'normal', round: 'normal', standard: 'normal',
     bright: 'bright',
-    cool: 'cool', sharp: 'cool', calm: 'cool', determined: 'cool',
+    determined: 'determined', sharp: 'determined',
+    cool: 'cool', calm: 'cool',
     gentle: 'gentle',
     closed: 'closed', narrow: 'closed',
     wink: 'wink',
+  };
+  return map[val] || 'normal';
+}
+
+export function resolveBrows(val) {
+  const map = {
+    normal: 'normal', standard: 'normal',
+    thick: 'thick', bold: 'thick',
+    fierce: 'fierce', sharp: 'fierce',
+    soft: 'soft', thin: 'soft', gentle: 'soft', arched: 'soft',
   };
   return map[val] || 'normal';
 }
@@ -272,8 +298,15 @@ export function resolveEyewear(val) {
 
 export function resolveBeard(val) {
   const map = {
-    none: 'none', stubble: 'stubble', mustache: 'mustache', goatee: 'goatee',
-    'full-beard': 'full-beard', full: 'full-beard', chin: 'chin',
+    none: 'none',
+    stubble: 'stubble',
+    mustache: 'mustache',
+    goatee: 'goatee',
+    'mustache-goatee': 'mustache-goatee',
+    mustache_goatee: 'mustache-goatee',
+    'full-beard': 'full-beard',
+    full: 'full-beard',
+    chin: 'chin',
   };
   return map[val] || 'none';
 }
@@ -321,8 +354,10 @@ export function normalizeLook(raw = {}, seed = 1) {
   const hairColorKey = raw.hairColor || pick(rng, ['black', 'darkBrown', 'brown', 'lightBrown', 'blonde']);
   const hairHex = resolveHairHex(hairColorKey);
   const eyes = raw.eyes || raw.eyeStyle ? resolveEyeStyle(raw.eyes || raw.eyeStyle) : pick(rng, EYE_STYLES);
+  const browPool = gender === 'female' ? ['normal', 'soft', 'normal', 'fierce'] : BROW_STYLES;
+  const brows = raw.brows || raw.browStyle ? resolveBrows(raw.brows || raw.browStyle) : pick(rng, browPool);
   const eyewear = raw.eyewear || raw.glasses ? resolveEyewear(raw.eyewear || raw.glasses) : (rng() < 0.14 ? pick(rng, ['round-glasses', 'square-glasses', 'sunglasses']) : 'none');
-  const beard = raw.beard ? resolveBeard(raw.beard) : (gender === 'male' && rng() < 0.18 ? pick(rng, ['stubble', 'mustache', 'goatee']) : 'none');
+  const beard = raw.beard ? resolveBeard(raw.beard) : (gender === 'male' && rng() < 0.2 ? pick(rng, ['stubble', 'mustache', 'goatee', 'mustache-goatee']) : 'none');
   const expression = resolveExpression(raw.expression, raw.mood);
   const age = typeof raw.age === 'number' ? raw.age : (raw.ageGroup === 'veteran' ? 36 : (raw.ageGroup === 'rookie' ? 19 : 25));
 
@@ -348,7 +383,7 @@ export function normalizeLook(raw = {}, seed = 1) {
 
   return {
     gender, bodyType, skin, skinTone: skin.base, hairStyle, hairColor: hairHex, hairColorKey,
-    eyes, eyewear, beard, expression, age, extras, outfitStyle, outfitColor,
+    eyes, brows, eyewear, beard, expression, age, extras, outfitStyle, outfitColor,
   };
 }
 
@@ -406,6 +441,7 @@ export function renderHeadV3(opts = {}) {
     hairStyle = 'short',
     hairColor = '#4a3222',
     eyes = 'normal',
+    brows = 'normal',
     eyewear = 'none',
     beard = 'none',
     expression = 'normal',
@@ -421,9 +457,14 @@ export function renderHeadV3(opts = {}) {
   const isChild = ageStage === 'baby' || ageStage === 'toddler' || ageStage === 'elementary';
   const skin = resolveSkin(optSkin || skinTone);
   const hairHex = resolveHairHex(hairColor);
+  const hairStroke = getHairStroke(hairHex);
   const M = getFaceMetrics(gender, bodyType, ageStage);
   const SM = `stroke="${INK}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"`;
   const SS = `stroke="${INK}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"`;
+  const SHM = `stroke="${hairStroke}" stroke-width="3.0" stroke-linecap="round" stroke-linejoin="round"`;
+  const SHS = `stroke="${hairStroke}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"`;
+  // 後ろ髪の縁取り（髪色と同色。暗め縁取りへ戻したい場合はここを SHM に変更するだけ）
+  const SHB = `stroke="${hairHex}" stroke-width="3.0" stroke-linecap="round" stroke-linejoin="round"`;
 
   const earL = 100 - M.fW;
   const earR = 100 + M.fW;
@@ -443,40 +484,55 @@ export function renderHeadV3(opts = {}) {
       </linearGradient>`
     : '';
 
-  // 1. 後ろ髪（v3 の丸みカーブをそのまま採用）
+  // 1. 後ろ髪（縁取りも髪色と同色 SHB。戻す場合は SHB を SHM に変更）
   let backHair = '';
   if (ageStage === 'baby') {
     backHair = '';
   } else if (hs === 'long-straight' || hs === 'long-hair') {
-    backHair = `<path d="M${earL - 8},76 C${earL - 16},114 ${earL - 14},158 ${earL - 2},176 L${earR + 2},176 C${earR + 14},158 ${earR + 16},114 ${earR + 8},76 C${earR},42 126,34 100,34 C74,34 ${earL},42 ${earL - 8},76 Z" fill="${hairHex}" ${SM}/>`;
+    backHair = `<path d="M${earL - 8},76 C${earL - 16},114 ${earL - 14},158 ${earL - 2},176 L${earR + 2},176 C${earR + 14},158 ${earR + 16},114 ${earR + 8},76 C${earR},42 126,34 100,34 C74,34 ${earL},42 ${earL - 8},76 Z" fill="${hairHex}" ${SHB}/>`;
   } else if (hs === 'wavy-long') {
-    backHair = `<path d="M${earL - 10},78 C${earL - 22},102 ${earL - 10},126 ${earL - 18},150 C${earL - 22},164 ${earL - 8},178 ${earL + 4},178 L${earR - 4},178 C${earR + 8},178 ${earR + 22},164 ${earR + 18},150 C${earR + 10},126 ${earR + 22},102 ${earR + 10},78 C${earR + 2},42 126,34 100,34 C74,34 ${earL - 2},42 ${earL - 10},78 Z" fill="${hairHex}" ${SM}/>`;
+    backHair = `<path d="M${earL - 10},78 C${earL - 22},102 ${earL - 10},126 ${earL - 18},150 C${earL - 22},164 ${earL - 8},178 ${earL + 4},178 L${earR - 4},178 C${earR + 8},178 ${earR + 22},164 ${earR + 18},150 C${earR + 10},126 ${earR + 22},102 ${earR + 10},78 C${earR + 2},42 126,34 100,34 C74,34 ${earL - 2},42 ${earL - 10},78 Z" fill="${hairHex}" ${SHB}/>`;
   } else if (hs === 'bob') {
-    backHair = `<path d="M${earL - 9},80 C${earL - 14},110 ${earL - 10},134 ${earL + 4},142 L${earR - 4},142 C${earR + 10},134 ${earR + 14},110 ${earR + 9},80 C${earR},42 126,36 100,36 C74,36 ${earL},42 ${earL - 9},80 Z" fill="${hairHex}" ${SM}/>`;
+    backHair = `<path d="M${earL - 9},80 C${earL - 14},110 ${earL - 10},134 ${earL + 4},142 L${earR - 4},142 C${earR + 10},134 ${earR + 14},110 ${earR + 9},80 C${earR},42 126,36 100,36 C74,36 ${earL},42 ${earL - 9},80 Z" fill="${hairHex}" ${SHB}/>`;
   } else if (hs === 'short-bob') {
-    backHair = `<path d="M${earL - 7},78 C${earL - 10},100 ${earL - 6},118 ${earL + 4},124 L${earR - 4},124 C${earR + 6},118 ${earR + 10},100 ${earR + 7},78 C${earR},44 124,38 100,38 C76,38 ${earL},44 ${earL - 7},78 Z" fill="${hairHex}" ${SM}/>`;
+    backHair = `<path d="M${earL - 7},78 C${earL - 10},100 ${earL - 6},118 ${earL + 4},124 L${earR - 4},124 C${earR + 6},118 ${earR + 10},100 ${earR + 7},78 C${earR},44 124,38 100,38 C76,38 ${earL},44 ${earL - 7},78 Z" fill="${hairHex}" ${SHB}/>`;
   } else if (hs === 'ponytail') {
     const ty = hasCap ? 70 : 66;
+    const crownBase = !hasCap
+      ? `<path d="M${earL - 4},84 C${earL - 6},48 74,38 100,38 C126,38 ${earR + 6},48 ${earR + 4},84 Z" fill="${hairHex}" ${SHB}/>`
+      : '';
     backHair = `
-      <path d="M${earR - 6},${ty} C${earR + 26},${ty - 6} ${earR + 34},104 ${earR + 16},144 C${earR + 6},134 ${earR + 8},106 ${earR - 4},88 Z" fill="${hairHex}" ${SM}/>
-      <circle cx="${earR - 2}" cy="${ty + 4}" r="6" fill="${cap?.color || '#ec4899'}" ${SS}/>`;
+      <path d="M${earR - 6},${ty} C${earR + 26},${ty - 6} ${earR + 34},104 ${earR + 16},144 C${earR + 6},134 ${earR + 8},106 ${earR - 4},88 Z" fill="${hairHex}" ${SHB}/>
+      <circle cx="${earR - 2}" cy="${ty + 4}" r="6" fill="${cap?.color || '#ec4899'}" ${SS}/>
+      ${crownBase}`;
   } else if (hs === 'twintails') {
     const ty = hasCap ? 80 : 74;
+    const crownBase = !hasCap
+      ? `<path d="M${earL - 4},84 C${earL - 6},48 74,38 100,38 C126,38 ${earR + 6},48 ${earR + 4},84 Z" fill="${hairHex}" ${SHB}/>`
+      : '';
     backHair = `
-      <path d="M${earL + 2},${ty} C${earL - 24},${ty - 2} ${earL - 30},114 ${earL - 14},144 C${earL - 4},136 ${earL - 4},112 ${earL + 4},94 Z" fill="${hairHex}" ${SM}/>
-      <path d="M${earR - 2},${ty} C${earR + 24},${ty - 2} ${earR + 30},114 ${earR + 14},144 C${earR + 4},136 ${earR + 4},112 ${earR - 4},94 Z" fill="${hairHex}" ${SM}/>
+      <path d="M${earL + 2},${ty} C${earL - 24},${ty - 2} ${earL - 30},114 ${earL - 14},144 C${earL - 4},136 ${earL - 4},112 ${earL + 4},94 Z" fill="${hairHex}" ${SHB}/>
+      <path d="M${earR - 2},${ty} C${earR + 24},${ty - 2} ${earR + 30},114 ${earR + 14},144 C${earR + 4},136 ${earR + 4},112 ${earR - 4},94 Z" fill="${hairHex}" ${SHB}/>
       <circle cx="${earL - 2}" cy="${ty + 4}" r="5.5" fill="${cap?.color || '#f43f5e'}" ${SS}/>
-      <circle cx="${earR + 2}" cy="${ty + 4}" r="5.5" fill="${cap?.color || '#f43f5e'}" ${SS}/>`;
+      <circle cx="${earR + 2}" cy="${ty + 4}" r="5.5" fill="${cap?.color || '#f43f5e'}" ${SS}/>
+      ${crownBase}`;
   } else if (hs === 'side-tail') {
+    const crownBase = !hasCap
+      ? `<path d="M${earL - 4},84 C${earL - 6},48 74,38 100,38 C126,38 ${earR + 6},48 ${earR + 4},84 Z" fill="${hairHex}" ${SHB}/>`
+      : '';
     backHair = `
-      <path d="M${earL + 4},88 C${earL - 20},98 ${earL - 22},144 ${earL - 6},172 C${earL + 6},164 ${earL + 10},136 ${earL + 12},110 Z" fill="${hairHex}" ${SM}/>
-      <circle cx="${earL}" cy="92" r="5.5" fill="${cap?.color || '#f59e0b'}" ${SS}/>`;
+      <path d="M${earL + 4},88 C${earL - 20},98 ${earL - 22},144 ${earL - 6},172 C${earL + 6},164 ${earL + 10},136 ${earL + 12},110 Z" fill="${hairHex}" ${SHB}/>
+      <circle cx="${earL}" cy="92" r="5.5" fill="${cap?.color || '#f59e0b'}" ${SS}/>
+      ${crownBase}`;
   } else if (hs === 'bun') {
+    const crownBase = !hasCap
+      ? `<path d="M${earL - 4},84 C${earL - 6},48 74,38 100,38 C126,38 ${earR + 6},48 ${earR + 4},84 Z" fill="${hairHex}" ${SHB}/>`
+      : '';
     backHair = hasCap
-      ? `<circle cx="${earR + 4}" cy="112" r="12" fill="${hairHex}" ${SM}/><circle cx="${earL - 4}" cy="112" r="12" fill="${hairHex}" ${SM}/>`
-      : `<circle cx="100" cy="34" r="19" fill="${hairHex}" ${SM}/><path d="M84,42 Q100,48 116,42" fill="none" stroke="#f43f5e" stroke-width="4" stroke-linecap="round"/>`;
+      ? `<circle cx="${earR + 4}" cy="112" r="12" fill="${hairHex}" ${SHB}/><circle cx="${earL - 4}" cy="112" r="12" fill="${hairHex}" ${SHB}/>`
+      : `<circle cx="100" cy="34" r="19" fill="${hairHex}" ${SHB}/><path d="M84,42 Q100,48 116,42" fill="none" stroke="#f43f5e" stroke-width="4" stroke-linecap="round"/>${crownBase}`;
   } else if (hs === 'afro') {
-    backHair = `<path d="M52,110 C34,106 28,84 40,70 C34,52 48,34 70,34 C82,22 108,20 122,30 C144,26 164,40 164,62 C176,76 174,102 154,110 Z" fill="${hairHex}" ${SM}/>`;
+    backHair = `<path d="M52,110 C34,106 28,84 40,70 C34,52 48,34 70,34 C82,22 108,20 122,30 C144,26 164,40 164,62 C176,76 174,102 154,110 Z" fill="${hairHex}" ${SHB}/>`;
   }
 
   // 2. 耳 & 輪郭（v3 のやわらかい丸み＋子どものほっぺ）
@@ -539,30 +595,39 @@ export function renderHeadV3(opts = {}) {
       </g>`;
   }
 
-  // 4. ヒゲ
+  // 4. ヒゲ（7種：none / stubble / mustache / goatee / mustache-goatee / full-beard / chin）
   let beardSVG = '';
   const bKey = resolveBeard(beard);
   if (!isF && !isChild && bKey !== 'none') {
+    const mustachePath = `<path d="M86,${mouthY - 4} Q100,${mouthY - 12} 114,${mouthY - 4} Q106,${mouthY - 0.5} 100,${mouthY - 3} Q94,${mouthY - 0.5} 86,${mouthY - 4} Z" fill="${hairHex}" ${SHS}/>`;
+    const goateePath = `<path d="M90,${mouthY + 10} Q100,${mouthY + 13} 110,${mouthY + 10} C108,${mouthY + 21} 92,${mouthY + 21} 90,${mouthY + 10} Z" fill="${hairHex}" ${SHS}/>`;
     if (bKey === 'stubble') {
-      beardSVG = `<g fill="${hairHex}" opacity="0.55">
-        <circle cx="76" cy="126" r="1.4"/><circle cx="83" cy="133" r="1.4"/><circle cx="91" cy="137" r="1.4"/>
-        <circle cx="100" cy="138" r="1.4"/><circle cx="109" cy="137" r="1.4"/><circle cx="117" cy="133" r="1.4"/><circle cx="124" cy="126" r="1.4"/>
+      beardSVG = `<g fill="${hairHex}" opacity="0.58">
+        <circle cx="76" cy="126" r="1.5"/><circle cx="83" cy="133" r="1.5"/><circle cx="91" cy="137" r="1.5"/>
+        <circle cx="100" cy="138" r="1.5"/><circle cx="109" cy="137" r="1.5"/><circle cx="117" cy="133" r="1.5"/><circle cx="124" cy="126" r="1.5"/>
       </g>`;
     } else if (bKey === 'mustache') {
-      beardSVG = `<path d="M87,${mouthY - 4} Q100,${mouthY - 11} 113,${mouthY - 4} Q106,${mouthY - 1} 100,${mouthY - 3} Q94,${mouthY - 1} 87,${mouthY - 4} Z" fill="${hairHex}" ${SS}/>`;
+      beardSVG = mustachePath;
     } else if (bKey === 'goatee') {
-      beardSVG = `<path d="M91,${mouthY + 10} Q100,${mouthY + 13} 109,${mouthY + 10} C107,${mouthY + 20} 93,${mouthY + 20} 91,${mouthY + 10} Z" fill="${hairHex}" ${SS}/>`;
+      beardSVG = goateePath;
+    } else if (bKey === 'mustache-goatee') {
+      beardSVG = `${mustachePath}${goateePath}`;
     } else if (bKey === 'chin') {
-      // 山奥の師匠（oldMaster）用の立派な白いあごひげ＆口ひげ
       beardSVG = `
-        <path d="M84,${mouthY + 6} C84,${M.jawY + 11} 116,${M.jawY + 11} 116,${mouthY + 6} Q100,${mouthY + 12} 84,${mouthY + 6} Z" fill="${hairHex}" ${SM}/>
-        <path d="M87,${mouthY - 4} Q100,${mouthY - 11} 113,${mouthY - 4} Q106,${mouthY - 1} 100,${mouthY - 3} Q94,${mouthY - 1} 87,${mouthY - 4} Z" fill="${hairHex}" ${SS}/>`;
+        <path d="M84,${mouthY + 6} C84,${M.jawY + 11} 116,${M.jawY + 11} 116,${mouthY + 6} Q100,${mouthY + 12} 84,${mouthY + 6} Z" fill="${hairHex}" ${SHM}/>
+        ${mustachePath}`;
     } else if (bKey === 'full-beard') {
-      beardSVG = `<path d="M${earL + 1},104 C${earL},132 76,${M.jawY + 5} 100,${M.jawY + 5} C124,${M.jawY + 5} ${earR},132 ${earR - 1},104 C${earR - 6},114 114,116 106,115 Q100,112 94,115 C86,116 ${earL + 6},114 ${earL + 1},104 Z" fill="${hairHex}" ${SM}/>`;
+      const fbOuter = `M${earL},86 C${earL - 1},122 ${100 - M.fW * 0.72},${M.jawY + 6} 100,${M.jawY + 6}
+        C${100 + M.fW * 0.72},${M.jawY + 6} ${earR + 1},122 ${earR},86
+        L${earR - 6},86 C${earR - 6},104 ${earR - 9},112 114,${mouthY - 6}
+        Q100,${mouthY - 12} 86,${mouthY - 6}
+        C${earL + 9},112 ${earL + 6},104 ${earL + 6},86 Z`;
+      const fbMouthOpen = `M88,${mouthY - 1} Q100,${mouthY - 4} 112,${mouthY - 1} C113,${mouthY + 8} 107,${mouthY + 11} 100,${mouthY + 11} C93,${mouthY + 11} 87,${mouthY + 8} 88,${mouthY - 1} Z`;
+      beardSVG = `<path d="${fbOuter}" fill="${hairHex}" ${SHM}/><path d="${fbMouthOpen}" fill="${skin.base}" stroke="${hairStroke}" stroke-width="1.8"/>`;
     }
   }
 
-  // 5. 目（v3 の縦長楕円＋2点ハイライト＋まつ毛。瞬き用 class="blink" 付与）
+  // 5. 目（7種：normal / bright / determined / cool / gentle / closed / wink）
   const lashL = isF && !isChild ? `<path d="M${eyeL - 5},${eyeY - 2} L${eyeL - 8},${eyeY - 5}" stroke="${INK}" stroke-width="2" stroke-linecap="round"/>` : '';
   const lashR = isF && !isChild ? `<path d="M${eyeR + 5},${eyeY - 2} L${eyeR + 8},${eyeY - 5}" stroke="${INK}" stroke-width="2" stroke-linecap="round"/>` : '';
   const eKey = resolveEyeStyle(eyes);
@@ -580,6 +645,21 @@ export function renderHeadV3(opts = {}) {
     eyesSVG = `<g class="blink">
       ${lashL}<ellipse cx="${eyeL}" cy="${eyeY}" rx="4.6" ry="5" fill="${INK}"/><circle cx="${eyeL + 1.5}" cy="${eyeY - 1.5}" r="1.6" fill="#ffffff"/>
       <path d="M${eyeR - 7},${eyeY + 1} Q${eyeR},${eyeY - 5} ${eyeR + 7},${eyeY + 1}" fill="none" stroke="${INK}" stroke-width="3.2" stroke-linecap="round"/>
+    </g>`;
+  } else if (eKey === 'determined') {
+    const detLashL = isF && !isChild ? `<path d="M${eyeL - 8.2},${eyeY - 5.2} L${eyeL - 10.6},${eyeY - 7.6}" stroke="${INK}" stroke-width="2.1" stroke-linecap="round"/>` : '';
+    const detLashR = isF && !isChild ? `<path d="M${eyeR + 8.2},${eyeY - 5.2} L${eyeR + 10.6},${eyeY - 7.6}" stroke="${INK}" stroke-width="2.1" stroke-linecap="round"/>` : '';
+    eyesSVG = `<g class="blink">
+      <ellipse cx="${eyeL + 0.6}" cy="${eyeY + 1.0}" rx="3.5" ry="3.7" fill="${INK}"/>
+      <circle cx="${eyeL + 1.7}" cy="${eyeY - 0.3}" r="1.3" fill="#ffffff"/>
+      <path d="M${eyeL - 8.5},${eyeY - 5.4} L${eyeL + 7.2},${eyeY - 1.0}" fill="none" stroke="${INK}" stroke-width="3.8" stroke-linecap="round"/>
+      <path d="M${eyeL - 6.6},${eyeY + 3.6} Q${eyeL + 0.6},${eyeY + 5.2} ${eyeL + 5.8},${eyeY + 2.4}" fill="none" stroke="${INK}" stroke-width="1.9" stroke-linecap="round"/>
+      ${detLashL}
+      <ellipse cx="${eyeR - 0.6}" cy="${eyeY + 1.0}" rx="3.5" ry="3.7" fill="${INK}"/>
+      <circle cx="${eyeR - 1.7}" cy="${eyeY - 0.3}" r="1.3" fill="#ffffff"/>
+      <path d="M${eyeR + 8.5},${eyeY - 5.4} L${eyeR - 7.2},${eyeY - 1.0}" fill="none" stroke="${INK}" stroke-width="3.8" stroke-linecap="round"/>
+      <path d="M${eyeR + 6.6},${eyeY + 3.6} Q${eyeR - 0.6},${eyeY + 5.2} ${eyeR - 5.8},${eyeY + 2.4}" fill="none" stroke="${INK}" stroke-width="1.9" stroke-linecap="round"/>
+      ${detLashR}
     </g>`;
   } else if (eKey === 'bright' || isChild) {
     const erx = isChild ? 5.4 : 5.2;
@@ -605,27 +685,63 @@ export function renderHeadV3(opts = {}) {
     </g>`;
   }
 
-  // 6. 眉（髪色に自動連動）
-  const browCol = (hairHex === '#cbd5e1' || hairHex === '#e2e8f0' || hairHex === '#e5b84b') ? '#64748b' : hairHex;
-  const browW = ageStage === 'elder' ? 3.8 : (isF || isChild ? 2.4 : 3.4);
-  let browsSVG = '';
-  if (expression === 'serious' || expression === 'angry') {
-    const dy = expression === 'angry' ? 5.5 : 4;
-    browsSVG = `
-      <path d="M${eyeL - 7},${eyeY - 12} L${eyeL + 7},${eyeY - 12 + dy}" stroke="${browCol}" stroke-width="${browW + 0.6}" stroke-linecap="round"/>
-      <path d="M${eyeR + 7},${eyeY - 12} L${eyeR - 7},${eyeY - 12 + dy}" stroke="${browCol}" stroke-width="${browW + 0.6}" stroke-linecap="round"/>`;
-  } else if (expression === 'sad') {
-    browsSVG = `
-      <path d="M${eyeL - 7},${eyeY - 8} Q${eyeL},${eyeY - 11} ${eyeL + 6},${eyeY - 13}" fill="none" stroke="${browCol}" stroke-width="${browW}" stroke-linecap="round"/>
-      <path d="M${eyeR + 7},${eyeY - 8} Q${eyeR},${eyeY - 11} ${eyeR - 6},${eyeY - 13}" fill="none" stroke="${browCol}" stroke-width="${browW}" stroke-linecap="round"/>`;
-  } else {
-    browsSVG = `
-      <path d="M${eyeL - 7},${eyeY - 10} Q${eyeL},${eyeY - 13} ${eyeL + 7},${eyeY - 10}" fill="none" stroke="${browCol}" stroke-width="${browW}" stroke-linecap="round"/>
-      <path d="M${eyeR - 7},${eyeY - 10} Q${eyeR},${eyeY - 13} ${eyeR + 7},${eyeY - 10}" fill="none" stroke="${browCol}" stroke-width="${browW}" stroke-linecap="round"/>`;
+  // 6. 眉（4種：normal / thick / fierce / soft ＋ 表情による差分変形）
+  const browKey = resolveBrows(brows);
+  const browCol = hairStroke;
+  const baseBrowW = ageStage === 'elder' ? 3.8 : (isF || isChild ? 2.6 : 3.4);
+  let bOuterY = eyeY - 10.5;
+  let bInnerY = eyeY - 10.5;
+  let bCtrlY = eyeY - 13.5;
+  let browW = baseBrowW;
+
+  if (browKey === 'thick') {
+    bOuterY = eyeY - 11.8;
+    bInnerY = eyeY - 11.2;
+    bCtrlY = eyeY - 13.6;
+    browW = +(baseBrowW * 2.05).toFixed(1);
+  } else if (browKey === 'fierce') {
+    bOuterY = eyeY - 15.2;
+    bInnerY = eyeY - 7.8;
+    bCtrlY = eyeY - 11.6;
+    browW = +(baseBrowW + 0.9).toFixed(1);
+  } else if (browKey === 'soft') {
+    bOuterY = eyeY - 7.8;
+    bInnerY = eyeY - 12.6;
+    bCtrlY = eyeY - 12.0;
+    browW = Math.max(1.9, +(baseBrowW * 0.72).toFixed(1));
   }
 
+  if (expression === 'angry') {
+    bOuterY -= 2.2;
+    bInnerY += 4.2;
+    bCtrlY += 0.5;
+  } else if (expression === 'serious') {
+    bOuterY -= 1.0;
+    bInnerY += 2.6;
+    bCtrlY += 0.2;
+  } else if (expression === 'sad') {
+    bOuterY += 2.6;
+    bInnerY -= 2.2;
+    bCtrlY += 0.2;
+  } else if (expression === 'smile') {
+    bOuterY -= 0.8;
+    bInnerY -= 0.6;
+    bCtrlY -= 1.0;
+  } else if (expression === 'blush') {
+    bOuterY += 0.6;
+    bInnerY -= 0.5;
+  }
+
+  bOuterY = +clamp(bOuterY, eyeY - 18.0, eyeY - 5.4).toFixed(1);
+  bInnerY = +clamp(bInnerY, eyeY - 16.5, eyeY - 5.4).toFixed(1);
+  bCtrlY = +clamp(bCtrlY, eyeY - 19.0, eyeY - 6.0).toFixed(1);
+
+  const browsSVG = `
+    <path d="M${eyeL - 8},${bOuterY} Q${eyeL},${bCtrlY} ${eyeL + 7.5},${bInnerY}" fill="none" stroke="${browCol}" stroke-width="${browW}" stroke-linecap="round"/>
+    <path d="M${eyeR + 8},${bOuterY} Q${eyeR},${bCtrlY} ${eyeR - 7.5},${bInnerY}" fill="none" stroke="${browCol}" stroke-width="${browW}" stroke-linecap="round"/>`;
+
   // 7. 口 & ガム風船
-  const lipStroke = isF && expression !== 'serious' && expression !== 'angry' ? '#d9466a' : (bKey === 'full-beard' && !isF ? '#ffffff' : INK);
+  const lipStroke = isF && expression !== 'serious' && expression !== 'angry' ? '#d9466a' : INK;
   let mouthSVG = '';
   if (expression === 'smile') {
     mouthSVG = `<path d="M87,${mouthY - 2} Q100,${mouthY + 13} 113,${mouthY - 2} Z" fill="#ffffff" ${SS}/>`;
@@ -679,39 +795,67 @@ export function renderHeadV3(opts = {}) {
       </g>`;
   }
 
-  // 9. 前髪＆トップ髪（v3 のふわふわ3束カーブ完全再現）
+  // 9. 前髪＆トップ髪（同系色の暗め縁取り SHM / SHS で統一）
   const fl = earL - 2;
   const fr = earR + 2;
+  const w = M.fW;
   let frontHair = '';
   if (ageStage === 'baby') {
     frontHair = `<path d="M94,58 Q100,44 106,58 Q112,50 110,61" fill="none" stroke="${hairHex}" stroke-width="4" stroke-linecap="round"/>`;
   } else if (hs === 'buzz') {
-    frontHair = `<path d="M${fl + 3},76 C${fl + 14},64 84,56 100,56 C116,56 ${fr - 14},64 ${fr - 3},76 C${fr - 12},70 116,68 100,68 C84,68 ${fl + 12},70 ${fl + 3},76 Z" fill="${hairHex}" ${SS}/>`;
+    if (!hasCap) {
+      frontHair = `
+        <path d="M${earL + 1},90 L${earL + 1},82 C${earL + 1},${M.headTopY + 8} 78,${M.headTopY} 100,${M.headTopY} C122,${M.headTopY} ${earR - 1},${M.headTopY + 8} ${earR - 1},82 L${earR - 1},90 L${earR - 5},82 C${earR - 8},73 ${(100 + w * 0.52).toFixed(1)},68 100,68 C${(100 - w * 0.52).toFixed(1)},68 ${earL + 8},73 ${earL + 5},82 Z"
+          fill="${hairHex}" fill-opacity="0.44" stroke="none"/>
+        <path d="M${earL},82 C${earL},${M.headTopY + 8} 78,${M.headTopY} 100,${M.headTopY} C122,${M.headTopY} ${earR},${M.headTopY + 8} ${earR},82"
+          fill="none" ${SM}/>`;
+    } else {
+      frontHair = `
+        <path d="M${earL + 1},74 L${earL + 6},74 L${earL + 5},84 L${earL + 1},90 Z M${earR - 1},74 L${earR - 6},74 L${earR - 5},84 L${earR - 1},90 Z"
+          fill="${hairHex}" fill-opacity="0.44" stroke="none"/>`;
+    }
   } else if (hs === 'mohawk') {
     frontHair = !hasCap
-      ? `<path d="M90,74 L94,46 L100,24 L106,46 L110,74 Z" fill="${hairHex}" ${SM}/>`
+      ? `<path d="M90,74 L94,46 L100,24 L106,46 L110,74 Z" fill="${hairHex}" ${SHM}/>`
       : `<path d="M${fl + 4},78 Q100,72 ${fr - 4},78" fill="none" stroke="${hairHex}" stroke-width="4"/>`;
   } else if (hs === 'spiky') {
-    frontHair = !hasCap
-      ? `<path d="M${fl - 2},82 L${fl - 6},58 L${fl + 10},64 L76,40 L92,56 L104,34 L116,54 L132,42 L${fr - 6},64 L${fr + 6},58 L${fr + 2},82 L${fr - 8},74 L120,86 L104,74 L92,86 L76,74 Z" fill="${hairHex}" ${SM}/>`
-      : `<path d="M${fl},76 L${fl + 6},90 L${fl + 16},78 L88,88 L100,76 L112,88 L${fr - 16},78 L${fr - 6},90 L${fr},76 Z" fill="${hairHex}" ${SM}/>`;
+    if (!hasCap) {
+      frontHair = `<path d="M${earL - 3},86 L${earL - 13},66 L${earL - 7},56 L${earL - 10},40 L${(100 - w * 0.65).toFixed(1)},42 L${(100 - w * 0.52).toFixed(1)},24 L${(100 - w * 0.24).toFixed(1)},38 L102,18 L${(100 + w * 0.28).toFixed(1)},38 L${(100 + w * 0.56).toFixed(1)},25 L${(100 + w * 0.68).toFixed(1)},43 L${earR + 10},42 L${earR + 7},56 L${earR + 13},67 L${earR + 3},86 L${earR - 4},75 L${(100 + w * 0.42).toFixed(1)},87 L${(100 + w * 0.16).toFixed(1)},73 L98,88 L${(100 - w * 0.24).toFixed(1)},73 L${(100 - w * 0.48).toFixed(1)},86 L${earL + 4},75 Z" fill="${hairHex}" ${SHM}/>`;
+    } else {
+      frontHair = `<path d="M${fl - 3},74 L${fl - 5},85 L${fl + 4},79 L${fl + 8},90 L${(100 - w * 0.42).toFixed(1)},78 L${(100 - w * 0.18).toFixed(1)},88 L100,76 L${(100 + w * 0.2).toFixed(1)},88 L${(100 + w * 0.44).toFixed(1)},78 L${fr - 8},90 L${fr - 4},79 L${fr + 5},85 L${fr + 3},74 Z" fill="${hairHex}" ${SHM}/>`;
+    }
   } else if (hs === 'center-part') {
-    frontHair = !hasCap
-      ? `<path d="M${fl - 2},86 C${fl - 4},52 74,40 100,40 C126,40 ${fr + 4},52 ${fr + 2},86 C${fr - 6},76 114,68 100,66 C86,68 ${fl + 6},76 ${fl - 2},86 Z" fill="${hairHex}" ${SM}/>`
-      : `<path d="M${fl},75 L${fl + 2},88 C${fl + 14},80 90,78 100,73 C110,78 ${fr - 14},80 ${fr - 2},88 L${fr},75 Z" fill="${hairHex}" ${SM}/>`;
+    if (!hasCap) {
+      frontHair = `
+        <path d="M${fl - 4},92 C${fl - 8},54 ${(100 - w * 0.55).toFixed(1)},34 98,36 Q100,40 102,36 C${(100 + w * 0.55).toFixed(1)},34 ${fr + 8},54 ${fr + 4},92 C${fr - 3},84 ${(100 + w * 0.48).toFixed(1)},70 ${(100 + w * 0.22).toFixed(1)},66 C${(100 + w * 0.12).toFixed(1)},64 103,58 100,52 C97,58 ${(100 - w * 0.12).toFixed(1)},64 ${(100 - w * 0.22).toFixed(1)},66 C${(100 - w * 0.48).toFixed(1)},70 ${fl + 3},84 ${fl - 4},92 Z" fill="${hairHex}" ${SHM}/>
+        <path d="M100,38 L100,52 M93,50 Q${(100 - w * 0.46).toFixed(1)},56 ${fl + 3},78 M107,50 Q${(100 + w * 0.46).toFixed(1)},56 ${fr - 3},78" fill="none" stroke="${hairStroke}" stroke-width="2.1" stroke-linecap="round" opacity="0.6"/>`;
+    } else {
+      frontHair = `
+        <path d="M${fl - 2},74 L${fl - 3},90 C${fl + 10},86 ${(100 - w * 0.32).toFixed(1)},80 96,74 Z" fill="${hairHex}" ${SHM}/>
+        <path d="M${fr + 2},74 L${fr + 3},90 C${fr - 10},86 ${(100 + w * 0.32).toFixed(1)},80 104,74 Z" fill="${hairHex}" ${SHM}/>`;
+    }
   } else if (hs === 'mash') {
     frontHair = !hasCap
-      ? `<path d="M${fl - 4},88 C${fl - 6},50 74,38 100,38 C126,38 ${fr + 6},50 ${fr + 4},88 Q100,82 ${fl - 4},88 Z" fill="${hairHex}" ${SM}/>`
-      : `<path d="M${fl - 2},75 L${fl},89 Q100,83 ${fr},89 L${fr + 2},75 Z" fill="${hairHex}" ${SM}/>`;
+      ? `<path d="M${fl - 4},88 C${fl - 6},50 74,38 100,38 C126,38 ${fr + 6},50 ${fr + 4},88 Q100,82 ${fl - 4},88 Z" fill="${hairHex}" ${SHM}/>`
+      : `<path d="M${fl - 2},75 L${fl},89 Q100,83 ${fr},89 L${fr + 2},75 Z" fill="${hairHex}" ${SHM}/>`;
   } else if (hs === 'slick-back') {
-    frontHair = !hasCap
-      ? `<path d="M${fl},82 C${fl - 2},48 74,38 100,38 C126,38 ${fr + 2},48 ${fr},82 C${fr - 6},68 118,62 100,62 C82,62 ${fl + 6},68 ${fl},82 Z" fill="${hairHex}" ${SM}/>`
-      : `<path d="M${fl},75 L${fl + 5},85 M${fr},75 L${fr - 5},85" stroke="${hairHex}" stroke-width="4.5" stroke-linecap="round"/>`;
+    if (!hasCap) {
+      frontHair = `
+        <path d="M${earL},88 L${earL - 3},64 C${earL - 5},42 ${(100 - w * 0.55).toFixed(1)},28 100,29 C${(100 + w * 0.55).toFixed(1)},28 ${earR + 5},42 ${earR + 3},64 L${earR},88 L${earR - 4},74 Q${earR - 8},64 ${(100 + w * 0.45).toFixed(1)},66 Q100,69 ${(100 - w * 0.45).toFixed(1)},66 Q${earL + 8},64 ${earL + 4},74 Z" fill="${hairHex}" ${SHM}/>
+        <path d="M100,66 Q100,48 100,34 M${(100 - w * 0.34).toFixed(1)},65 Q${(100 - w * 0.38).toFixed(1)},48 ${(100 - w * 0.24).toFixed(1)},35 M${(100 + w * 0.34).toFixed(1)},65 Q${(100 + w * 0.38).toFixed(1)},48 ${(100 + w * 0.24).toFixed(1)},35 M${(100 - w * 0.64).toFixed(1)},65 Q${(100 - w * 0.68).toFixed(1)},50 ${(100 - w * 0.52).toFixed(1)},40 M${(100 + w * 0.64).toFixed(1)},65 Q${(100 + w * 0.68).toFixed(1)},50 ${(100 + w * 0.52).toFixed(1)},40" fill="none" stroke="${hairStroke}" stroke-width="2.1" stroke-linecap="round" opacity="0.68"/>`;
+    } else {
+      frontHair = `
+        <path d="M${earL - 1},74 L${earL + 5},74 L${earL + 3},89 L${earL - 1},85 Z M${earR + 1},74 L${earR - 5},74 L${earR - 3},89 L${earR + 1},85 Z" fill="${hairHex}" ${SHS}/>`;
+    }
   } else {
-    // bob / short-bob / long-straight / ponytail / twintails / wavy-long / bun / side-tail / short / long-hair / afro
+    // 後ろ髪と別レイヤーの髪型（'long-hair' / 'afro' / 女性全8種）は前髪の縁取りを髪色と同じ色にして継ぎ目の二重線を消す
+    const isLayeredHair = hs === 'long-hair' || hs === 'afro' || FEMALE_HAIR_STYLES.includes(hs);
+    const frontStrokeAttr = isLayeredHair
+      ? `stroke="${hairHex}" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"`
+      : SHM;
     frontHair = !hasCap
-      ? `<path d="M${fl - 2},84 C${fl - 4},48 74,38 100,38 C126,38 ${fr + 4},48 ${fr + 2},84 C${fr - 6},74 ${fr - 14},74 ${fr - 18},82 C112,72 102,72 96,82 C88,72 78,74 74,82 C${fl + 10},74 ${fl + 4},76 ${fl - 2},84 Z" fill="${hairHex}" ${SM}/>`
-      : `<path d="M${fl},76 C${fl - 1},88 ${fl + 4},92 ${fl + 8},85 C${fl + 14},76 86,76 92,84 C100,75 110,76 116,84 C122,76 ${fr - 12},78 ${fr - 8},86 C${fr - 4},92 ${fr + 1},88 ${fr},76 Z" fill="${hairHex}" ${SM}/>`;
+      ? `<path d="M${fl - 2},84 C${fl - 4},48 74,38 100,38 C126,38 ${fr + 4},48 ${fr + 2},84 C${fr - 6},74 ${fr - 14},74 ${fr - 18},82 C112,72 102,72 96,82 C88,72 78,74 74,82 C${fl + 10},74 ${fl + 4},76 ${fl - 2},84 Z" fill="${hairHex}" ${frontStrokeAttr}/>`
+      : `<path d="M${fl},76 C${fl - 1},88 ${fl + 4},92 ${fl + 8},85 C${fl + 14},76 86,76 92,84 C100,75 110,76 116,84 C122,76 ${fr - 12},78 ${fr - 8},86 C${fr - 4},92 ${fr + 1},88 ${fr},76 Z" fill="${hairHex}" ${frontStrokeAttr}/>`;
   }
 
   if ((wrinkles || ageStage === 'elder') && hs !== 'buzz' && hairHex !== '#cbd5e1' && hairHex !== '#e2e8f0') {

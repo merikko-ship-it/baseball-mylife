@@ -4,14 +4,12 @@ import { itemSvg as apiItemSvg, mascotSvg as apiMascotSvg } from "./svg/index.js
 
 export const DEFAULT_TEAM_ART = { color: "#1f4a72", ink: "#ffffff", letter: "" };
 
+// ゲームの値 → ジェネレーターの値（2026-12-05 ジェネレーター更新で 熱血の目・眉・口＋あごヒゲ に対応したので、残るずれは糸目だけ）
 const EYE_MAP = {
-  determined: "bright",
   narrow: "closed",
 };
 
-const BEARD_MAP = {
-  "mustache-goatee": "goatee",
-};
+const BEARD_MAP = {};
 
 export const STAFF_VARIANT_MAP = {
   nutrition: "nutritionist",
@@ -85,6 +83,7 @@ export function toSvgLook(rawLook) {
       bodyType: src.bodyType || "normal",
       hairStyle: src.hairStyle || (gender === "female" ? "ponytail" : "short"),
       eyes: EYE_MAP[rawEyes] || rawEyes,
+      brows: src.brows || "normal",
       eyewear: src.eyewear || "none",
       beard: BEARD_MAP[rawBeard] || rawBeard,
       extras: {
