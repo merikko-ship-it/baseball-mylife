@@ -14,6 +14,8 @@ import {
   weddingChapelVariant,
   campSceneId,
   dateSceneId,
+  houseSceneVariant,
+  homeSceneSpec,
   pickWeekScene,
 } from "../src/ui/scene.js";
 import { personSvg, partnerSvgLook } from "../src/ui/people.js";
@@ -546,5 +548,39 @@ export const tests = {
     for (const t of CONFIG.teams) {
       ok(!chapelHtml.includes(t.city) && !chapelHtml.includes(t.nickname), `chapel SVGに球団名(${t.nickname})が混入`);
     }
+  },
+
+  "住まいの背景：住まいごとにhouseのvariantを出し分け、5種の背景がすべて描き分けられる": () => {
+    equal(homeSceneSpec("dorm").sceneId, "dorm");
+    equal(homeSceneSpec("dorm").variant, undefined);
+    const expected = [
+      ["mansion", "apartment"],
+      ["luxury", "luxury"],
+      ["house1", "house"],
+      ["house2", "mansion"],
+      ["house3", "estate"],
+    ];
+    const svgs = new Set();
+    for (const [homeId, variant] of expected) {
+      equal(houseSceneVariant(homeId), variant, `${homeId} の variant`);
+      const spec = homeSceneSpec(homeId);
+      equal(spec.sceneId, "house");
+      equal(spec.variant, variant);
+      const html = sceneViewHtml({ sceneId: spec.sceneId, variant: spec.variant, time: "day", teamId: 0, seed: "same-seed" });
+      ok(html.includes("<svg") && html.includes("</svg>"), `${homeId} の SVG が描画されない`);
+      ok(!html.includes("NaN") && !html.includes("undefined") && !html.includes("null"), `${homeId} に不正値`);
+      // ユニークidの揺らぎを除いて絵柄が違うことを確かめる
+      svgs.add(html.replace(/id="[^"]+"|url\(#[^)]+\)/g, "X"));
+
+      const G = { seed: "home-scene", L: { players: {} } };
+      const p = { ...SAMPLE_HERO, life: { ...SAMPLE_HERO.life, home: homeId, spouse: { name: "花", kind: "shop" }, children: [] } };
+      const sAct = pickWeekScene(G, { year: 1, week: 10, rep: { action: "family" }, news: [], perf: {} }, p);
+      equal(sAct.sceneOpts.sceneId, "house");
+      equal(sAct.sceneOpts.variant, variant, `family行動の${homeId}のvariant`);
+      const sNews = pickWeekScene(G, { year: 1, week: 10, rep: { action: "rest" }, news: [{ type: "family", text: "家族と夕食を囲んだ" }], perf: {} }, p);
+      equal(sNews.sceneOpts.sceneId, "house");
+      equal(sNews.sceneOpts.variant, variant, `familyニュースの${homeId}のvariant`);
+    }
+    equal(svgs.size, expected.length, "houseの5種variantがすべて別のSVGになっていない");
   },
 };

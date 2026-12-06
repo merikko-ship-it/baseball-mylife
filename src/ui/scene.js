@@ -407,6 +407,25 @@ export function dateSceneId(place) {
   return "proposal";
 }
 
+const HOUSE_VARIANT = {
+  mansion: "apartment",
+  luxury: "luxury",
+  house1: "house",
+  house2: "mansion",
+  house3: "estate",
+};
+
+/** 住まい id を sceneSvg("house") の variant へ変換する（寮・未知は undefined） */
+export function houseSceneVariant(homeId) {
+  return HOUSE_VARIANT[homeId];
+}
+
+/** 住まい id を背景シーンの { sceneId, variant } へ変換する */
+export function homeSceneSpec(homeId) {
+  if (homeId === "dorm") return { sceneId: "dorm", variant: undefined };
+  return { sceneId: "house", variant: houseSceneVariant(homeId) };
+}
+
 function partnerOptsFor(target, p, expression = "smile", mark = null) {
   if (!target) return null;
   const opts = {
@@ -640,12 +659,14 @@ export function pickWeekScene(G, s, p) {
   const famIdx = findIdx((n) => n.type === "family" && !String(n.text || "").includes("気まずい"));
   if (famIdx >= 0) {
     const hasKids = (p.life?.children || []).length > 0;
+    const homeSpec = hasKids ? { sceneId: "nursery", variant: undefined } : homeSceneSpec(p.life?.home);
     return {
       target: "news",
       newsIndex: famIdx,
       newsItem: news[famIdx],
       sceneOpts: {
-        sceneId: hasKids ? "nursery" : (p.life?.home === "dorm" ? "dorm" : "house"),
+        sceneId: homeSpec.sceneId,
+        ...(homeSpec.variant ? { variant: homeSpec.variant } : {}),
         time: "day",
         teamId: p.teamId,
         people: spouseScenePeople(p, false),
@@ -907,10 +928,12 @@ export function pickWeekScene(G, s, p) {
 
   if (rep.action === "family" && !rep.forcedRest) {
     const hasKids = (p.life?.children || []).length > 0;
+    const homeSpec = hasKids ? { sceneId: "nursery", variant: undefined } : homeSceneSpec(p.life?.home);
     return {
       target: "action",
       sceneOpts: {
-        sceneId: hasKids ? "nursery" : (p.life?.home === "dorm" ? "dorm" : "house"),
+        sceneId: homeSpec.sceneId,
+        ...(homeSpec.variant ? { variant: homeSpec.variant } : {}),
         time: "day",
         teamId: p.teamId,
         people: spouseScenePeople(p, false),

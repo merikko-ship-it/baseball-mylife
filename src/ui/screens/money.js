@@ -14,7 +14,7 @@ import { money, itemIcon } from "../format.js";
 import { personFace } from "../people.js";
 import { carItemId, gearItemId } from "../svgBridge.js";
 import { familyView } from "./family.js";
-import { sceneView, talk, sceneTime } from "../scene.js";
+import { sceneView, talk, sceneTime, homeSceneSpec } from "../scene.js";
 
 const pct = (x) => `${Math.round(x * 100)}%`;
 
@@ -56,8 +56,10 @@ function homePeopleFor(p) {
 
 function realtorResultDialog(p, homeItem, message, fast) {
   return new Promise((resolve) => {
+    const homeSpec = homeSceneSpec(homeItem.id);
     const doneScene = sceneView({
-      sceneId: homeItem.id === "dorm" ? "dorm" : "house",
+      sceneId: homeSpec.sceneId,
+      variant: homeSpec.variant,
       time: "day",
       teamId: p.teamId,
       people: homePeopleFor(p),
@@ -217,8 +219,10 @@ export function moneyScreen(app) {
   // 住まい
   const cur = homeDef(life.home);
   const fast = app.S.settings.speed === "fast";
+  const homeSpec = homeSceneSpec(life.home);
   const homeScene = sceneView({
-    sceneId: life.home === "dorm" ? "dorm" : "house",
+    sceneId: homeSpec.sceneId,
+    variant: homeSpec.variant,
     time: sceneTime(G.week),
     teamId: p.teamId,
     people: homePeopleFor(p),
