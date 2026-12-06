@@ -34,6 +34,7 @@ export const SCENE_VARIANTS = {
   mountainCamp: ['success', 'fail'],
   intlStadium: ['group', 'final'],
   realtorShop: ['shop', 'viewing'],
+  house: ['apartment', 'luxury', 'house', 'mansion', 'estate'],
   chapel: ['plain', 'normal', 'gorgeous'],
   raceTrack: ['horse', 'boat'],
 };
@@ -112,6 +113,592 @@ function confettiLayer(rng, goldOnly = false, count = 34) {
     out += `<rect x="${x}" y="${y}" width="10" height="5" rx="1.5" fill="${col}" transform="rotate(${rot} ${x} ${y})" opacity="0.92"/>`;
   }
   return out + '</g>';
+}
+
+function makeWindowClip(x, y, w, h, time, rng, innerExtra = '') {
+  const skyId = uid('hsky');
+  const clipId = uid('hwin');
+  const p = skyPalette(time);
+  let skyDeco = '';
+  if (p.star) {
+    skyDeco += `<circle cx="${(x + w * 0.82).toFixed(1)}" cy="${(y + h * 0.22).toFixed(1)}" r="${Math.min(12, h * 0.09).toFixed(1)}" fill="#fef9c3" opacity="0.92"/>`;
+    for (let i = 0; i < 14; i++) {
+      const sx = (x + 8 + rng() * (w - 16)).toFixed(1);
+      const sy = (y + 8 + rng() * (h * 0.56)).toFixed(1);
+      const sr = (0.9 + rng() * 1.1).toFixed(1);
+      skyDeco += `<circle cx="${sx}" cy="${sy}" r="${sr}" fill="#fef9c3" opacity="${(0.45 + rng() * 0.5).toFixed(2)}"/>`;
+    }
+  } else {
+    const cOp = time === 'evening' ? 0.52 : 0.86;
+    const sunY = time === 'evening' ? y + h * 0.44 : y + h * 0.22;
+    skyDeco += `<circle cx="${(x + w * 0.78).toFixed(1)}" cy="${sunY.toFixed(1)}" r="${Math.min(16, h * 0.11).toFixed(1)}" fill="${p.sun}" opacity="${time === 'evening' ? 0.85 : 0.9}"/>`;
+    skyDeco += `<g opacity="${cOp}" fill="#ffffff">
+      <path d="M${(x + w * 0.14).toFixed(1)} ${(y + h * 0.28).toFixed(1)} C${(x + w * 0.14).toFixed(1)} ${(y + h * 0.2).toFixed(1)}, ${(x + w * 0.26).toFixed(1)} ${(y + h * 0.18).toFixed(1)}, ${(x + w * 0.31).toFixed(1)} ${(y + h * 0.24).toFixed(1)} C${(x + w * 0.37).toFixed(1)} ${(y + h * 0.18).toFixed(1)}, ${(x + w * 0.46).toFixed(1)} ${(y + h * 0.22).toFixed(1)}, ${(x + w * 0.46).toFixed(1)} ${(y + h * 0.28).toFixed(1)} Z"/>
+    </g>`;
+  }
+  return {
+    defs: `<linearGradient id="${skyId}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="${p.top}"/>
+        <stop offset="60%" stop-color="${p.mid}"/>
+        <stop offset="100%" stop-color="${p.bot}"/>
+      </linearGradient>
+      <clipPath id="${clipId}"><rect x="${x}" y="${y}" width="${w}" height="${h}"/></clipPath>`,
+    content: `<g clip-path="url(#${clipId})">
+        <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#${skyId})"/>
+        ${skyDeco}
+        ${innerExtra}
+      </g>`,
+    p,
+  };
+}
+
+function makePennant(x, y, w, h, color, ink) {
+  return `<g>
+    <line x1="${x}" y1="${y - 2}" x2="${x}" y2="${y + h + 2}" stroke="#78350f" stroke-width="3" stroke-linecap="round"/>
+    <polygon points="${x + 2},${y} ${x + w},${y + h / 2} ${x + 2},${y + h}" fill="${color}" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>
+    <polygon points="${x + 2},${y} ${x + 12},${y + 3} ${x + 12},${y + h - 3} ${x + 2},${y + h}" fill="${ink}" opacity="0.9"/>
+    <circle cx="${(x + w * 0.44).toFixed(1)}" cy="${(y + h / 2).toFixed(1)}" r="${Math.max(2.5, h * 0.14).toFixed(1)}" fill="${ink}"/>
+  </g>`;
+}
+
+function renderHouseVariant(variant, { time, color, ink, rng, cDark, cLight }) {
+  const isNight = time === 'night';
+  const isEve = time === 'evening';
+  const lit = isNight || isEve;
+
+  // 1. apartment（ワンルームの賃貸マンション）
+  if (variant === 'apartment') {
+    const wallCol = isNight ? '#cbd5e1' : (isEve ? '#f1e4d1' : '#f8f5ee');
+    const sideWallCol = isNight ? '#b4c2d4' : (isEve ? '#e3d2bc' : '#ece6da');
+    const floorCol = isNight ? '#9a846b' : (isEve ? '#cfa97e' : '#e2c49c');
+    const floorLine = isNight ? '#7c6954' : (isEve ? '#b38b5e' : '#c7a477');
+    const lampId = uid('aplp');
+
+    let roofs = '';
+    const houseSpecs = [
+      [196, 118, 46, 52], [244, 110, 52, 60], [298, 120, 48, 50],
+      [348, 106, 54, 64], [404, 118, 40, 52],
+    ];
+    houseSpecs.forEach(([hx, hy, hw, hh], idx) => {
+      const hShift = Math.round((rng() - 0.5) * 8);
+      const yTop = hy + hShift;
+      const bodyFill = isNight ? '#334155' : (idx % 2 === 0 ? '#e2e8f0' : '#fef3c7');
+      const roofFill = isNight ? '#1e293b' : (idx % 2 === 0 ? '#64748b' : '#b45309');
+      const winCol = lit && rng() > 0.3 ? '#fde047' : '#94a3b8';
+      roofs += `
+        <rect x="${hx}" y="${yTop}" width="${hw}" height="${hh + 20}" fill="${bodyFill}" stroke="${INK}" stroke-width="1.6"/>
+        <polygon points="${hx - 4},${yTop + 2} ${hx + hw / 2},${yTop - 16} ${hx + hw + 4},${yTop + 2}" fill="${roofFill}" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/>
+        <rect x="${hx + 9}" y="${yTop + 12}" width="10" height="12" rx="1" fill="${winCol}" stroke="${INK}" stroke-width="1.2"/>
+        <rect x="${hx + hw - 19}" y="${yTop + 12}" width="10" height="12" rx="1" fill="${winCol}" stroke="${INK}" stroke-width="1.2"/>`;
+    });
+    const outside = `
+      <line x1="234" y1="60" x2="234" y2="168" stroke="#475569" stroke-width="2.4"/>
+      <line x1="224" y1="68" x2="244" y2="68" stroke="#475569" stroke-width="2"/>
+      <path d="M196 68 Q312 82 428 66" fill="none" stroke="#475569" stroke-width="1.2" opacity="0.7"/>
+      ${roofs}`;
+
+    const win = makeWindowClip(196, 44, 232, 122, time, rng, outside);
+    const defs = `${win.defs}
+      <linearGradient id="${lampId}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#fef9c3" stop-opacity="${isNight ? '0.42' : (isEve ? '0.24' : '0')}"/>
+        <stop offset="100%" stop-color="#fef9c3" stop-opacity="0"/>
+      </linearGradient>`;
+
+    const body = `
+      <rect width="640" height="360" fill="${wallCol}"/>
+      <polygon points="0,0 56,24 56,232 0,270" fill="${sideWallCol}" stroke="${INK}" stroke-width="2.2"/>
+      <polygon points="640,0 584,24 584,232 640,270" fill="${sideWallCol}" stroke="${INK}" stroke-width="2.2"/>
+      <polygon points="0,0 640,0 584,24 56,24" fill="${isNight ? '#94a3b8' : '#e2e8f0'}" stroke="${INK}" stroke-width="2.2"/>
+      <polygon points="0,270 56,232 584,232 640,270 640,360 0,360" fill="${floorCol}" stroke="${INK}" stroke-width="2.6"/>
+      <g stroke="${floorLine}" stroke-width="1.6" opacity="0.75">
+        <line x1="16" y1="264" x2="624" y2="264"/>
+        <line x1="0" y1="296" x2="640" y2="296"/>
+        <line x1="0" y1="330" x2="640" y2="330"/>
+      </g>
+      <rect x="192" y="40" width="240" height="130" rx="3" fill="#ffffff" stroke="${INK}" stroke-width="2.8"/>
+      ${win.content}
+      <line x1="312" y1="44" x2="312" y2="166" stroke="${INK}" stroke-width="3"/>
+      <line x1="196" y1="118" x2="428" y2="118" stroke="#94a3b8" stroke-width="2"/>
+      <rect x="192" y="40" width="240" height="130" rx="3" fill="none" stroke="${INK}" stroke-width="2.8"/>
+      <path d="M192 40 H218 L212 170 H192 Z" fill="#e7dcc8" stroke="${INK}" stroke-width="2.2"/>
+      <path d="M406 40 H432 V170 H412 Z" fill="#e7dcc8" stroke="${INK}" stroke-width="2.2"/>
+      <g>
+        <rect x="64" y="46" width="110" height="44" rx="2" fill="#ffffff" stroke="${INK}" stroke-width="2.4"/>
+        <line x1="119" y1="46" x2="119" y2="90" stroke="${INK}" stroke-width="2"/>
+        <rect x="64" y="90" width="110" height="58" fill="#f1f5f9" stroke="${INK}" stroke-width="2"/>
+        <line x1="64" y1="110" x2="174" y2="110" stroke="#cbd5e1" stroke-width="1.4"/>
+        <line x1="64" y1="130" x2="174" y2="130" stroke="#cbd5e1" stroke-width="1.4"/>
+        <rect x="62" y="148" width="116" height="84" rx="2" fill="#e2e8f0" stroke="${INK}" stroke-width="2.6"/>
+        <rect x="62" y="148" width="116" height="10" fill="#cbd5e1" stroke="${INK}" stroke-width="2"/>
+        <path d="M84 148 V136 C84 130, 96 130, 96 136" fill="none" stroke="#64748b" stroke-width="2.6" stroke-linecap="round"/>
+        <rect x="128" y="140" width="26" height="8" rx="2" fill="#334155" stroke="${INK}" stroke-width="1.8"/>
+        <rect x="12" y="144" width="42" height="106" rx="4" fill="#f8fafc" stroke="${INK}" stroke-width="2.6"/>
+        <line x1="12" y1="186" x2="54" y2="186" stroke="${INK}" stroke-width="2.2"/>
+      </g>
+      <g>
+        ${makePennant(470, 62, 62, 26, color, ink)}
+        <rect x="448" y="170" width="134" height="66" rx="6" fill="#92400e" stroke="${INK}" stroke-width="2.6"/>
+        <rect x="454" y="182" width="122" height="52" rx="6" fill="#ffffff" stroke="${INK}" stroke-width="2.4"/>
+        <rect x="528" y="176" width="42" height="18" rx="7" fill="#f8fafc" stroke="${INK}" stroke-width="2.2"/>
+        <rect x="454" y="196" width="122" height="40" rx="5" fill="#475569" stroke="${INK}" stroke-width="2.4"/>
+        <rect x="454" y="206" width="122" height="10" fill="${color}"/>
+        <rect x="466" y="186" width="24" height="18" rx="4" fill="${color}" stroke="${INK}" stroke-width="2"/>
+        <line x1="472" y1="195" x2="484" y2="195" stroke="${ink}" stroke-width="2.4" stroke-linecap="round"/>
+      </g>
+      <ellipse cx="320" cy="304" rx="92" ry="26" fill="#f8fafc" stroke="${color}" stroke-width="3.5"/>
+      <g>
+        <rect x="176" y="302" width="114" height="14" rx="4" fill="#b45309" stroke="${INK}" stroke-width="2.4"/>
+        <line x1="188" y1="316" x2="184" y2="342" stroke="#78350f" stroke-width="4.5" stroke-linecap="round"/>
+        <line x1="278" y1="316" x2="282" y2="342" stroke="#78350f" stroke-width="4.5" stroke-linecap="round"/>
+        <rect x="200" y="290" width="12" height="12" rx="2" fill="${color}" stroke="${INK}" stroke-width="1.8"/>
+      </g>
+      <ellipse cx="320" cy="18" rx="34" ry="8" fill="${lit ? '#fef9c3' : '#f8fafc'}" stroke="${INK}" stroke-width="2.2"/>
+      ${lit ? `<polygon points="286,20 354,20 500,320 140,320" fill="url(#${lampId})"/>` : ''}`;
+    return { defs, body };
+  }
+
+  // 2. luxury（高級マンション・高層階）
+  if (variant === 'luxury') {
+    const wallCol = isNight ? '#1e293b' : (isEve ? '#cfc6be' : '#e2e8f0');
+    const floorCol = isNight ? '#423125' : (isEve ? '#7d5b40' : '#9c7554');
+    const floorLine = isNight ? '#2b2018' : (isEve ? '#634630' : '#7d5b3e');
+    const coveId = uid('lxcv');
+    const tvGlowId = uid('lxtv');
+    const lampGlowId = uid('lxlp');
+
+    let city = `<rect x="108" y="182" width="424" height="48" fill="${isNight ? '#0f172a' : (isEve ? '#9a3412' : '#0284c7')}" opacity="0.72"/>`;
+    for (let i = 0; i < 14; i++) {
+      const bx = 110 + i * 31;
+      const bw = 24 + Math.floor(rng() * 8);
+      const bh = 38 + Math.floor(rng() * 88);
+      const by = 204 - bh;
+      const bFill = isNight ? '#0f172a' : (isEve ? '#334155' : '#475569');
+      city += `<rect x="${bx}" y="${by}" width="${bw}" height="${bh + 10}" fill="${bFill}" stroke="#1e293b" stroke-width="1.4"/>`;
+      if (lit) {
+        for (let wy = by + 8; wy < 194; wy += 13) {
+          if (rng() > 0.34) {
+            city += `<rect x="${bx + 4}" y="${wy}" width="5" height="5" fill="${rng() > 0.25 ? '#fde047' : '#38bdf8'}" opacity="0.88"/>`;
+          }
+          if (bw > 22 && rng() > 0.34) {
+            city += `<rect x="${bx + 14}" y="${wy}" width="5" height="5" fill="${rng() > 0.25 ? '#fde047' : '#38bdf8'}" opacity="0.88"/>`;
+          }
+        }
+      }
+    }
+    city += `<polygon points="310,204 320,76 330,204" fill="${isNight ? '#334155' : '#64748b'}" stroke="#1e293b" stroke-width="1.4"/>
+      <circle cx="320" cy="76" r="2.8" fill="${lit ? '#ef4444' : '#94a3b8'}"/>`;
+    if (isNight) {
+      city += `<line x1="154" y1="210" x2="246" y2="210" stroke="#fde047" stroke-width="2" opacity="0.45"/>
+        <line x1="340" y1="216" x2="452" y2="216" stroke="#38bdf8" stroke-width="2" opacity="0.45"/>`;
+    }
+
+    const win = makeWindowClip(108, 30, 424, 198, time, rng, city);
+    const defs = `${win.defs}
+      <linearGradient id="${coveId}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#fde68a" stop-opacity="${isNight ? '0.52' : (isEve ? '0.32' : '0.08')}"/>
+        <stop offset="100%" stop-color="#fde68a" stop-opacity="0"/>
+      </linearGradient>
+      <radialGradient id="${tvGlowId}" cx="50%" cy="50%" r="55%">
+        <stop offset="0%" stop-color="#fef08a" stop-opacity="${isNight ? '0.45' : (isEve ? '0.26' : '0')}"/>
+        <stop offset="100%" stop-color="#fef08a" stop-opacity="0"/>
+      </radialGradient>
+      <radialGradient id="${lampGlowId}" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="#fef08a" stop-opacity="${isNight ? '0.55' : (isEve ? '0.35' : '0')}"/>
+        <stop offset="100%" stop-color="#fef08a" stop-opacity="0"/>
+      </radialGradient>`;
+
+    const body = `
+      <rect width="640" height="360" fill="${wallCol}"/>
+      <rect x="0" y="0" width="640" height="26" fill="${isNight ? '#0f172a' : '#cbd5e1'}" stroke="${INK}" stroke-width="2.4"/>
+      <rect x="40" y="22" width="560" height="6" rx="2" fill="${lit ? '#fef08a' : '#f8fafc'}"/>
+      <rect x="40" y="28" width="560" height="58" fill="url(#${coveId})"/>
+      <rect x="0" y="228" width="640" height="132" fill="${floorCol}" stroke="${INK}" stroke-width="2.6"/>
+      <g stroke="${floorLine}" stroke-width="1.6" opacity="0.65">
+        <line x1="0" y1="260" x2="640" y2="260"/><line x1="0" y1="296" x2="640" y2="296"/>
+        <line x1="0" y1="334" x2="640" y2="334"/>
+      </g>
+      <rect x="104" y="26" width="432" height="206" rx="4" fill="#0f172a" stroke="${INK}" stroke-width="3"/>
+      ${win.content}
+      <line x1="248" y1="30" x2="248" y2="228" stroke="#1e293b" stroke-width="4"/>
+      <line x1="392" y1="30" x2="392" y2="228" stroke="#1e293b" stroke-width="4"/>
+      <rect x="104" y="26" width="432" height="206" rx="4" fill="none" stroke="${INK}" stroke-width="3"/>
+      <polygon points="108,228 532,228 572,276 68,276" fill="${isNight ? '#38bdf8' : '#ffffff'}" opacity="${isNight ? '0.07' : '0.16'}"/>
+      <rect x="196" y="282" width="248" height="62" rx="10" fill="#f1f5f9" stroke="${INK}" stroke-width="2.2"/>
+      <rect x="206" y="290" width="228" height="46" rx="6" fill="none" stroke="${color}" stroke-width="3.5"/>
+      <g>
+        <circle cx="46" cy="112" r="46" fill="url(#${lampGlowId})"/>
+        <line x1="46" y1="126" x2="46" y2="248" stroke="#64748b" stroke-width="4"/>
+        <polygon points="30,126 38,94 54,94 62,126" fill="${lit ? '#fef3c7' : '#f8fafc'}" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/>
+        <rect x="12" y="198" width="166" height="58" rx="12" fill="#334155" stroke="${INK}" stroke-width="2.8"/>
+        <rect x="12" y="232" width="166" height="30" rx="8" fill="#475569" stroke="${INK}" stroke-width="2.6"/>
+        <rect x="26" y="210" width="32" height="26" rx="6" fill="${color}" stroke="${INK}" stroke-width="2.2"/>
+        <line x1="34" y1="223" x2="50" y2="223" stroke="${ink}" stroke-width="2.8" stroke-linecap="round"/>
+        <rect x="126" y="212" width="30" height="24" rx="6" fill="${cLight}" stroke="${INK}" stroke-width="2.2"/>
+        <line x1="24" y1="262" x2="24" y2="274" stroke="${INK}" stroke-width="4"/>
+        <line x1="166" y1="262" x2="166" y2="274" stroke="${INK}" stroke-width="4"/>
+      </g>
+      <g>
+        <rect x="466" y="114" width="154" height="106" rx="12" fill="url(#${tvGlowId})"/>
+        <rect x="480" y="126" width="132" height="78" rx="5" fill="#0f172a" stroke="${INK}" stroke-width="2.8"/>
+        <rect x="486" y="132" width="120" height="66" rx="2" fill="#1e293b"/>
+        <rect x="464" y="220" width="162" height="44" rx="4" fill="#334155" stroke="${INK}" stroke-width="2.6"/>
+        <line x1="518" y1="220" x2="518" y2="264" stroke="${INK}" stroke-width="2"/>
+        <line x1="572" y1="220" x2="572" y2="264" stroke="${INK}" stroke-width="2"/>
+        <rect x="476" y="212" width="18" height="8" rx="2" fill="${color}" stroke="${INK}" stroke-width="1.8"/>
+        <ellipse cx="604" cy="206" rx="8" ry="14" fill="#e2e8f0" stroke="${INK}" stroke-width="2"/>
+      </g>`;
+    return { defs, body };
+  }
+
+  // 3. house（一戸建て：木の床のリビング・掃き出し窓の外に小さな庭・ダイニングテーブル）
+  if (variant === 'house') {
+    const wallCol = isNight ? '#b5a897' : (isEve ? '#fae6c8' : '#fffbeb');
+    const floorCol = isNight ? '#876849' : (isEve ? '#cc9c64' : '#e0b67d');
+    const floorLine = isNight ? '#695038' : (isEve ? '#ad7f4b' : '#c2945a');
+    const lampId = uid('hslp');
+
+    const garden = `
+      <rect x="164" y="166" width="312" height="72" fill="${isNight ? '#14532d' : '#4ade80'}"/>
+      <line x1="164" y1="166" x2="476" y2="166" stroke="#78350f" stroke-width="10"/>
+      <line x1="164" y1="154" x2="476" y2="154" stroke="#92400e" stroke-width="5"/>
+      <g stroke="#78350f" stroke-width="3">
+        <line x1="192" y1="146" x2="192" y2="176"/><line x1="238" y1="146" x2="238" y2="176"/>
+        <line x1="284" y1="146" x2="284" y2="176"/><line x1="356" y1="146" x2="356" y2="176"/>
+        <line x1="402" y1="146" x2="402" y2="176"/><line x1="448" y1="146" x2="448" y2="176"/>
+      </g>
+      <circle cx="212" cy="136" r="28" fill="${isNight ? '#166534' : '#16a34a'}" stroke="${INK}" stroke-width="2.2"/>
+      <rect x="207" y="158" width="10" height="22" fill="#78350f" stroke="${INK}" stroke-width="1.8"/>
+      <circle cx="428" cy="142" r="24" fill="${isNight ? '#166534' : '#22c55e'}" stroke="${INK}" stroke-width="2.2"/>
+      <rect x="424" y="160" width="8" height="20" fill="#78350f" stroke="${INK}" stroke-width="1.8"/>
+      <ellipse cx="290" cy="212" rx="22" ry="7" fill="#e2e8f0" stroke="${INK}" stroke-width="1.6"/>
+      <ellipse cx="348" cy="222" rx="24" ry="8" fill="#e2e8f0" stroke="${INK}" stroke-width="1.6"/>
+      <circle cx="246" cy="196" r="5" fill="#fb7185"/><circle cx="260" cy="192" r="5" fill="#facc15"/>
+      <circle cx="386" cy="194" r="5" fill="#fb7185"/><circle cx="400" cy="198" r="5" fill="#facc15"/>
+      <rect x="372" y="168" width="6" height="24" fill="#334155"/>
+      <circle cx="375" cy="166" r="6" fill="${lit ? '#fef08a' : '#e2e8f0'}" stroke="${INK}" stroke-width="1.6"/>`;
+
+    const win = makeWindowClip(164, 42, 312, 194, time, rng, garden);
+    const defs = `${win.defs}
+      <linearGradient id="${lampId}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#fef08a" stop-opacity="${isNight ? '0.45' : (isEve ? '0.28' : '0')}"/>
+        <stop offset="100%" stop-color="#fef08a" stop-opacity="0"/>
+      </linearGradient>`;
+
+    const body = `
+      <rect width="640" height="360" fill="${wallCol}"/>
+      <rect x="0" y="0" width="640" height="20" fill="#92400e" stroke="${INK}" stroke-width="2.4"/>
+      <rect x="0" y="236" width="640" height="124" fill="${floorCol}" stroke="${INK}" stroke-width="2.6"/>
+      <g stroke="${floorLine}" stroke-width="1.8" opacity="0.7">
+        <line x1="0" y1="266" x2="640" y2="266"/><line x1="0" y1="298" x2="640" y2="298"/>
+        <line x1="0" y1="332" x2="640" y2="332"/>
+      </g>
+      <rect x="160" y="38" width="320" height="202" rx="3" fill="#78350f" stroke="${INK}" stroke-width="3"/>
+      ${win.content}
+      <line x1="320" y1="42" x2="320" y2="236" stroke="#78350f" stroke-width="5"/>
+      <line x1="320" y1="42" x2="320" y2="236" stroke="${INK}" stroke-width="1.8"/>
+      <rect x="160" y="38" width="320" height="202" rx="3" fill="none" stroke="${INK}" stroke-width="3"/>
+      <path d="M156 38 H186 Q178 136 168 240 H156 Z" fill="#fef3c7" stroke="${INK}" stroke-width="2.2"/>
+      <path d="M454 38 H484 V240 H472 Q462 136 454 38 Z" fill="#fef3c7" stroke="${INK}" stroke-width="2.2"/>
+      ${!isNight ? `<polygon points="168,236 472,236 520,300 120,300" fill="${isEve ? '#fdba74' : '#ffffff'}" opacity="${isEve ? '0.18' : '0.24'}"/>` : ''}
+      <ellipse cx="320" cy="312" rx="116" ry="32" fill="#fefce8" stroke="${INK}" stroke-width="2.2"/>
+      <ellipse cx="320" cy="312" rx="102" ry="24" fill="none" stroke="${color}" stroke-width="3.5" stroke-dasharray="10 5"/>
+      <g>
+        <line x1="88" y1="20" x2="88" y2="76" stroke="${INK}" stroke-width="2.6"/>
+        <path d="M64 94 Q88 68 112 94 Z" fill="#f59e0b" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/>
+        ${lit ? `<polygon points="66,94 110,94 156,246 20,246" fill="url(#${lampId})"/>` : ''}
+        <rect x="18" y="196" width="34" height="58" rx="4" fill="#92400e" stroke="${INK}" stroke-width="2.4"/>
+        <rect x="118" y="196" width="34" height="58" rx="4" fill="#92400e" stroke="${INK}" stroke-width="2.4"/>
+        <rect x="10" y="220" width="146" height="18" rx="4" fill="#b45309" stroke="${INK}" stroke-width="2.6"/>
+        <rect x="52" y="220" width="62" height="18" fill="${color}"/>
+        <line x1="56" y1="229" x2="110" y2="229" stroke="${ink}" stroke-width="2.2"/>
+        <line x1="22" y1="238" x2="22" y2="288" stroke="#78350f" stroke-width="5"/>
+        <line x1="144" y1="238" x2="144" y2="288" stroke="#78350f" stroke-width="5"/>
+        <ellipse cx="83" cy="214" rx="16" ry="7" fill="#ffffff" stroke="${INK}" stroke-width="2"/>
+        <circle cx="77" cy="210" r="4.5" fill="#ef4444"/><circle cx="88" cy="210" r="4.5" fill="#facc15"/>
+      </g>
+      <g>
+        ${makePennant(508, 48, 68, 28, color, ink)}
+        <rect x="504" y="96" width="44" height="36" rx="3" fill="#ffffff" stroke="${INK}" stroke-width="2.2"/>
+        <rect x="510" y="102" width="32" height="24" fill="#bae6fd"/>
+        <rect x="560" y="96" width="44" height="36" rx="3" fill="#ffffff" stroke="${INK}" stroke-width="2.2"/>
+        <rect x="566" y="102" width="32" height="24" fill="#dcfce7"/>
+        <rect x="498" y="172" width="128" height="74" rx="4" fill="#b45309" stroke="${INK}" stroke-width="2.6"/>
+        <rect x="506" y="182" width="52" height="24" rx="2" fill="#d97706" stroke="${INK}" stroke-width="1.8"/>
+        <rect x="566" y="182" width="52" height="24" rx="2" fill="#d97706" stroke="${INK}" stroke-width="1.8"/>
+        <rect x="506" y="212" width="112" height="26" rx="2" fill="#92400e" stroke="${INK}" stroke-width="1.8"/>
+        <path d="M520 172 L526 150 H544 L550 172 Z" fill="#fef3c7" stroke="${INK}" stroke-width="2.2"/>
+        <circle cx="596" cy="148" r="18" fill="#22c55e" stroke="${INK}" stroke-width="2.2"/>
+        <polygon points="586,162 606,162 602,174 590,174" fill="#f97316" stroke="${INK}" stroke-width="2"/>
+        <rect x="514" y="264" width="108" height="30" rx="8" fill="#fef3c7" stroke="${INK}" stroke-width="2.4"/>
+        <rect x="546" y="256" width="34" height="20" rx="6" fill="${color}" stroke="${INK}" stroke-width="2"/>
+      </g>`;
+    return { defs, body };
+  }
+
+  // 4. mansion（豪邸：吹き抜け・シャンデリア・大きな階段・暖炉・トロフィー棚）
+  if (variant === 'mansion') {
+    const wallCol = isNight ? '#5c5349' : (isEve ? '#e8d8c3' : '#f5efe6');
+    const upperWallCol = isNight ? '#4a423a' : (isEve ? '#dcc8ae' : '#ebe2d3');
+    const floorCol = isNight ? '#593d27' : (isEve ? '#8f603a' : '#ad7b4e');
+    const floorLine = isNight ? '#3d291a' : (isEve ? '#6e4728' : '#8a5d36');
+    const chandId = uid('mnch');
+    const fireId = uid('mnfr');
+    const archClipId = uid('mnac');
+    const skyId = uid('mnsk');
+    const sp = skyPalette(time);
+
+    let archSkyDeco = '';
+    if (sp.star) {
+      for (let i = 0; i < 12; i++) {
+        archSkyDeco += `<circle cx="${(224 + rng() * 192).toFixed(1)}" cy="${(28 + rng() * 110).toFixed(1)}" r="${(1 + rng() * 1.1).toFixed(1)}" fill="#fef9c3" opacity="0.85"/>`;
+      }
+    }
+    const defs = `
+      <linearGradient id="${skyId}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="${sp.top}"/>
+        <stop offset="60%" stop-color="${sp.mid}"/>
+        <stop offset="100%" stop-color="${sp.bot}"/>
+      </linearGradient>
+      <clipPath id="${archClipId}">
+        <path d="M218 228 V96 A102 80 0 0 1 422 96 V228 Z"/>
+      </clipPath>
+      <radialGradient id="${chandId}" cx="50%" cy="45%" r="55%">
+        <stop offset="0%" stop-color="#fef08a" stop-opacity="${isNight ? '0.62' : (isEve ? '0.38' : '0.1')}"/>
+        <stop offset="100%" stop-color="#fef08a" stop-opacity="0"/>
+      </radialGradient>
+      <radialGradient id="${fireId}" cx="50%" cy="60%" r="55%">
+        <stop offset="0%" stop-color="#fb923c" stop-opacity="${isNight ? '0.58' : (isEve ? '0.42' : '0.2')}"/>
+        <stop offset="100%" stop-color="#fb923c" stop-opacity="0"/>
+      </radialGradient>`;
+
+    let rails = '';
+    for (let x = 14; x < 194; x += 20) {
+      rails += `<line x1="${x}" y1="78" x2="${x}" y2="104" stroke="#78350f" stroke-width="3.2"/>`;
+    }
+    for (let x = 450; x < 632; x += 20) {
+      rails += `<line x1="${x}" y1="78" x2="${x}" y2="104" stroke="#78350f" stroke-width="3.2"/>`;
+    }
+
+    let steps = '';
+    for (let i = 0; i < 7; i++) {
+      const sy = 114 + i * 19;
+      const swStep = 94 + i * 14;
+      steps += `<rect x="0" y="${sy}" width="${swStep}" height="19" fill="#fef3c7" stroke="${INK}" stroke-width="2.2"/>
+        <rect x="26" y="${sy}" width="${Math.max(44, swStep - 54)}" height="19" fill="${cDark}" opacity="0.85"/>
+        <line x1="26" y1="${sy + 2}" x2="26" y2="${sy + 17}" stroke="#facc15" stroke-width="2"/>`;
+    }
+
+    const body = `
+      <rect width="640" height="360" fill="${wallCol}"/>
+      <rect x="0" y="0" width="640" height="106" fill="${upperWallCol}"/>
+      <rect x="0" y="246" width="640" height="114" fill="${floorCol}" stroke="${INK}" stroke-width="2.6"/>
+      <g stroke="${floorLine}" stroke-width="1.6" opacity="0.6">
+        <line x1="0" y1="274" x2="640" y2="274"/><line x1="0" y1="306" x2="640" y2="306"/>
+        <line x1="0" y1="340" x2="640" y2="340"/>
+        <line x1="160" y1="246" x2="100" y2="360"/><line x1="320" y1="246" x2="320" y2="360"/>
+        <line x1="480" y1="246" x2="540" y2="360"/>
+      </g>
+      <g clip-path="url(#${archClipId})">
+        <rect x="218" y="16" width="204" height="212" fill="url(#${skyId})"/>
+        ${archSkyDeco}
+        <circle cx="254" cy="196" r="44" fill="${isNight ? '#14532d' : '#15803d'}"/>
+        <circle cx="388" cy="192" r="48" fill="${isNight ? '#14532d' : '#16a34a'}"/>
+      </g>
+      <path d="M218 228 V96 A102 80 0 0 1 422 96 V228 Z" fill="none" stroke="${INK}" stroke-width="3.2"/>
+      <line x1="320" y1="16" x2="320" y2="228" stroke="${INK}" stroke-width="2.6"/>
+      <line x1="218" y1="118" x2="422" y2="118" stroke="${INK}" stroke-width="2.6"/>
+      <path d="M204 20 H232 Q224 120 214 236 H204 Z" fill="#7c2d12" stroke="${INK}" stroke-width="2.4"/>
+      <path d="M408 20 H436 V236 H426 Q416 120 408 20 Z" fill="#7c2d12" stroke="${INK}" stroke-width="2.4"/>
+      <g>
+        <rect x="0" y="102" width="198" height="12" fill="#78350f" stroke="${INK}" stroke-width="2.4"/>
+        <rect x="0" y="74" width="198" height="7" fill="#b45309" stroke="${INK}" stroke-width="2"/>
+        <rect x="442" y="102" width="198" height="12" fill="#78350f" stroke="${INK}" stroke-width="2.4"/>
+        <rect x="442" y="74" width="198" height="7" fill="#b45309" stroke="${INK}" stroke-width="2"/>
+        ${rails}
+      </g>
+      <g>
+        ${steps}
+        <path d="M88 104 C132 146, 166 196, 194 248" fill="none" stroke="#78350f" stroke-width="9" stroke-linecap="round"/>
+        <path d="M88 104 C132 146, 166 196, 194 248" fill="none" stroke="#facc15" stroke-width="2.6" stroke-linecap="round"/>
+        <circle cx="194" cy="242" r="7" fill="#facc15" stroke="${INK}" stroke-width="2"/>
+      </g>
+      <g>
+        <circle cx="484" cy="218" r="66" fill="url(#${fireId})"/>
+        <rect x="442" y="146" width="84" height="100" rx="3" fill="#e2e8f0" stroke="${INK}" stroke-width="2.8"/>
+        <rect x="436" y="138" width="96" height="12" rx="3" fill="#f8fafc" stroke="${INK}" stroke-width="2.6"/>
+        <rect x="458" y="182" width="52" height="64" rx="22" fill="#1e293b" stroke="${INK}" stroke-width="2.4"/>
+        <path d="M484 196 C474 210, 468 226, 474 238 H494 C500 226, 494 210, 484 196 Z" fill="#f97316"/>
+        <path d="M484 208 C479 218, 478 230, 484 238 C490 230, 489 218, 484 208 Z" fill="#fef08a"/>
+        <rect x="462" y="114" width="44" height="20" rx="3" fill="#fde68a" stroke="#b45309" stroke-width="2.6"/>
+      </g>
+      <g>
+        <rect x="540" y="114" width="90" height="134" rx="4" fill="#451a03" stroke="${INK}" stroke-width="2.8"/>
+        <rect x="547" y="122" width="76" height="36" fill="${lit ? '#fef9c3' : '#fef3c7'}" stroke="${INK}" stroke-width="1.8"/>
+        <rect x="547" y="164" width="76" height="36" fill="${lit ? '#fef9c3' : '#fef3c7'}" stroke="${INK}" stroke-width="1.8"/>
+        <rect x="547" y="206" width="76" height="36" fill="${lit ? '#fef9c3' : '#fef3c7'}" stroke="${INK}" stroke-width="1.8"/>
+        ${makePennant(554, 127, 56, 22, color, ink)}
+        <path d="M558 172 h18 v12 c0 6-4 10-9 10 s-9-4-9-10 z" fill="#facc15" stroke="${INK}" stroke-width="1.8"/>
+        <rect x="562" y="194" width="10" height="5" fill="#78350f"/>
+        <path d="M592 174 h16 v10 c0 5-3.5 9-8 9 s-8-4-8-9 z" fill="#facc15" stroke="${INK}" stroke-width="1.8"/>
+        <rect x="595" y="193" width="10" height="5" fill="#78350f"/>
+        <circle cx="568" cy="226" r="9" fill="#ffffff" stroke="${INK}" stroke-width="1.8"/>
+        <polygon points="592,236 602,214 612,236" fill="#facc15" stroke="${INK}" stroke-width="1.8" stroke-linejoin="round"/>
+      </g>
+      <rect x="176" y="282" width="288" height="64" rx="8" fill="#fef3c7" stroke="${INK}" stroke-width="2.4"/>
+      <rect x="184" y="289" width="272" height="50" rx="5" fill="none" stroke="${color}" stroke-width="4.5"/>
+      <rect x="194" y="296" width="252" height="36" rx="3" fill="none" stroke="#eab308" stroke-width="2"/>
+      <g>
+        <circle cx="320" cy="54" r="98" fill="url(#${chandId})"/>
+        <line x1="320" y1="0" x2="320" y2="34" stroke="#b45309" stroke-width="4"/>
+        <path d="M262 54 Q320 76 378 54" fill="none" stroke="#eab308" stroke-width="4"/>
+        <path d="M284 36 Q320 50 356 36" fill="none" stroke="#eab308" stroke-width="3.2"/>
+        <circle cx="264" cy="48" r="6" fill="${lit ? '#fef08a' : '#ffffff'}" stroke="${INK}" stroke-width="1.8"/>
+        <circle cx="292" cy="58" r="6" fill="${lit ? '#fef08a' : '#ffffff'}" stroke="${INK}" stroke-width="1.8"/>
+        <circle cx="320" cy="64" r="7.5" fill="${lit ? '#fef08a' : '#ffffff'}" stroke="${INK}" stroke-width="1.8"/>
+        <circle cx="348" cy="58" r="6" fill="${lit ? '#fef08a' : '#ffffff'}" stroke="${INK}" stroke-width="1.8"/>
+        <circle cx="376" cy="48" r="6" fill="${lit ? '#fef08a' : '#ffffff'}" stroke="${INK}" stroke-width="1.8"/>
+      </g>`;
+    return { defs, body };
+  }
+
+  // 5. estate（大豪邸：プール＆広い庭・大理石の床・ホームシアター大画面・ワインセラー＆バーカウンター）
+  if (variant === 'estate') {
+    const wallCol = isNight ? '#1e293b' : (isEve ? '#dfd5c8' : '#f1f5f9');
+    const marbleCol = isNight ? '#94a3b8' : (isEve ? '#e8dfd5' : '#f8fafc');
+    const marbleGrid = isNight ? '#64748b' : (isEve ? '#cbbba8' : '#cbd5e1');
+    const poolGlowId = uid('espl');
+    const screenGlowId = uid('essc');
+    const barGlowId = uid('esbr');
+    const chandId = uid('esch');
+
+    const poolWater = isNight ? '#06b6d4' : (isEve ? '#0891b2' : '#38bdf8');
+    const outsideEstate = `
+      <rect x="192" y="138" width="256" height="44" fill="${isNight ? '#14532d' : '#22c55e'}"/>
+      <path d="M214 148 Q220 116 228 96" fill="none" stroke="#78350f" stroke-width="5" stroke-linecap="round"/>
+      <path d="M228 96 Q204 88 196 102 M228 96 Q226 78 244 86 M228 96 Q248 96 254 110" fill="none" stroke="${isNight ? '#166534' : '#16a34a'}" stroke-width="4.5" stroke-linecap="round"/>
+      <path d="M424 148 Q418 116 410 98" fill="none" stroke="#78350f" stroke-width="5" stroke-linecap="round"/>
+      <path d="M410 98 Q434 90 442 104 M410 98 Q412 80 394 88 M410 98 Q390 98 384 112" fill="none" stroke="${isNight ? '#166534' : '#16a34a'}" stroke-width="4.5" stroke-linecap="round"/>
+      <circle cx="320" cy="134" r="24" fill="${isNight ? '#15803d' : '#4ade80'}"/>
+      <rect x="192" y="172" width="256" height="60" fill="${isNight ? '#475569' : '#e2e8f0'}"/>
+      <polygon points="210,180 430,180 444,224 196,224" fill="${poolWater}" stroke="#ffffff" stroke-width="3"/>
+      ${isNight ? `<polygon points="210,180 430,180 444,224 196,224" fill="url(#${poolGlowId})"/>` : ''}
+      <line x1="230" y1="194" x2="292" y2="194" stroke="#ffffff" stroke-width="3" opacity="0.7" stroke-linecap="round"/>
+      <line x1="336" y1="208" x2="412" y2="208" stroke="#ffffff" stroke-width="3" opacity="0.7" stroke-linecap="round"/>
+      <line x1="258" y1="216" x2="314" y2="216" stroke="#ffffff" stroke-width="2.2" opacity="0.55" stroke-linecap="round"/>`;
+
+    const win = makeWindowClip(192, 26, 256, 206, time, rng, outsideEstate);
+
+    let bottles = '';
+    const bPalette = ['#14532d', '#7f1d1d', '#1e3a8a', '#78350f', '#065f46'];
+    for (let row = 0; row < 3; row++) {
+      const ry = 60 + row * 34;
+      bottles += `<line x1="478" y1="${ry + 18}" x2="620" y2="${ry + 18}" stroke="#b45309" stroke-width="3.5"/>`;
+      for (let col = 0; col < 7; col++) {
+        if (rng() > 0.14) {
+          const bx = 486 + col * 19;
+          const bCol = bPalette[Math.floor(rng() * bPalette.length)];
+          bottles += `
+            <rect x="${bx}" y="${ry + 4}" width="9" height="14" rx="2" fill="${bCol}" stroke="${INK}" stroke-width="1.3"/>
+            <rect x="${bx + 2.5}" y="${ry - 2}" width="4" height="7" fill="${bCol}" stroke="${INK}" stroke-width="1.1"/>
+            <rect x="${bx + 1.5}" y="${ry + 8}" width="6" height="4" fill="#fef3c7"/>`;
+        }
+      }
+    }
+
+    const defs = `${win.defs}
+      <radialGradient id="${poolGlowId}" cx="50%" cy="55%" r="55%">
+        <stop offset="0%" stop-color="#67e8f9" stop-opacity="0.75"/>
+        <stop offset="100%" stop-color="#06b6d4" stop-opacity="0"/>
+      </radialGradient>
+      <radialGradient id="${screenGlowId}" cx="50%" cy="50%" r="58%">
+        <stop offset="0%" stop-color="#38bdf8" stop-opacity="${isNight ? '0.45' : (isEve ? '0.26' : '0.1')}"/>
+        <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+      </radialGradient>
+      <linearGradient id="${barGlowId}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#fde047" stop-opacity="${isNight ? '0.42' : (isEve ? '0.26' : '0.08')}"/>
+        <stop offset="100%" stop-color="#fde047" stop-opacity="0"/>
+      </linearGradient>
+      <radialGradient id="${chandId}" cx="50%" cy="40%" r="55%">
+        <stop offset="0%" stop-color="#fef08a" stop-opacity="${isNight ? '0.52' : (isEve ? '0.32' : '0.08')}"/>
+        <stop offset="100%" stop-color="#fef08a" stop-opacity="0"/>
+      </radialGradient>`;
+
+    const body = `
+      <rect width="640" height="360" fill="${wallCol}"/>
+      <rect x="0" y="0" width="640" height="24" fill="#0f172a" stroke="${INK}" stroke-width="2.4"/>
+      <line x1="20" y1="22" x2="620" y2="22" stroke="${lit ? '#fde047' : '#eab308'}" stroke-width="3.5"/>
+      <rect x="0" y="232" width="640" height="128" fill="${marbleCol}" stroke="${INK}" stroke-width="2.6"/>
+      <g stroke="${marbleGrid}" stroke-width="1.6" opacity="0.8">
+        <line x1="0" y1="264" x2="640" y2="264"/><line x1="0" y1="302" x2="640" y2="302"/>
+        <line x1="0" y1="342" x2="640" y2="342"/>
+        <line x1="120" y1="232" x2="32" y2="360"/><line x1="220" y1="232" x2="176" y2="360"/>
+        <line x1="320" y1="232" x2="320" y2="360"/><line x1="420" y1="232" x2="464" y2="360"/>
+        <line x1="520" y1="232" x2="608" y2="360"/>
+      </g>
+      <path d="M188 260 Q256 244 334 274 M396 292 Q458 278 518 310" fill="none" stroke="#eab308" stroke-width="1.4" opacity="0.28"/>
+      <rect x="188" y="24" width="264" height="210" fill="#0f172a" stroke="${INK}" stroke-width="3"/>
+      ${win.content}
+      <line x1="320" y1="26" x2="320" y2="232" stroke="#94a3b8" stroke-width="2.4" opacity="0.7"/>
+      <rect x="188" y="24" width="264" height="210" fill="none" stroke="#eab308" stroke-width="3"/>
+      <polygon points="196,232 444,232 484,284 156,284" fill="${isNight ? '#22d3ee' : '#38bdf8'}" opacity="${isNight ? '0.16' : '0.12'}"/>
+      <g>
+        <rect x="172" y="24" width="18" height="210" fill="#f8fafc" stroke="${INK}" stroke-width="2.4"/>
+        <rect x="168" y="24" width="26" height="10" rx="2" fill="#eab308" stroke="${INK}" stroke-width="2"/>
+        <rect x="168" y="224" width="26" height="10" rx="2" fill="#eab308" stroke="${INK}" stroke-width="2"/>
+        <rect x="450" y="24" width="18" height="210" fill="#f8fafc" stroke="${INK}" stroke-width="2.4"/>
+        <rect x="446" y="24" width="26" height="10" rx="2" fill="#eab308" stroke="${INK}" stroke-width="2"/>
+        <rect x="446" y="224" width="26" height="10" rx="2" fill="#eab308" stroke="${INK}" stroke-width="2"/>
+      </g>
+      <g>
+        <rect x="6" y="34" width="160" height="202" rx="4" fill="#1e293b" stroke="${INK}" stroke-width="2.6"/>
+        <rect x="10" y="54" width="152" height="114" rx="8" fill="url(#${screenGlowId})"/>
+        <rect x="14" y="64" width="144" height="88" rx="4" fill="#020617" stroke="#eab308" stroke-width="2.4"/>
+        <rect x="20" y="70" width="132" height="76" rx="2" fill="#0f172a"/>
+        <polygon points="20,146 62,102 102,130 130,96 152,126 152,146" fill="#0284c7" opacity="0.42"/>
+        <circle cx="116" cy="88" r="8" fill="#fef08a" opacity="0.65"/>
+        <rect x="34" y="160" width="104" height="10" rx="3" fill="#334155" stroke="${INK}" stroke-width="1.8"/>
+        <rect x="14" y="176" width="20" height="58" rx="3" fill="#0f172a" stroke="${INK}" stroke-width="2"/>
+        <circle cx="24" cy="194" r="5" fill="#475569"/><circle cx="24" cy="214" r="6" fill="#475569"/>
+        <rect x="138" y="176" width="20" height="58" rx="3" fill="#0f172a" stroke="${INK}" stroke-width="2"/>
+        <circle cx="148" cy="194" r="5" fill="#475569"/><circle cx="148" cy="214" r="6" fill="#475569"/>
+        <rect x="38" y="182" width="96" height="48" rx="3" fill="#334155" stroke="${INK}" stroke-width="2.2"/>
+        <rect x="8" y="274" width="128" height="58" rx="12" fill="#334155" stroke="${INK}" stroke-width="2.8"/>
+        <rect x="22" y="284" width="32" height="24" rx="6" fill="${color}" stroke="${INK}" stroke-width="2.2"/>
+        <line x1="30" y1="296" x2="46" y2="296" stroke="${ink}" stroke-width="2.6" stroke-linecap="round"/>
+        <rect x="64" y="286" width="28" height="22" rx="6" fill="${cLight}" stroke="${INK}" stroke-width="2"/>
+      </g>
+      <g>
+        <rect x="472" y="34" width="156" height="138" rx="4" fill="#29150c" stroke="#eab308" stroke-width="2.6"/>
+        <rect x="476" y="38" width="148" height="130" fill="url(#${barGlowId})"/>
+        ${bottles}
+        <line x1="472" y1="168" x2="628" y2="168" stroke="#eab308" stroke-width="2"/>
+        <rect x="468" y="186" width="164" height="66" rx="4" fill="#0f172a" stroke="${INK}" stroke-width="2.8"/>
+        <rect x="464" y="180" width="172" height="12" rx="3" fill="#f8fafc" stroke="#eab308" stroke-width="2.2"/>
+        <line x1="474" y1="196" x2="626" y2="196" stroke="${lit ? '#fde047' : '#eab308'}" stroke-width="3"/>
+        <path d="M510 180 V168 M504 162 H516 L512 170 H508 Z" fill="#e0f2fe" stroke="${INK}" stroke-width="1.6"/>
+        <path d="M582 180 V168 M576 162 H588 L584 170 H580 Z" fill="#e0f2fe" stroke="${INK}" stroke-width="1.6"/>
+        <g>
+          <line x1="504" y1="262" x2="504" y2="296" stroke="#eab308" stroke-width="4"/>
+          <ellipse cx="504" cy="296" rx="14" ry="4" fill="#334155" stroke="${INK}" stroke-width="1.8"/>
+          <rect x="488" y="250" width="32" height="13" rx="6" fill="${color}" stroke="${INK}" stroke-width="2.2"/>
+          <line x1="576" y1="262" x2="576" y2="296" stroke="#eab308" stroke-width="4"/>
+          <ellipse cx="576" cy="296" rx="14" ry="4" fill="#334155" stroke="${INK}" stroke-width="1.8"/>
+          <rect x="560" y="250" width="32" height="13" rx="6" fill="${color}" stroke="${INK}" stroke-width="2.2"/>
+        </g>
+      </g>
+      <ellipse cx="320" cy="316" rx="112" ry="30" fill="#ffffff" stroke="#eab308" stroke-width="3.5"/>
+      <ellipse cx="320" cy="316" rx="96" ry="22" fill="none" stroke="${color}" stroke-width="3.5"/>
+      <g>
+        <circle cx="320" cy="40" r="84" fill="url(#${chandId})"/>
+        <line x1="292" y1="24" x2="292" y2="42" stroke="#eab308" stroke-width="2.2"/>
+        <line x1="348" y1="24" x2="348" y2="42" stroke="#eab308" stroke-width="2.2"/>
+        <ellipse cx="320" cy="44" rx="48" ry="10" fill="none" stroke="#eab308" stroke-width="4.5"/>
+        <ellipse cx="320" cy="44" rx="48" ry="10" fill="none" stroke="${lit ? '#fef9c3' : '#ffffff'}" stroke-width="2" stroke-dasharray="6 6"/>
+      </g>`;
+    return { defs, body };
+  }
+
+  return null;
 }
 
 /**
@@ -402,27 +989,33 @@ export function sceneSvg(sceneId = 'draft', options = {}) {
     }
   }
 
-  // 10. house（住まい：庭つき一戸建て外観）
+  // 10. house（住まい：5グレード室内差分 / 未指定・未知variantは従来の一戸建て外観にフォールバック）
   else if (sid === 'house') {
-    const sky = makeSky(time, rng, 240);
-    defs = sky.defs;
-    const winLit = time === 'night' ? '#fef08a' : '#bae6fd';
-    body = `
-      ${sky.rect}
-      <rect x="0" y="236" width="640" height="124" fill="#4ade80" stroke="${INK}" stroke-width="2.6"/>
-      <polygon points="274,274 366,274 410,360 230,360" fill="#e2e8f0" stroke="${INK}" stroke-width="2.2"/>
-      <rect x="174" y="138" width="292" height="136" fill="#fffbeb" stroke="${INK}" stroke-width="3"/>
-      <polygon points="148,144 320,56 492,144" fill="${color}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>
-      <rect x="292" y="200" width="56" height="74" rx="4" fill="#92400e" stroke="${INK}" stroke-width="2.6"/>
-      <circle cx="338" cy="240" r="3.5" fill="#facc15"/>
-      <rect x="204" y="164" width="58" height="48" rx="4" fill="${winLit}" stroke="${INK}" stroke-width="2.6"/>
-      <rect x="378" y="164" width="58" height="48" rx="4" fill="${winLit}" stroke="${INK}" stroke-width="2.6"/>
-      <circle cx="88" cy="194" r="40" fill="#16a34a" stroke="${INK}" stroke-width="2.8"/>
-      <rect x="81" y="226" width="14" height="32" fill="#78350f" stroke="${INK}" stroke-width="2.4"/>
-      <circle cx="556" cy="204" r="34" fill="#16a34a" stroke="${INK}" stroke-width="2.8"/>
-      <rect x="550" y="230" width="12" height="28" fill="#78350f" stroke="${INK}" stroke-width="2.4"/>
-      <line x1="0" y1="274" x2="256" y2="274" stroke="#ffffff" stroke-width="8"/>
-      <line x1="384" y1="274" x2="640" y2="274" stroke="#ffffff" stroke-width="8"/>`;
+    const customHouse = renderHouseVariant(variant, { time, color, ink, rng, cDark, cLight });
+    if (customHouse) {
+      defs = customHouse.defs;
+      body = customHouse.body;
+    } else {
+      const sky = makeSky(time, rng, 240);
+      defs = sky.defs;
+      const winLit = time === 'night' ? '#fef08a' : '#bae6fd';
+      body = `
+        ${sky.rect}
+        <rect x="0" y="236" width="640" height="124" fill="#4ade80" stroke="${INK}" stroke-width="2.6"/>
+        <polygon points="274,274 366,274 410,360 230,360" fill="#e2e8f0" stroke="${INK}" stroke-width="2.2"/>
+        <rect x="174" y="138" width="292" height="136" fill="#fffbeb" stroke="${INK}" stroke-width="3"/>
+        <polygon points="148,144 320,56 492,144" fill="${color}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>
+        <rect x="292" y="200" width="56" height="74" rx="4" fill="#92400e" stroke="${INK}" stroke-width="2.6"/>
+        <circle cx="338" cy="240" r="3.5" fill="#facc15"/>
+        <rect x="204" y="164" width="58" height="48" rx="4" fill="${winLit}" stroke="${INK}" stroke-width="2.6"/>
+        <rect x="378" y="164" width="58" height="48" rx="4" fill="${winLit}" stroke="${INK}" stroke-width="2.6"/>
+        <circle cx="88" cy="194" r="40" fill="#16a34a" stroke="${INK}" stroke-width="2.8"/>
+        <rect x="81" y="226" width="14" height="32" fill="#78350f" stroke="${INK}" stroke-width="2.4"/>
+        <circle cx="556" cy="204" r="34" fill="#16a34a" stroke="${INK}" stroke-width="2.8"/>
+        <rect x="550" y="230" width="12" height="28" fill="#78350f" stroke="${INK}" stroke-width="2.4"/>
+        <line x1="0" y1="274" x2="256" y2="274" stroke="#ffffff" stroke-width="8"/>
+        <line x1="384" y1="274" x2="640" y2="274" stroke="#ffffff" stroke-width="8"/>`;
+    }
   }
 
   // 11. clinic（最先端クリニック：ガラス張り＆光る輪の装置）

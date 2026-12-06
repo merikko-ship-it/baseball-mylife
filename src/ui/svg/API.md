@@ -53,7 +53,7 @@ import { personSvg, renderAvatarSVG, generatePersonFromSeed, mascotSvg, poseSvg,
 - 互換エイリアス: `renderSceneSVG(sceneId, opts)` / 人物は描かず左・中央・右の重ね位置を空ける
 - `time`: `'day' | 'evening' | 'night'`
 - `sceneId`（25種）と `variant`:
-  - `draft`, `dorm`, `managerRoom`, `retireCeremony` (`batter`|`pitcher`), `officeRoom`, `mountainCamp` (`success`|`fail`), `intlStadium` (`group`|`final`), `intlCeremony`, `realtorShop` (`shop`|`viewing`), `house`, `clinic`, `fanDay`, `farmField`, `tropicalField`, `themePark`, `onsen`, `proposal`, `chapel` (`plain`|`normal`|`gorgeous`), `tabloidCover`, `modernGym`, `nursery`, `raceTrack` (`horse`|`boat`), `cmStudio`, `baseballClinic`, `allStar`
+  - `draft`, `dorm`, `managerRoom`, `retireCeremony` (`batter`|`pitcher`), `officeRoom`, `mountainCamp` (`success`|`fail`), `intlStadium` (`group`|`final`), `intlCeremony`, `realtorShop` (`shop`|`viewing`), `house` (`apartment`|`luxury`|`house`|`mansion`|`estate` ※未指定・未知値は従来の一戸建て外観), `clinic`, `fanDay`, `farmField`, `tropicalField`, `themePark`, `onsen`, `proposal`, `chapel` (`plain`|`normal`|`gorgeous`), `tabloidCover`, `modernGym`, `nursery`, `raceTrack` (`horse`|`boat`), `cmStudio`, `baseballClinic`, `allStar`
 
 ## 5. 小物・バッジ・行動アイコン `itemSvg(itemId, { color, ink, variant, number })` (`0 0 64 64`, 透過)
 - タイトル盾11種: `'title-battingAvg'|'title-homeRuns'|'title-rbi'|'title-hits'|'title-steals'|'title-obp'|'title-era'|'title-wins'|'title-strikeouts'|'title-saves'|'title-holds'`
