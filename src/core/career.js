@@ -15,7 +15,7 @@ import { sortedPitches } from "./league/pitches.js";
 import { pitchFatigueMul } from "./league/skills.js";
 import { createHero } from "./hero/create.js";
 import { applyPlan, stayChance, batterLean, isPinch, pitchMenu, newCount, throwPitch } from "./hero/pitchcall.js";
-import { practiceWeek, finishHeroWeek, heroYearEnd, expectedGain, mateMatchForAction } from "./hero/week.js";
+import { practiceWeek, finishHeroWeek, heroYearEnd, expectedGain, expectedExp, mateMatchForAction } from "./hero/week.js";
 import { matesCandidates } from "./hero/mates.js";
 import { initTrust, weeklyTrust, reviewStatus, recordWeek, blankLine, blankPitchLine, tallyPA, decidePitchRole } from "./hero/trust.js";
 import { ensureMentor, weeklyEvents, finishWinter, lastLesson } from "./hero/events.js";
@@ -764,7 +764,7 @@ export function chooseRetire(G, reason, age) {
   return retireNow(G, reason, age);
 }
 
-export { expectedGain, matesCandidates, mateMatchForAction };
+export { expectedGain, expectedExp, matesCandidates, mateMatchForAction };
 
 /** 1週間をまとめて進める（自動プレイ・テスト用） */
 export function advanceWeek(G, choice, cfg = CONFIG) {

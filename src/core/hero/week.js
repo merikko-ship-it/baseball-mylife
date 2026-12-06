@@ -121,6 +121,31 @@ export function expectedGain(G, actionId, opts = {}, cfg = CONFIG) {
   return out;
 }
 
+/**
+ * 行動で入る経験点の目安（乱数を使わない・大成功なしのふだんの値）。ボタン表示用
+ * 端数の持ち越し・恒久ブースト・お守り3倍は表示では無視する
+ * @param {object} G 選手生活（または主人公 p）
+ * @param {string} actionId 行動の id
+ * @param {object} opts { week?, mode?, extra?, target?, mate?, mateId?, mateMul? }
+ */
+export function expectedExp(G, actionId, opts = {}, cfg = CONFIG) {
+  const p = G && G.L && G.L.players ? G.L.players[G.heroId] : G;
+  const week = opts.week ?? (G && G.week) ?? 0;
+  const a = actionById(actionId, cfg);
+  if (!isPractice(a) || a.grows === "winter" || a.grows === "newPitch") return {};
+  if (a.grows === "choose" && !heroKeys(p, cfg).includes(opts.target)) return {};
+  const resolved = opts.mode === "mates" && !opts.mate && opts.mateId != null && G && G.L && G.L.players
+    ? { ...opts, mate: G.L.players[opts.mateId] || null }
+    : opts;
+  const { grows, keys, baseVal, mul } = practiceParams(p, week, a, resolved, cfg);
+  const out = {};
+  for (const k of keys) {
+    const ex = practiceExp(p, k, baseVal, mul * grows[k], cfg);
+    for (const [ek, v] of Object.entries(ex)) out[ek] = (out[ek] || 0) + v;
+  }
+  return out;
+}
+
 /** 選択中の行動と仲間に対する得意一致・倍率を返す（UI表示用） */
 export function mateMatchForAction(G, actionId, mateOrId, opts = {}, cfg = CONFIG) {
   const p = G && G.L && G.L.players ? G.L.players[G.heroId] : G;

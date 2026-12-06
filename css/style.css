@@ -2234,3 +2234,6 @@ body.sheet-open {
 .up-empty { text-align: center; color: #64748b; padding: 24px 0; }
 .upgrade-row { margin-top: 8px; display: flex; justify-content: flex-end; }
 .up-host .up-screen { padding-top: 0; }
+.exp-gain-line { margin: 2px 0 4px; font-weight: 700; color: var(--navy); word-break: break-word; }
+.exp-game-line { margin: 0 0 4px; }
+.exp-extra-line { margin: 4px 0 0; }

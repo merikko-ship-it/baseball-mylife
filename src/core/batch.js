@@ -88,13 +88,19 @@ export function runWeeks(G, choice, n, cfg = CONFIG) {
   return { weeks, stop, autoRest };
 }
 
-/** まとめの数字：伸びた能力の合計・信頼度とお金の変化・できごと */
+/** まとめの数字：伸びた能力と経験点の合計・信頼度とお金の変化・できごと */
 export function batchTotals(G, res, before) {
   const p = heroOf(G);
   const gains = {};
-  for (const s of res.weeks) for (const [k, v] of Object.entries(s.rep.gains || {})) gains[k] = (gains[k] || 0) + v;
+  const exp = {};
+  for (const s of res.weeks) {
+    for (const [k, v] of Object.entries(s.rep.gains || {})) gains[k] = (gains[k] || 0) + v;
+    for (const [k, v] of Object.entries(s.rep.exp || {})) if (v > 0) exp[k] = (exp[k] || 0) + v;
+    for (const [k, v] of Object.entries(s.rep.gameExp || {})) if (v > 0) exp[k] = (exp[k] || 0) + v;
+  }
   return {
     gains,
+    exp,
     trust: p.life.trust - before.trust,
     money: p.life.money - before.money,
     news: res.weeks.flatMap((s) => s.news.filter((n) => n.type !== "status").map((n) => ({ ...n, week: s.week }))),

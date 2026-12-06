@@ -9,7 +9,7 @@ import { doctorBanner } from "./doctor.js";
 import { captainBanner } from "./captain.js";
 import { mountainCampBanner } from "./mountainCamp.js";
 import { encounterBanner } from "./encounter.js";
-import { abilityName, rank, gameLine, money, appeared, isPitchStats, eraText, actionIcon, ACTION_SHORT, NEWS_ICON } from "../format.js";
+import { abilityName, formatExpText, rank, gameLine, money, appeared, isPitchStats, eraText, actionIcon, ACTION_SHORT, NEWS_ICON } from "../format.js";
 import { velocityKmh } from "../../core/hero/abilities.js";
 import { peekName, linkPlayerNames } from "../peek.js";
 import { enterAwaken } from "./week.js";
@@ -94,12 +94,14 @@ export function batchScreen(app) {
   const encPrompt = encounterBanner(app, { batchTotals: totals });
   if (encPrompt) body.push(encPrompt);
 
-  // 伸びた能力
+  // 伸びた能力・経験点
+  const expText = formatExpText(totals.exp, CONFIG);
   const gains = Object.keys(totals.gains).filter((k) => {
     if (p.role === "p" && k === "velocity") return velocityKmh(p.ab.velocity) > velocityKmh(before.ab.velocity) || totals.gains.velocity > 0.05;
     return Math.floor(p.ab[k] + 1e-9) > Math.floor(before.ab[k] + 1e-9) || totals.gains[k] > 0.05;
   });
   body.push(card(`📈 ${weeks.length}週の成果`,
+    expText ? h("p", { class: "small exp-gain-line" }, `経験点 ${expText}`) : null,
     gains.length
       ? h("div", { class: "abilities-gain" }, gains.flatMap((k) => {
         if (p.role === "p" && k === "velocity") {
@@ -121,7 +123,7 @@ export function batchScreen(app) {
         const b = Math.floor(before.ab[k] + 1e-9), a = Math.floor(p.ab[k] + 1e-9);
         return [h("div", { class: "gain" }, `${abilityName(k)} ${a > b ? `+${a - b}` : ""}`, h("span", { class: "muted small", style: "font-weight:400;margin-left:6px" }, a > b ? `（${b} → ${a}）` : "（次の+1に近づいた）"))];
       }))
-      : h("p", { class: "muted small" }, "能力は伸びなかった"),
+      : (!expText ? h("p", { class: "muted small" }, "能力は伸びなかった") : null),
     sumLine(weeks),
     h("dl", { class: "kv small", style: "margin-top:6px" },
       h("dt", {}, "🤝 信頼度"), h("dd", { class: totals.trust >= 0 ? "up" : "down" }, `${Math.round(p.life.trust)}（${totals.trust >= 0 ? "+" : ""}${Math.round(totals.trust * 10) / 10}）`),

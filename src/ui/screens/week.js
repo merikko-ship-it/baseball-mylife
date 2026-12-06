@@ -15,7 +15,7 @@ import {
 import { CONFIG } from "../../core/config.js";
 import { weekLabel } from "../../core/calendar.js";
 import { heroOf, startWeek, nextGame, finishWeek, weekIsWatchable, chooseRetire } from "../../core/career.js";
-import { abilityName, rank, statusName, conditionName, team, teamShort, mascotName, mascotIcon, gameLine, batLine, shortLine, leagueName, f3, money, appeared, isPitchStats, actionIcon, titleIcon, itemIcon, CONDITION_ICON, STATUS_ICON, NEWS_ICON } from "../format.js";
+import { abilityName, formatExpText, rank, statusName, conditionName, team, teamShort, mascotName, mascotIcon, gameLine, batLine, shortLine, leagueName, f3, money, appeared, isPitchStats, actionIcon, titleIcon, itemIcon, CONDITION_ICON, STATUS_ICON, NEWS_ICON } from "../format.js";
 import { intlPlacementLabel, isHeroIntlActive } from "../../core/hero/intl.js";
 import { avatar } from "../avatar.js";
 import { personFace } from "../people.js";
@@ -35,6 +35,8 @@ import { sceneView, talk, heroPose, pickWeekScene } from "../scene.js";
 import { peekName, linkPlayerNames } from "../peek.js";
 import { familyName } from "../../core/names.js";
 import { dateDef } from "../../core/hero/family.js";
+import { hasAnyUpgradeAvailable } from "../../core/hero/upgrade.js";
+import { heroCaps } from "../../core/hero/upgradeApply.js";
 
 // ---------------------------------------------------------------- 週の流れ
 
@@ -569,6 +571,14 @@ export function summaryScreen(app) {
 
   // 練習と今週の成績（1枚）
   const gains = Object.entries(rep.gains);
+  const expText = formatExpText(rep.exp, CONFIG);
+  const gameExpTotal = Object.values(rep.gameExp || {}).reduce((a, b) => a + (b > 0 ? Math.round(b) : 0), 0);
+  const shardLines = (rep.shards || []).map((sz) =>
+    h("p", { class: "small exp-extra-line" }, `🔷 栄光のかけら（${sz === "l" ? "大" : "小"}）を手に入れた`));
+  const hintLine = rep.hint
+    ? h("p", { class: "small sk-cue exp-extra-line" }, `💡 「${rep.hint.name}」のひらめき（Lv${rep.hint.lv}）`)
+    : null;
+  const canUpgrade = hasAnyUpgradeAvailable(p, heroCaps(p, CONFIG), CONFIG);
   const perfRows = [];
   const labels = { active: "一軍", farm: "二軍", ex: "オープン戦", post: "ポストシーズン", allStar: "オールスター", intl: "国際大会" };
   for (const k of Object.keys(labels)) {
@@ -596,13 +606,18 @@ export function summaryScreen(app) {
     rep.mate ? h("div", { class: "practice-mate-row" },
       matePlayer ? avatar(matePlayer, { size: 32, condition: 3 }) : null,
       h("span", { class: "small" }, peekName(rep.mate.id, rep.mate.name), `と練習${rep.mate.matched ? `（得意！×${rep.mate.mul.toFixed(1)}）` : ""}`)) : null,
+    expText ? h("p", { class: "small exp-gain-line" }, `経験点 ${expText}`) : null,
+    gameExpTotal > 0 ? h("p", { class: "small muted exp-game-line" }, `試合 +${gameExpTotal}`) : null,
+    shardLines,
+    hintLine,
     gains.length
       ? h("div", { class: "gain-list" }, gains.map(([k, v]) => gainLine(k, v, p, rep, flow.pitchesBefore)))
-      : rep.practiced ? h("p", { class: "muted small" }, noGainText(rep)) : null,
+      : (!expText && rep.practiced ? h("p", { class: "muted small" }, noGainText(rep)) : null),
     skillLines,
     rep.taught ? h("div", { class: "practice-teach-row" },
       taughtPlayer ? avatar(taughtPlayer, { size: 36, condition: 3 }) : null,
       h("div", { class: "sk-learn", style: "margin:0" }, "🤝 ", peekName(rep.taught.fromId, rep.taught.fromName), "から伝授された！", h("div", { class: "small" }, rep.taught.text))) : null,
+    canUpgrade ? h("div", { class: "upgrade-row" }, button("💪 能力強化へ", () => app.go("upgrade", { back: "home" }), "btn small upgrade-btn")) : null,
     rep.gamble ? h("p", { class: "muted small" }, `${rep.gamble.bet}万円 賭けて、払い戻し ${rep.gamble.payout}万円（${rep.gamble.payout >= rep.gamble.bet ? "+" : "−"}${Math.abs(rep.gamble.payout - rep.gamble.bet)}万円）`)
       : rep.cost ? h("p", { class: "muted small" }, `${rep.cost}万円 使った`) : null,
     perfRows.length ? h("dl", { class: "kv", style: "margin-top:4px" }, perfRows) : null);

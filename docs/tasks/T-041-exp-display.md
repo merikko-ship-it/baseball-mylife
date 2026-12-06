@@ -1,6 +1,6 @@
 # T-041 経験点の表示（週のまとめ・練習ボタン・まとめて進める）と検証
 
-- 状態：依頼中
+- 状態：完了報告あり
 - 計画の項目：お出かけ企画のフェーズ1（経験点制）の仕上げ。コミット 67d83e3 の続き
 - 担当：Antigravity
 
@@ -46,16 +46,32 @@
 - 画面を変えたら 375px 幅で収まること。`node scripts/preload.js` を実行して modulepreload を更新する
 
 ## 完成の条件（確かめ方）
-- [ ] `npm test` がすべて通る（表示のテストを足す：週のまとめに経験点が出る・練習ボタンの見込みが経験点になる・expectedExp が乱数を消費しない）
-- [ ] `npm run sim` が目安の範囲
-- [ ] `npm run check`・`npm run career` が落ちない
+- [x] `npm test` がすべて通る（表示のテストを足す：週のまとめに経験点が出る・練習ボタンの見込みが経験点になる・expectedExp が乱数を消費しない）
+- [x] `npm run sim` が目安の範囲
+- [x] `npm run check`・`npm run career` が落ちない
 - [ ] 375px で、ホームの練習ボタン・週のまとめ・まとめて進めるの結果がはみ出さない
 
 ---
 
 ## 完了報告（Antigravity が書く）
 - 変えたファイル：
+  - `src/core/hero/week.js`：乱数を消費せず練習1回分の経験点見込みを返す `expectedExp(G, actionId, opts, cfg)` を追加
+  - `src/core/career.js`：`expectedExp` を re-export
+  - `src/core/batch.js`：`batchTotals` に期間中の `rep.exp` と `rep.gameExp` の合計 `exp` を追加
+  - `src/ui/format.js`：経験点を `CONFIG.expGrowth.labels` 順に「技+5 心+2」形式で整形する `formatExpText` を追加
+  - `src/ui/screens/week.js`：週のまとめの練習カードに練習経験点・試合分合計・栄光のかけら・ひらめき・強化可能なときの「💪 能力強化へ」ボタンを追加し、`rep.gains` が空のときは従来の能力伸び表示を出さないように変更
+  - `src/ui/screens/home.js`：`formatGainText` と特打・特守の選択肢を `expectedExp` による経験点表示に変更。`cappedKeys`・`betterPractice`・`.cap-note` を削除し、上限到達能力の練習時のみ1行の案内を表示
+  - `src/ui/screens/batch.js`：まとめて進めるの成果カードに期間中の経験点合計を表示
+  - `css/style.css`：経験点・かけら・ひらめき行のスタイル（`.exp-gain-line`・`.exp-game-line`・`.exp-extra-line`）を追加
+  - `tests/expDisplay.test.js`・`tests/all.js`：表示および `expectedExp`（乱数非消費）のテストを4件追加
 - 確かめたこと：
+  - `node scripts/preload.js` を実行（modulepreload 最新確認済み）
+  - `npm test`：367 件成功 / 0 件失敗
+  - `npm run sim`（300シーズン）：リーグ打率 0.240（目安 0.235〜0.255 OK）、1試合の得点 3.800（目安 3.7〜4.3 OK）、チーム盗塁 69.502（目安 45〜75 OK）
+  - `npm run check`：18人 × 20年（11,849週）をエラーなしで完走。既存の「球団の人数」警告のみ 20件
+  - `npm run career`（各区分40人 × 8年）：エラーなしで完走。能力平均の年あたり推移は高卒1位 54.5→68.5、高卒下位 47.8→60.8、大卒1位 65.2→77.9、社会人上位 68.2→78.1→74.1、大卒・社会人下位 59.2→72.2→71.6、育成 48.9→56.9 で極端な伸びなし
+  - 375px：未確認（ヘッドレス環境のため実ブラウザでの目視確認は未実施）
 - 確認したいこと：
+  - なし（375px の実画面レイアウトのみ確認をお願いします）
 
 ## 確認（Claude が書く）

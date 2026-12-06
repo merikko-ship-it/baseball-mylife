@@ -17,6 +17,20 @@ import {
 
 export const abilityName = (k) => CONFIG.ability.names[k] || CONFIG.league.pitcherNames[k] || k;
 
+/** 経験点オブジェクト { tec: 5, mnt: 2 } を「技+5 心+2」に整形（0以下は省く） */
+export function formatExpText(exp, cfg = CONFIG) {
+  if (!exp || typeof exp !== "object") return "";
+  const labels = (cfg.expGrowth && cfg.expGrowth.labels) || {};
+  const order = Object.keys(labels);
+  const keys = [...order, ...Object.keys(exp).filter((k) => !order.includes(k))];
+  const parts = [];
+  for (const k of keys) {
+    const v = Math.round(exp[k] || 0);
+    if (v > 0) parts.push(`${labels[k] || k}+${v}`);
+  }
+  return parts.join(" ");
+}
+
 /** 得意・苦手の小さな印（なければ null） */
 export function forteBadge(p, key) {
   const tag = forteTag(p, key);
