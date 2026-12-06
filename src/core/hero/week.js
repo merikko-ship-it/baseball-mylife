@@ -3,7 +3,8 @@
 import { CONFIG } from "../config.js";
 import { clamp } from "../league/player.js";
 import { weekInfo } from "../calendar.js";
-import { slotLuck, tierProbabilities, greatChance, normalBaseValue, practiceGain, atCap } from "./slot.js";
+import { slotLuck, tierProbabilities, greatChance, normalBaseValue, practiceGain, atCap, growthMultiplier } from "./slot.js";
+import { addExp, addShard, addSkillHint, ensureExp } from "./upgrade.js";
 import { practiceCue, injuryMul, recoveryBonus, conditionSwingMul } from "../league/skills.js";
 import { heroKeys, addAbility, learnPitch, learnablePitches } from "./abilities.js";
 import { restMul, playBonus, keepMotivationMul, lifeInjuryMul, lifeGrowthMul, lifeDeclineMul, lifeHealMul, lifeRecovery, gearBonus, campGrowthMul, campInjuryMul, clinicOk, holdClinic } from "./life.js";
@@ -178,14 +179,19 @@ export function practiceWeek(p, rng, o, cfg = CONFIG) {
       rep.winterValue = wv;
       life.winter.score = Math.round((life.winter.score + wv) * 10) / 10;
     }
+    // フェーズ1（2026-12-07）：練習は能力を直接上げず、経験点をためる（能力強化の画面で使う）
+    const equiv = {}; // 前の練習なら伸びた分（ライバルの伸びに使う）
+    const expDelta = {};
     for (const k of a.grows === "winter" ? [] : keys) {
       const g = practiceGain(p, k, val, mul * grows[k], probs.rainbow, cfg);
-      if (g > 0) {
-        const d = addAbility(p, k, g, cfg, { pitch: o.pitch });
-        if (d > 0) rep.gains[k] = d;
-      }
+      if (g > 0) equiv[k] = g;
+      const ex = practiceExp(p, k, val, mul * grows[k], cfg);
+      for (const ek in ex) expDelta[ek] = (expDelta[ek] || 0) + ex[ek];
       rep.gainFrac[k] = p.ab[k] >= cfg.ability.max - 1e-9 ? 0 : Math.max(0, p.ab[k] - Math.floor(p.ab[k] + 1e-9));
     }
+    rep.exp = grantExp(p, expDelta);
+    rep.equiv = equiv; // 前の仕組みなら伸びた分（見込み。テスト・ライバル用）
+    if (keys.includes("breaking") && o.pitch) life.pitchFocus = o.pitch; // 変化球を強化したとき、この球種を磨く
     // 投手の変化球の練習：どの球種を磨いたか
     if (keys.includes("breaking") && p.role === "p" && p.pitches) rep.pitch = (p.pitches.find((x) => x.name === o.pitch) || p.pitches.slice().sort((x, y) => y.lv - x.lv)[0]).name;
     // 新しい球種：確定の練習値（時期・ハードなどの倍率込み）をためて、たまったら覚える
@@ -209,7 +215,9 @@ export function practiceWeek(p, rng, o, cfg = CONFIG) {
     if (rep.atCap) rep.capOpening = keys.some((k) => p.pot[k] - p.ab[k] > 0.5); // まだ本当の上限ではない
     const L = life.practiceLog || (life.practiceLog = { count: 0, great: 0, insight: 0, teach: 0 });
     L.count++;
+    rep.shards = practiceShards(p, L.count, cfg);
     if (great) L.great++;
+    if (great || rep.insight) rep.hint = practiceHint(p, keys, L.count, great ? 2 : 1, cfg);
     if (rep.insight) L.insight++;
     life.fatigue += a.fatigue * fatigueMul;
     if (mode === "mates") {
@@ -225,7 +233,7 @@ export function practiceWeek(p, rng, o, cfg = CONFIG) {
           }
         }
         addMateAffinity(p, mate, cfg);
-        if (isMateRival(p, mate)) applyRivalPracticeGain(mate, rep.gains, cfg);
+        if (isMateRival(p, mate)) applyRivalPracticeGain(mate, equiv, cfg);
       }
     } else {
       life.motivation += cfg.motivation.practice;
@@ -266,6 +274,8 @@ export function finishHeroWeek(p, rng, rep, games, cfg = CONFIG) {
   const a = actionById(rep.action, cfg);
   const wasInjured = rep.forcedRest;
   rep.games = games;
+  // ---- 試合に出た分の経験点（疲れが少ないほど満額。フェーズ1） ----
+  if (games > 0) rep.gameExp = matchExp(p, games, cfg);
   // ---- 試合の疲れと、ふだんの回復 ----
   life.fatigue += p.role === "p" ? rep.pitchFatigue || 0 : rep.games * cfg.fatigue.perGame; // 投手は登板の疲れ（career.js で計算）
   life.fatigue -= cfg.fatigue.weeklyRecovery + recoveryBonus(p, cfg) + lifeRecovery(p, cfg);
@@ -284,6 +294,9 @@ export function finishHeroWeek(p, rng, rep, games, cfg = CONFIG) {
     life.injury.weeksLeft -= 1 + (a.healBonus || 0); // 治療院に通うと1週早く治る
     if (life.injury.weeksLeft <= 0) { life.injury = null; rep.healed = true; }
   }
+
+  // 子どもの「手づくりのお守り」（経験点3倍）の残り週
+  if (life.childGiftBuffWeeks > 0) life.childGiftBuffWeeks--;
 
   // ---- 体調とやる気 ----
   updateCondition(p, rng, a, cfg);
@@ -344,7 +357,80 @@ export function heroYearEnd(p, rng, cfg = CONFIG) {
       if (p.gtype === "genius") d *= D.geniusMul;
       d *= lifeDeclineMul(p, cfg); // 専属トレーナー
       loss[k] = addAbility(p, k, -d, cfg);
+      // フェーズ1：衰えた分は伸びしろ（本当の上限）も下がる。ためた経験点ですぐ買い戻せないように（2026-12-07）
+      if (loss[k] < 0 && p.pot && typeof p.pot[k] === "number") p.pot[k] = Math.max(cfg.ability.min, p.pot[k] + loss[k]);
     }
   }
   return loss;
+}
+
+// ---------------------------------------------------------------- 経験点（フェーズ1・2026-12-07）
+
+/** 経験点 +1 の費用（その能力の今の値の段階。得意・苦手は使うときに効く） */
+function abilityTierCost(v, cfg) {
+  const t = cfg.expGrowth.baseCostByVal;
+  return (t.find((x) => Math.floor(v + 1e-9) <= x.max) || t[t.length - 1]).cost;
+}
+
+/**
+ * 練習1回で入る経験点 { str, tec, … }（小数のまま）。
+ * 量＝前の練習の伸び（年齢と型・本当の伸びしろの近くで鈍る分まで込み。今の上限では止めない）× その能力の +1 の費用。
+ * すぐ使えば前と同じ速さで伸びる。配分は practiceBaseExp の比率
+ */
+export function practiceExp(p, k, value, mul, cfg = CONFIG) {
+  const EG = cfg.expGrowth, S = cfg.slot;
+  if (!EG || !p.ab || p.ab[k] === undefined || p.ab[k] >= cfg.ability.max - 1e-9) return {};
+  let g = value * mul * growthMultiplier(p, cfg);
+  if (p.pot && p.pot[k] - p.ab[k] < S.nearCapRange) g *= S.nearCapMul;
+  const total = g * abilityTierCost(p.ab[k], cfg) * (EG.practiceExpScale ?? 1);
+  const mix = EG.practiceBaseExp[k] || { mnt: 1 };
+  const sum = Object.values(mix).reduce((x, y) => x + y, 0) || 1;
+  const out = {};
+  for (const [ek, w] of Object.entries(mix)) out[ek] = (total * w) / sum;
+  return out;
+}
+
+/** 小数の経験点を端数を持ち越しながら加える（返り値は実際に入った整数の分） */
+function grantExp(p, delta) {
+  const life = ensureExp(p);
+  const carry = life.expCarry || (life.expCarry = {});
+  const whole = {};
+  for (const [k, v] of Object.entries(delta)) {
+    const x = (carry[k] || 0) + v;
+    whole[k] = Math.floor(x + 1e-9);
+    carry[k] = x - whole[k];
+  }
+  return addExp(p, whole);
+}
+
+/** 試合に出た分の経験点 */
+function matchExp(p, games, cfg) {
+  const EG = cfg.expGrowth;
+  if (!EG || !EG.matchBaseExp) return {};
+  const base = EG.matchBaseExp[p.role === "p" ? "p" : "f"] || {};
+  const f = p.life.fatigue;
+  const row = EG.matchFatigueMul.find((r) => f <= r.maxFatigue) || EG.matchFatigueMul[EG.matchFatigueMul.length - 1];
+  const delta = {};
+  for (const [k, v] of Object.entries(base)) delta[k] = v * games * row.mul;
+  return grantExp(p, delta);
+}
+
+/** 練習の累計回数の節目で栄光のかけら（生涯で1回ずつ） */
+function practiceShards(p, count, cfg) {
+  const PS = cfg.expGrowth && cfg.expGrowth.practiceShards;
+  if (!PS) return null;
+  const got = [];
+  for (const size of ["s", "l"]) if ((PS[size] || []).includes(count)) { addShard(p, "glory", size); got.push(size); }
+  return got.length ? got : null;
+}
+
+/** 大成功・ひらめきで、練習した能力に関係する特能のひらめき（習得の経験点が割引になる）。乱数は使わない */
+function practiceHint(p, keys, count, lv, cfg) {
+  const cand = cfg.skills.defs.filter((d) => (d.role || "f") === p.role || d.role === "both")
+    .filter((d) => d.kind !== "minus" && d.practice.some((k) => keys.includes(k)))
+    .filter((d) => (d.kind === "grade" ? (p.skills?.[d.id] || "D") !== "A" : !p.skills?.[d.id]));
+  if (!cand.length) return null;
+  const d = cand[count % cand.length];
+  addSkillHint(p, d.id, lv);
+  return { id: d.id, name: d.name, lv: p.life.skillHints[d.id] };
 }

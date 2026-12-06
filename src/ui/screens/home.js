@@ -37,6 +37,8 @@ import {
   consumableDefs, consumableCount, canUseConsumable, hasUsableConsumable, useConsumable, activeEffects,
 } from "../../core/hero/items.js";
 import { peekName } from "../peek.js";
+import { hasAnyUpgradeAvailable } from "../../core/hero/upgrade.js";
+import { heroCaps } from "../../core/hero/upgradeApply.js";
 
 const COND_CHIP = ["red", "red", "gray", "green", "gold"];
 
@@ -416,7 +418,10 @@ export function homeScreen(app) {
     miniMeter("🔥 やる気", life.motivation),
     miniMeter("🤝 信頼度", life.trust, 100, "trust")));
 
-  body.push(h("section", { class: "card" }, abilityGrid(p), skillRow(p), tendencyRow(p)));
+  // フェーズ1：経験点で能力を上げる・特能を覚える（使えるものがあれば印）
+  const canUp = hasAnyUpgradeAvailable(p, heroCaps(p), CONFIG);
+  const upBtn = button(canUp ? "💪 能力強化 ●" : "💪 能力強化", () => app.go("upgrade", { back: "home" }), "btn small" + (canUp ? "" : " secondary") + " upgrade-btn");
+  body.push(h("section", { class: "card" }, abilityGrid(p), skillRow(p), tendencyRow(p), h("div", { class: "upgrade-row" }, upBtn)));
 
   // 監督からの課題（公式戦の前半・後半）
   const goal = life.goal;

@@ -53,7 +53,7 @@ export const CONFIG = {
   ],
   // 投手の主人公（第2弾）
   heroPitch: {
-    kmh: { base: 125, per: 0.4 }, // 球速の表示：能力1＝125km/h、100＝165km/h
+    kmh: { base: 120, per: 0.5 }, // 球速の表示：能力50＝145km/h、100＝170km/h（2026-12-07 変更。前は 125＋0.4×能力で 100＝165km/h）
     startPitches: 2, // 最初の変化球の数
     // 登板の疲れ：1回 perApp ＋ 対戦打者1人ごとに perBF。先発は前の先発から startGap 試合あける。中継ぎは3連投しない
     fatigue: { perApp: 2, perBF: 0.5 }, startGap: 6, maxStraight: 2, tiredSkip: 80,
@@ -843,6 +843,33 @@ export const CONFIG = {
       { id: "noLetUp", name: "大量リードでも緩まない", kind: "plus", role: "p", desc: "4点以上リードしている場面でも強い", practice: ["mental"], npc: 0.01, effect: { pitcher: 3, minLead: 4 } },
       { id: "fastStart", name: "初回から全開", kind: "plus", role: "p", desc: "先発した試合の1回に力を発揮する", practice: ["mental"], npc: 0.01, effect: { pitcher: 4 } },
       { id: "gyro", name: "浮き上がる直球", kind: "super", role: "p", base: "rise", desc: "直球で空振りを奪い本塁打も抑える（球の伸びの上）", practice: ["velocity"], npc: 0.01, effect: { kMul: 1.06, hrMul: 0.95 } },
+      // ---- 極意特能（2026-12-07 フェーズ1：能力強化画面で経験点とかけらを払って覚える。heroOnly＝架空選手には配らない） ----
+      // 野手用（13種）
+      { id: "hitArtist",       name: "ヒットの匠",         kind: "super", heroOnly: true, base: "spray",        practice: ["contact"],            desc: "あらゆるコースを安打にする職人技",     effect: { hitMul: 1.07, contact: 4 },         cost: { exp: { tec: 110, mnt: 50 },  shards: { glory: { l: 1 }, town: { l: 1 } } } },
+      { id: "hawkEye",         name: "千里の選球眼",       kind: "super", heroOnly: true, base: "eye",          practice: ["mental"],             desc: "ボール球を完璧に見極める驚異の目",     effect: { bbMul: 1.32, kMul: 0.92 },          cost: { exp: { mnt: 100, tec: 60 },  shards: { hobby: { l: 1 }, glory: { l: 1 } } } },
+      { id: "unyieldingBat",   name: "不屈の粘り腰",       kind: "super", heroOnly: true, base: "tough",        practice: ["contact","mental"],   desc: "追い込まれても絶対に倒れない打撃",     effect: { kMul: 0.84, bbMul: 1.12 },          cost: { exp: { mnt: 90, tec: 70 },   shards: { bond: { l: 1 }, hobby: { l: 1 } } } },
+      { id: "pulledThunder",   name: "豪雷プル",           kind: "super", heroOnly: true, base: "pullPower",    practice: ["power"],              desc: "引っ張った打球がスタンドへ突き刺さる", effect: { hrMul: 1.15, power: 4 },            cost: { exp: { str: 120, tec: 40 },  shards: { glory: { l: 1 }, hobby: { l: 1 } } } },
+      { id: "gapSlicer",       name: "外野真っ二つ",       kind: "super", heroOnly: true, base: "gapHitter",    practice: ["contact","power"],    desc: "鋭い打球で外野の間を次々と破る",       effect: { doubleMul: 1.32, hitMul: 1.03 },    cost: { exp: { tec: 90, str: 70 },   shards: { town: { l: 1 }, glory: { l: 1 } } } },
+      { id: "bulletLiner",     name: "弾丸ライナー",       kind: "super", heroOnly: true, base: "liner",        practice: ["power","contact"],    desc: "低い弾道で野手の間を射抜く",           effect: { hitMul: 1.05, dpMul: 0.5 },         cost: { exp: { str: 80, tec: 80 },   shards: { hobby: { l: 1 }, town: { l: 1 } } } },
+      { id: "sonicLegs",       name: "韋駄天ステップ",     kind: "super", heroOnly: true, base: "legs",         practice: ["speed"],              desc: "圧巻のスピードで内野安打を量産する",   effect: { hitMul: 1.06, dpMul: 0.55 },        cost: { exp: { agi: 120, tec: 40 },  shards: { town: { l: 1 }, glory: { l: 1 } } } },
+      { id: "fieldWizard",     name: "神業グラブ",         kind: "super", heroOnly: true, base: "glove",        practice: ["fielding"],           desc: "抜けるはずの打球を軽々とさばく",       effect: { def: 8 },                           cost: { exp: { agi: 80, tec: 80 },   shards: { hobby: { l: 1 }, bond: { l: 1 } } } },
+      { id: "laserCanon",      name: "閃光スロー",         kind: "super", heroOnly: true, base: "throwing",     practice: ["arm"],                desc: "走者の進塁を許さない凄まじい返球",     effect: { def: 7 },                           cost: { exp: { str: 80, agi: 80 },   shards: { glory: { l: 1 }, town: { l: 1 } } } },
+      { id: "leftyHunter",     name: "サウスポーハンター", kind: "super", heroOnly: true, base: "vsLefty",      practice: ["contact"],            desc: "左投手を完全に攻略する打撃センス",     effect: { contact: 5, power: 3 },             cost: { exp: { tec: 100, str: 60 },  shards: { town: { l: 1 }, bond: { l: 1 } } } },
+      { id: "fastballCrusher", name: "剛球粉砕",           kind: "super", heroOnly: true, base: "fastPower",    practice: ["power"],              desc: "速球を力負けせず弾き返す豪打",         effect: { power: 7, hrMul: 1.1 },             cost: { exp: { str: 120, mnt: 40 },  shards: { glory: { l: 2 } } } },
+      { id: "curveMaster",     name: "変化球ハンター",     kind: "super", heroOnly: true, base: "breakContact", practice: ["contact"],            desc: "曲がる球を完璧に待ち構えて打ち返す",   effect: { contact: 6, hitMul: 1.04 },         cost: { exp: { tec: 110, mnt: 50 },  shards: { hobby: { l: 1 }, glory: { l: 1 } } } },
+      { id: "legendWalkoff",   name: "劇的フィニッシャー", kind: "super", heroOnly: true, base: "walkoff",      practice: ["mental","power"],     desc: "試合を決める驚異的な勝負強さ",         effect: { contact: 6, power: 6 },             cost: { exp: { mnt: 100, str: 70 },  shards: { bond: { l: 1 }, glory: { l: 1 } } } },
+      // 投手用（8種）
+      { id: "monsterHeavy",    name: "岩盤の球威",         kind: "super", heroOnly: true, role: "p", base: "heavy",      practice: ["velocity","stamina"], desc: "打球を一切飛ばさせない圧倒的な重み",     effect: { hrMul: 0.78, pitcher: 4 },              cost: { exp: { str: 120, mnt: 40 },  shards: { glory: { l: 1 }, town: { l: 1 } } } },
+      { id: "pinpointMachine", name: "針穴コントロール",   kind: "super", heroOnly: true, role: "p", base: "lowZone",    practice: ["control"],            desc: "低めいっぱいに寸分違わず投げ切る",       effect: { bbMul: 0.82, hrMul: 0.88, pitcher: 3 }, cost: { exp: { tec: 110, mnt: 50 },  shards: { hobby: { l: 1 }, glory: { l: 1 } } } },
+      { id: "razorBreak",      name: "剃刀ブレイク",       kind: "super", heroOnly: true, role: "p", base: "bite",       practice: ["breaking"],           desc: "打者の手元で鋭く曲がり落ちる魔球",       effect: { kMul: 1.14, hitMul: 0.96 },             cost: { exp: { brk: 120, tec: 40 },  shards: { glory: { l: 1 }, town: { l: 1 } } } },
+      { id: "iceHeart",        name: "氷のメンタル",       kind: "super", heroOnly: true, role: "p", base: "pPinch",     practice: ["mental"],             desc: "どれほど追い込まれても微動だにしない",   effect: { pitcher: 6, hrMul: 0.9 },               cost: { exp: { mnt: 120, tec: 40 },  shards: { bond: { l: 1 }, hobby: { l: 1 } } } },
+      { id: "ironSoul",        name: "折れない闘魂",       kind: "super", heroOnly: true, role: "p", base: "grit",       practice: ["mental","stamina"],   desc: "打たれても崩れず投げ抜く不屈の心",       effect: { pitcher: 5, hitMul: 0.96 },             cost: { exp: { mnt: 100, str: 60 },  shards: { bond: { l: 1 }, glory: { l: 1 } } } },
+      { id: "leftySeal",       name: "左封じの極み",       kind: "super", heroOnly: true, role: "p", base: "vsLeftyP",   practice: ["control","breaking"], desc: "左打者を完全にねじ伏せる投球術",         effect: { pitcher: 5, kMul: 1.06 },               cost: { exp: { tec: 90, brk: 70 },   shards: { town: { l: 1 }, glory: { l: 1 } } } },
+      { id: "noHomerWall",     name: "柵越え封鎖",         kind: "super", heroOnly: true, role: "p", base: "missBarrel", practice: ["control"],            desc: "徹底して芯を外し一発を封じ込める",       effect: { hrMul: 0.75, dpMul: 1.15 },             cost: { exp: { tec: 100, brk: 60 },  shards: { glory: { l: 1 }, hobby: { l: 1 } } } },
+      { id: "doublePlayTrap",  name: "併殺マエストロ",     kind: "super", heroOnly: true, role: "p", base: "grounder",   practice: ["breaking"],           desc: "面白いようにゴロを打たせてピンチを断つ", effect: { dpMul: 1.5, hrMul: 0.88 },             cost: { exp: { brk: 100, tec: 60 },  shards: { town: { l: 1 }, bond: { l: 1 } } } },
+      // 投打共通（2種）
+      { id: "ironBody",        name: "超人の肉体",         kind: "super", heroOnly: true, role: "both", base: "durable",  practice: ["stamina","power"],  desc: "長丁場の連戦でもびくともしない頑丈さ",   effect: { injuryMul: 0.35 },                      cost: { exp: { str: 90, mnt: 70 },   shards: { hobby: { l: 1 }, bond: { l: 1 } } } },
+      { id: "grandStar",       name: "大舞台の覇者",       kind: "super", heroOnly: true, role: "both", base: "bigStage", practice: ["mental"],           desc: "大歓声の中でこそ真価を発揮する主役",     effect: { contact: 5, power: 4, pitcher: 6 },     cost: { exp: { mnt: 120, tec: 60 },  shards: { glory: { l: 2 }, bond: { l: 1 } } } },
     ],
     grades: ["G", "F", "E", "D", "C", "B", "A"], // D が普通（効果 0）。A は +3、G は −3
     // 架空選手の持ち方
@@ -1313,6 +1340,83 @@ export const CONFIG = {
       ],
     },
   },
+  // ---- 経験点・極意のかけら・能力強化（2026-12-07 フェーズ1。hero/upgrade.js） ----
+  // 練習・試合で経験点（力・速・変・技・心）とかけらを確定でため、好きなときに今の上限（capOf）まで能力を上げる・特能を覚える
+  expGrowth: {
+    keys: {
+      f: ["str", "agi", "tec", "mnt"],
+      p: ["str", "brk", "tec", "mnt"],
+      twoWay: ["str", "agi", "brk", "tec", "mnt"],
+    },
+    labels: { str: "力", agi: "速", brk: "変", tec: "技", mnt: "心" },
+    baseCostByVal: [
+      { max: 59, cost: 8 },
+      { max: 79, cost: 15 },
+      { max: 89, cost: 25 },
+      { max: 100, cost: 40 },
+    ],
+    abCostMix: {
+      contact:  { tec: 0.7, mnt: 0.3 },
+      power:    { str: 0.8, tec: 0.2 },
+      speed:    { agi: 0.8, str: 0.2 },
+      arm:      { str: 0.5, agi: 0.3, tec: 0.2 },
+      fielding: { agi: 0.5, tec: 0.5 },
+      mental:   { mnt: 1.0 },
+      velocity: { str: 0.8, tec: 0.2 },
+      control:  { tec: 0.7, mnt: 0.3 },
+      stamina:  { str: 0.6, mnt: 0.4 },
+      breaking: { brk: 0.7, tec: 0.3 },
+    },
+    forteCostMul: { strong: 0.8, weak: 1.25 },
+    // 練習で入る経験点の配分（比率として使う）。量は「前の練習の伸び × その能力の +1 の費用 × practiceExpScale」
+    // ＝すぐ使えば前と同じ速さで伸びる。上限に届いていても経験点はたまる（2026-12-07 Claude：バランスを崩さないため）
+    practiceBaseExp: {
+      contact:  { tec: 22, mnt: 8 },
+      power:    { str: 24, tec: 6 },
+      speed:    { agi: 24, str: 6 },
+      arm:      { str: 14, agi: 8, tec: 8 },
+      fielding: { agi: 15, tec: 15 },
+      mental:   { mnt: 26, tec: 6 },
+      velocity: { str: 24, tec: 6 },
+      control:  { tec: 22, mnt: 8 },
+      stamina:  { str: 18, mnt: 12 },
+      breaking: { brk: 22, tec: 8 },
+    },
+    practiceExpScale: 1,
+    // 試合に出た分の経験点（1試合あたり）。疲労が少ないほど満額（matchFatigueMul）
+    matchBaseExp: {
+      f: { str: 0.1, agi: 0.1, tec: 0.1, mnt: 0.1 },
+      p: { str: 0.1, brk: 0.1, tec: 0.1, mnt: 0.1 },
+    },
+    matchFatigueMul: [
+      { maxFatigue: 20, mul: 1.0 },
+      { maxFatigue: 45, mul: 0.85 },
+      { maxFatigue: 70, mul: 0.65 },
+      { maxFatigue: 100, mul: 0.45 },
+    ],
+    // 練習の累計回数で栄光のかけら（生涯で1回ずつ）
+    practiceShards: { s: [10, 20, 40], l: [30, 50] },
+    // タイトル・表彰1つで栄光のかけら（大）、節目の記録で（小）
+    titleShard: { kind: "glory", size: "l" },
+    hintDiscount: [0, 0.2, 0.35, 0.5],
+    shards: {
+      kinds: [
+        { id: "hobby",   name: "趣味のかけら", color: "#10b981" },
+        { id: "bond",    name: "絆のかけら",   color: "#f43f5e" },
+        { id: "town",    name: "街のかけら",   color: "#f59e0b" },
+        { id: "glory",   name: "栄光のかけら", color: "#3b82f6" },
+        { id: "rainbow", name: "虹のかけら",   color: "#a855f7", wild: true },
+      ],
+      exchange: { smallToLarge: 3, largeToRainbow: 2, smallToRainbowS: 3 },
+      defaultSkillCost: {
+        gradeUp:  { exp: 45,  shardSize: "s", shardCount: 1 },
+        plus:     { exp: 65,  shardSize: "s", shardCount: 1 },
+        minusDel: { exp: 80,  shardSize: "s", shardCount: 2 },
+        super:    { exp: 160, shardSize: "l", shardCount: 2 },
+      },
+    },
+  },
+
   items: {
     maxStack: 5,
     maxUsesPerWeek: 1,

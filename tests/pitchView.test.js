@@ -27,19 +27,20 @@ function assertValidSvg(svg, expectedColors = []) {
 
 export const tests = {
   "球速km/h表示・伸び差分・次の+1km/h進捗が正しく計算される": () => {
-    equal(formatVelocity(1), "125km/h");
-    equal(formatVelocity(100), "165km/h");
-    equal(formatVelocity(57.5), "148km/h");
-    equal(formatVelocity(57.5, { compact: true }), "148");
-    ok(Math.abs(velocityDeltaKmh(1.5) - 0.6) < 1e-9);
+    // 2026-12-07：120＋0.5×能力（50＝145km/h、100＝170km/h）
+    equal(formatVelocity(1), "121km/h");
+    equal(formatVelocity(100), "170km/h");
+    equal(formatVelocity(56), "148km/h");
+    equal(formatVelocity(56, { compact: true }), "148");
+    ok(Math.abs(velocityDeltaKmh(1.5) - 0.75) < 1e-9);
 
     // 147.5 で 148km/h に切り上がった直後は 0%
-    const justUp = velocityNextKmhProgress(56.25);
+    const justUp = velocityNextKmhProgress(55);
     equal(justUp.kmh, 148);
     equal(justUp.pct, 0);
 
     // 148.49 で 149km/h 直前は 99%
-    const almostNext = velocityNextKmhProgress(58.74);
+    const almostNext = velocityNextKmhProgress(56.98);
     equal(almostNext.kmh, 148);
     equal(almostNext.pct, 99);
   },
@@ -135,7 +136,7 @@ export const tests = {
 
     const svg = renderPitchChartSvg(p);
     assertValidSvg(svg);
-    ok(svg.includes("151km/h"));
+    ok(svg.includes("153km/h")); // 120＋0.5×65
     ok(svg.includes("ストレート"));
     ok(svg.includes("スライダー 3"));
     ok(!svg.includes("カーブ"));

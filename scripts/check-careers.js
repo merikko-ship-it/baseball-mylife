@@ -2,6 +2,7 @@
 // 毎年セーブ → 読み込み直した選手生活で続ける。数字の範囲・人数・セーブの大きさを確かめる
 //   node scripts/check-careers.js              各区分3人 × 20年
 //   node scripts/check-careers.js --n 1 --years 5
+import { autoSpendExp } from "../src/core/hero/upgradeApply.js";
 import { CONFIG } from "../src/core/config.js";
 import { Rng } from "../src/core/rng.js";
 import { newCareer, heroOf, startWeek, nextGame, beginGame, stepGame, finishWeek, weekIsWatchable, chooseRetire } from "../src/core/career.js";
@@ -86,6 +87,7 @@ for (const dc of CONFIG.draftClasses.filter((d) => !ONLY || d.id === ONLY)) {
         for (let w = 0; w < 41; w++) {
           const where = `${dc.name}#${i} ${G.L.year}年目${G.week}週`;
           if (heroOf(G).life.winterOffer && rng.chance(0.5)) acceptWinter(G, rng.shuffle(CONFIG.ability.keys).slice(0, 2));
+          autoSpendExp(heroOf(G)); // フェーズ1：たまった経験点を使う
           startWeek(G, chooseAction(rng, G, G.week));
           const mode = (y + w) % 3; // 0 おまかせ / 1 実況 / 2 指示
           if (mode > 0 && weekIsWatchable(G)) {

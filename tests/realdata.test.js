@@ -133,8 +133,9 @@ function buildSampleInput() {
 
 export const tests = {
   "球速km/h・ランク精神・年齢4月1日・投打の変換": () => {
-    equal(kmhToVelocity(125), 1);
-    equal(kmhToVelocity(165), 100);
+    // 2026-12-07：120＋0.5×能力（50＝145km/h、100＝170km/h）
+    equal(kmhToVelocity(120), 1);
+    equal(kmhToVelocity(170), 100);
     equal(kmhToVelocity(145), 50);
     equal(gradeToMental("Ａ"), 85);
     equal(gradeToMental("G"), 25);
@@ -346,11 +347,11 @@ export const tests = {
 
     const shiftedInput = buildSampleInput();
     shiftedInput.meta.abilityShift = { contact: 10, power: -4, velocity: -5, speed: -9 };
-    // T0 に極端な値（ミート95・走力5、球速125km/h）を足してクランプも確かめる
+    // T0 に極端な値（ミート95・走力5、球速120km/h）を足してクランプも確かめる
     shiftedInput.teamHtmls.T0 += "\n<hr>\n" + fielderCard({
       name: "極端野手", num: "77", con: 95, pw: 3, spd: 5, arm: 60, fld: 60,
     }) + "\n<hr>\n" + pitcherCard({
-      name: "極端投手", num: "78", kmh: 125, con: 50, sta: 50,
+      name: "極端投手", num: "78", kmh: 120, con: 50, sta: 50,
     });
     const { pack: shiftedPack, report } = convertRoster(shiftedInput);
     deepEqual(report.abilityShift, { contact: 10, power: -4, velocity: -5, speed: -9 });

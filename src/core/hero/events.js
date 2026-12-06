@@ -8,6 +8,7 @@ import { lineOps, ra9 } from "./trust.js";
 import { breakWall } from "./slot.js";
 import { heroKeys, abilityLabel, addAbility, learnPitch, learnablePitches, forteGrowthMul } from "./abilities.js";
 import { grantLegendNote } from "./mountainCamp.js";
+import { addShard } from "./upgrade.js";
 
 const abilityName = (k, cfg) => abilityLabel(k, cfg);
 const room = (p, k) => p.pot[k] - p.ab[k]; // 本当の伸びしろまでの残り（コーチの一言・覚醒で伸ばす能力選び）
@@ -269,6 +270,7 @@ export function lastLesson(G, saved, rng, cfg = CONFIG) {
   if (saved.affinity < cfg.events.mentor.lastLessonAffinity) return [];
   const face = saved.face || null; // 引退してリーグにいない先輩の顔を描くための小さな情報
   const out = lesson(p, saved, "both", rng, cfg, true).map((t) => ({ type: "lesson", text: t, ...(face ? { mentor: face } : {}) }));
+  addShard(p, "bond", "l"); // フェーズ1：先輩の最後の教えで絆のかけら（大）
   const noteNews = grantLegendNote(p, "lastLesson", { mentorName: saved.name });
   if (noteNews) out.push(face ? { ...noteNews, mentor: face } : noteNews);
   return out;

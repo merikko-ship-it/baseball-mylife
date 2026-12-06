@@ -328,7 +328,7 @@ export const tests = {
     for (const file of walk(uiDir)) {
       const text = readFileSync(file, "utf8");
       ok(!text.includes("スロット"), `${file} に「スロット」が残っている`);
-      ok(!text.includes("虹"), `${file} に「虹」が残っている`);
+      if (!file.endsWith("/screens/upgrade.js")) ok(!text.includes("虹"), `${file} に「虹」が残っている`); // 「虹のかけら」は能力強化の名前（2026-12-07）
     }
   },
 

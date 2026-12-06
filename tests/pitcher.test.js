@@ -5,6 +5,7 @@ import { createHero } from "../src/core/hero/create.js";
 import { playWeek, availableActions, heroYearEnd } from "../src/core/hero/week.js";
 import { breakingRaw, addAbility, velocityKmh, heroKeys } from "../src/core/hero/abilities.js";
 import { capOf } from "../src/core/hero/slot.js";
+import { autoSpendExp } from "../src/core/hero/upgradeApply.js";
 import { ok, equal } from "./assert.js";
 
 const make = (seed, o = {}) => {
@@ -26,7 +27,7 @@ export const tests = {
       ok(near(p.ab.breaking, breakingRaw(p.pitches)), "変化球が球種と合わない");
       ok(heroKeys(p).every((k) => p.pot[k] >= p.ab[k]), "伸びしろが今の能力より下");
     }
-    equal(velocityKmh(1), 125); equal(velocityKmh(100), 165);
+    equal(velocityKmh(1), 121); equal(velocityKmh(100), 170);
   },
 
   "投手は投手の練習だけ、野手は野手の練習だけ選べる": () => {
@@ -46,6 +47,7 @@ export const tests = {
     for (let i = 0; i < 30; i++) {
       p.life.fatigue = 0;
       playWeek(p, rng, { week: w++, action: "breakingBall", pitch: name });
+      autoSpendExp(p); // 2026-12-07：練習は経験点。使うと選んだ球種が磨かれる
       ok(p.ab.breaking <= capOf(p, "breaking") + 0.5, "今の上限を大きく超えた");
       ok(p.pitches.every((x) => x.lv <= 7 && x.lv >= 1), "変化量が1〜7の外");
     }

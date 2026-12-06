@@ -79,7 +79,7 @@ function skillCandidates(p, cfg) {
   const supers = [];
   const normals = [];
   for (const d of cfg.skills.defs) {
-    if (d.kind === "minus" || !forRole(d, p.role)) continue;
+    if (d.kind === "minus" || d.heroOnly || !forRole(d, p.role)) continue;
     if (d.kind === "super") {
       if (!has(p, d.id)) supers.push(d);
     } else if (d.kind === "grade") {

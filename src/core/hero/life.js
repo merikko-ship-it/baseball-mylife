@@ -8,6 +8,7 @@ import { teachFrom, eventRaise } from "./events.js";
 import { isCaptain } from "./captain.js";
 import { ensureIntl } from "./intl.js";
 import { ensureItems } from "./items.js";
+import { ensureExp } from "./upgrade.js";
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const round10 = (v) => Math.round(v / 10) * 10;
@@ -28,6 +29,7 @@ export function ensureLife(p, cfg = CONFIG) {
   if (life.multiYear === undefined) life.multiYear = null;
   if (!life.encounters || typeof life.encounters !== "object") life.encounters = {};
   if (life.encounterPending === undefined) life.encounterPending = null;
+  ensureExp(p); // フェーズ1：経験点・かけら（古いセーブは0から）
   ensureIntl(p);
   if (!life.practiceLog || typeof life.practiceLog !== "object") {
     const s = life.slotLog;

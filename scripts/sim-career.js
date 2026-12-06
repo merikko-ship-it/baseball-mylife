@@ -3,6 +3,7 @@
 //   node scripts/sim-career.js --n 20 --years 6 --policy focus   タイプの能力ばかり練習する
 //   node scripts/sim-career.js --role p          投手（第2弾）
 //   node scripts/sim-career.js --spend           お金を野球に効くもの（住まい・専属スタッフ・特注の道具）に使う（第2弾 2d）
+import { autoSpendExp } from "../src/core/hero/upgradeApply.js";
 import { CONFIG } from "../src/core/config.js";
 import { newCareer, advanceWeek, heroOf } from "../src/core/career.js";
 import { overall } from "../src/core/league/player.js";
@@ -75,6 +76,7 @@ function run(dc, i) {
     const labels = {};
     for (let w = 0; w < 41; w++) {
       if (SPEND) spend(G, p);
+      autoSpendExp(p); // フェーズ1：たまった経験点を使う
       advanceWeek(G, choose(p, w, { specialPractice: w >= 2 && w <= 5 }));
       const st = p.life.status;
       if (w >= 9 && w <= 33) { weeksAt[st]++; const lb = statusLabel(p); labels[lb] = (labels[lb] || 0) + 1; } // 公式戦の週にどの立場だったか

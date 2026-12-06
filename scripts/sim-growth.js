@@ -3,6 +3,7 @@
 //   node scripts/sim-growth.js --policy aggressive --n 500
 //   node scripts/sim-growth.js --role p            投手（第2弾）
 //   方針（policy）：diligent（まじめ）/ aggressive（攻める）/ relaxed（休み多め）/ mates（仲間と）
+import { autoSpendExp } from "../src/core/hero/upgradeApply.js";
 import { Rng } from "../src/core/rng.js";
 import { CONFIG, weeksPerYear } from "../src/core/config.js";
 import { weekInfo } from "../src/core/calendar.js";
@@ -97,7 +98,11 @@ function runCareer(L, rng, dc, pol, idx = 0) {
       if (G) G.week = w;
       const c = choose(p, w, pol, G);
       const r = playWeek(p, rng, { week: w, games: gamesFor(info), ...c });
-      for (const k in r.gains) gain += r.gains[k];
+      // フェーズ1：練習は経験点。毎週自動で使い切る（上がった分を伸びとして数える）
+      const abSum = () => heroKeys(p).reduce((s, k) => s + p.ab[k], 0);
+      const before = abSum();
+      autoSpendExp(p);
+      gain += abSum() - before;
       if (MOUNTAIN_CAMP && maybeOfferMountainCamp(p, info, rng, CONFIG, { year, week: w })) {
         rec.mcamp.offers++;
         const mr = answerMountainCamp(p, { choice: "accept", useNote: hasLegendNote(p) }, rng, CONFIG);

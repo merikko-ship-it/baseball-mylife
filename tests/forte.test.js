@@ -102,8 +102,8 @@ export const tests = {
     const rN = playWeek(pNone.p, Rng.fromSeed("w"), { week: 0, action: "slugging" });
     const rS = playWeek(pStrong.p, Rng.fromSeed("w"), { week: 0, action: "slugging" });
     const rW = playWeek(pWeak.p, Rng.fromSeed("w"), { week: 0, action: "slugging" });
-    ok(Math.abs(rS.gains.power / rN.gains.power - F.strongGrowthMul) < 1e-9);
-    ok(Math.abs(rW.gains.power / rN.gains.power - F.weakGrowthMul) < 1e-9);
+    ok(Math.abs(rS.equiv.power / rN.equiv.power - F.strongGrowthMul) < 1e-9);
+    ok(Math.abs(rW.equiv.power / rN.equiv.power - F.weakGrowthMul) < 1e-9);
 
     // ウインターリーグ（finishWinter）
     const wN = makeReady({ strong: [], weak: [] }).p;

@@ -26,6 +26,60 @@ const BUNT_CORNERS = ["一塁手", "三塁手"];
 
 export const has = (p, id) => !!(p.skills && p.skills[id] === true);
 
+// ---- 極意特能の汎用の効き方（2026-12-07 フェーズ1） ----
+// 個別の if で書いている上位型（下の HANDLED_SUPER）以外の super は、効果の「安全なキー」をそのまま効かせる。
+// 元の特能が場面つきのものは、同じ場面でだけ効く（SUPER_WHEN）
+const HANDLED_SUPER = new Set(["showman", "cannon", "buntMaster", "framingPlus", "monsterK", "ironArm", "gyro"]);
+const SUPER_WHEN = {
+  vsLefty: (sit) => !!sit.lefty,
+  vsLeftyP: (sit) => !!sit.lefty,
+  walkoff: (sit) => sit.inning >= 9 && typeof sit.lead === "number" && sit.lead >= -1 && sit.lead <= 0,
+  bigStage: (sit) => !!(sit.postseason || sit.intl),
+  pPinch: (sit) => !!sit.risp,
+  breakContact: (sit) => sit.pitchKind === "break",
+  fastPower: (sit) => sit.pitchKind === "fast",
+  pullPower: (sit) => sit.pitchLoc === "in",
+};
+/** 汎用で効かせる極意特能の効果の一覧（場面つきは sit が合うときだけ） */
+function genericSupers(p, sit, cfg) {
+  if (!p || !p.skills) return [];
+  const out = [];
+  for (const id in p.skills) {
+    if (p.skills[id] !== true || HANDLED_SUPER.has(id)) continue;
+    const d = skillDef(id, cfg);
+    if (!d || d.kind !== "super" || !d.effect) continue;
+    const when = SUPER_WHEN[d.base];
+    if (when && sit && !when(sit)) continue;
+    out.push(d.effect);
+  }
+  return out;
+}
+const ADD_KEYS_BAT = ["contact", "power"], MUL_KEYS_BAT = ["hitMul", "hrMul", "bbMul", "kMul", "doubleMul"];
+const MUL_KEYS_PIT = ["hitMul", "hrMul", "bbMul", "kMul"];
+function applyGenericBatter(mod, b, sit, cfg) {
+  for (const e of genericSupers(b, sit, cfg)) {
+    for (const k of ADD_KEYS_BAT) if (typeof e[k] === "number") mod[k] = (mod[k] || 0) + e[k];
+    for (const k of MUL_KEYS_BAT) if (typeof e[k] === "number") mod[k] = (mod[k] ?? 1) * e[k];
+  }
+}
+function applyGenericPitcher(mod, c, sit, cfg) {
+  for (const e of genericSupers(c, sit, cfg)) {
+    if (typeof e.pitcher === "number") mod.pitcher = (mod.pitcher || 0) + e.pitcher;
+    for (const k of MUL_KEYS_PIT) if (typeof e[k] === "number") mod[k] = (mod[k] ?? 1) * e[k];
+  }
+}
+/** 場面に関係なく効くキー（併殺・守備・ケガ）の掛け算／足し算 */
+function genericMul(p, key, cfg) {
+  let m = 1;
+  for (const e of genericSupers(p, null, cfg)) if (typeof e[key] === "number") m *= e[key];
+  return m;
+}
+function genericAdd(p, key, cfg) {
+  let a = 0;
+  for (const e of genericSupers(p, null, cfg)) if (typeof e[key] === "number") a += e[key];
+  return a;
+}
+
 /**
  * 作戦の傾向を持っているか（T-010 で本格的に使う入れ口）
  * T-008 で使う effect キーの約束：
@@ -174,6 +228,7 @@ export function applyBatterSkills(mod, b, sit = {}, cfg = CONFIG) {
     if (has(b, "outsideZone")) mod.contact += E("outsideZone").contact;
   }
   if (has(b, "gapHitter")) mod.doubleMul = (mod.doubleMul ?? 1) * E("gapHitter").doubleMul;
+  applyGenericBatter(mod, b, sit, cfg);
 }
 
 /**
@@ -267,6 +322,7 @@ export function applyPitcherSkills(mod, c, sit = {}, cfg = CONFIG) {
     else if (sit.runners === false) mod.pitcher += e.pitcherEmpty;
   }
   if (sit.firstBatterWithRunners && has(c, "stopper")) mod.pitcher += E("stopper").pitcher;
+  applyGenericPitcher(mod, c, sit, cfg);
 }
 
 /** 盗塁：試みやすさの倍率と、成功率に足す分（pitcher / batter があれば、その補正も入れる） */
@@ -492,6 +548,8 @@ export function doublePlayMul(batter, pitcher, cfg = CONFIG) {
   if (batter && has(batter, "liner")) m *= skillDef("liner", cfg).effect.dpMul;
   if (pitcher && has(pitcher, "popUp")) m *= skillDef("popUp", cfg).effect.dpMul;
   if (pitcher && has(pitcher, "grounder")) m *= skillDef("grounder", cfg).effect.dpMul;
+  if (batter) m *= genericMul(batter, "dpMul", cfg);
+  if (pitcher) m *= genericMul(pitcher, "dpMul", cfg);
   return m;
 }
 
@@ -570,6 +628,7 @@ export function teamDefBonus(byPos, cfg = CONFIG) {
     const p = byPos[pos];
     if (!p) continue;
     if (has(p, "glove")) bonus += gDef;
+    bonus += genericAdd(p, "def", cfg);
     if (hasTendency(p, "tForward")) {
       const e = tendencyEffect("tForward", cfg);
       if (e && e.def) bonus += e.def;
@@ -604,6 +663,7 @@ export function injuryMul(p, cfg = CONFIG) {
   let m = 1 + grade(p, "durable", cfg) * skillDef("durable", cfg).effect.injury;
   if (has(p, "oldInjury")) m *= skillDef("oldInjury", cfg).effect.injuryMul;
   if (has(p, "allOut")) m *= skillDef("allOut", cfg).effect.injuryMul;
+  m *= genericMul(p, "injuryMul", cfg);
   return Math.max(0.2, m);
 }
 
@@ -801,7 +861,7 @@ export function rollNpcSkills(rng, p, cfg = CONFIG) {
     }
   }
   for (const d of defs) {
-    if (d.kind !== "super") continue;
+    if (d.kind !== "super" || d.heroOnly) continue; // 極意特能は主人公だけ（乱数も使わない）
     const baseOk = skillDef(d.base, cfg).kind === "grade" ? gradeValue(sk[d.base] || "D", cfg) >= 2 : sk[d.base] === true;
     if (baseOk && rng.chance(d.npc ?? N.superChance)) sk[d.id] = true;
   }
@@ -827,7 +887,7 @@ export function practiceCue(p, rng, keys, opts = {}, cfg = CONFIG, atCapArg = fa
   const events = [];
   p.skills = p.skills || {};
   p.life.cues = p.life.cues || {};
-  const related = cfg.skills.defs.filter((d) => forRole(d, p.role) && d.practice.some((k) => keys.includes(k)));
+  const related = cfg.skills.defs.filter((d) => !d.heroOnly && forRole(d, p.role) && d.practice.some((k) => keys.includes(k))); // 極意特能は能力強化でだけ覚える
 
   // マイナス型が消える
   for (const d of related.filter((d) => d.kind === "minus" && has(p, d.id))) {

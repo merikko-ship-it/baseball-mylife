@@ -140,7 +140,7 @@ export const tests = {
       equal(JSON.stringify(G2.rng.getState()), rngBefore, "expectedGain(mates) が乱数を消費した");
       const rep = playWeek(h2, G2.rng, { week: OFF_WEEK, action: "batting", mode: "mates", mate: mate2 });
       if (!rep.great) {
-        ok(Math.abs(rep.gains.contact - exp) < 1e-6, `${rep.gains.contact} ≠ ${exp}`);
+        ok(Math.abs(rep.equiv.contact - exp) < 1e-6, `${rep.equiv.contact} ≠ ${exp}`);
         equal(rep.mate.matched, true);
         equal(rep.mate.mul, CONFIG.practice.mates.matchMaxMul);
         const expFat = Math.max(0, f0 + batFat * CONFIG.practice.mates.matchFatigueMul - CONFIG.fatigue.weeklyRecovery);
@@ -237,9 +237,9 @@ export const tests = {
     hero.ab.contact = 50;
     const rBefore = rival.ab.contact;
     const rep = playWeek(hero, G.rng, { week: OFF_WEEK, action: "batting", mode: "mates", mate: rival });
-    ok(rep.gains.contact > 0, "主人公が伸びていない");
+    ok(rep.equiv.contact > 0, "主人公が伸びていない");
     const rGain = rival.ab.contact - rBefore;
-    ok(Math.abs(rGain - rep.gains.contact * CONFIG.practice.mates.rivalGainMul) < 1e-6, `ライバルの伸びが半分でない: ${rGain} vs ${rep.gains.contact}`);
+    ok(Math.abs(rGain - rep.equiv.contact * CONFIG.practice.mates.rivalGainMul) < 1e-6, `ライバルの伸びが半分でない: ${rGain} vs ${rep.equiv.contact}`);
     ok(hero.life.mates[rival.id] > 0, "ライバルの親密度が増えていない");
 
     // 親密度上限100で止まる

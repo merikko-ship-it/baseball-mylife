@@ -21,6 +21,13 @@ import { initTrust, weeklyTrust, reviewStatus, recordWeek, blankLine, blankPitch
 import { ensureMentor, weeklyEvents, finishWinter, lastLesson } from "./hero/events.js";
 import { openContract, closeContract } from "./hero/contract.js";
 import { gameIssue, weeklyIssue, archiveSeason, milestonesCrossed, pitchMilestonesCrossed } from "./newspaper.js";
+import { addShard } from "./hero/upgrade.js";
+
+/** 節目の記録1つで栄光のかけら（小）。一覧はそのまま返す（フェーズ1） */
+function gloryForMilestones(p, list) {
+  if (Array.isArray(list) && list.length) addShard(p, "glory", "s", list.length);
+  return list;
+}
 import { retirementCheck, retireNow, canAskPosting } from "./hero/retire.js";
 import { overall } from "./league/player.js";
 import { weeklyFamily, familyCost } from "./hero/family.js";
@@ -464,7 +471,10 @@ function* gameGen(G, interactive, live, cfg) {
     if (L.phase === "regular") {
       closeRegularSeason(L, cfg);
       // タイトル・MVP・新人王・ベストナイン・守備の名手賞
-      for (const t of p.titles) if (t.year === L.year) ws.news.push({ type: "title", text: `${t.name}を獲得！` });
+      for (const t of p.titles) if (t.year === L.year) {
+        ws.news.push({ type: "title", text: `${t.name}を獲得！` });
+        addShard(p, cfg.expGrowth.titleShard.kind, cfg.expGrowth.titleShard.size); // フェーズ1：タイトル・表彰で栄光のかけら（大）
+      }
       startPostseason(L, cfg);
     }
     const firstWeek = ws.plan.info.weekInPhase === 0;
@@ -514,7 +524,7 @@ function* gameGen(G, interactive, live, cfg) {
       goAhead: won && line.leadBy === "hero",
       firstHit: line.h > 0 && (p.c.h || 0) + p.s.h - line.h === 0,
       firstHr: line.hr > 0 && (p.c.hr || 0) + p.s.hr - line.hr === 0,
-      milestones: milestonesCrossed(p, line),
+      milestones: gloryForMilestones(p, milestonesCrossed(p, line)),
     };
   }
   // 投手の新聞の材料（一軍の公式戦で投げた日）
@@ -554,7 +564,7 @@ function pitchFacts(p, line, r) {
     firstWin: line.w > 0 && (p.c.w || 0) + p.s.w - line.w === 0,
     firstSave: line.sv > 0 && (p.c.sv || 0) + p.s.sv - line.sv === 0,
     streak: streakHit ? Math.floor(life.scoreless / 3) : 0,
-    milestones: pitchMilestonesCrossed(p, line),
+    milestones: gloryForMilestones(p, pitchMilestonesCrossed(p, line)),
   };
 }
 

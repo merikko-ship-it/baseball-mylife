@@ -14,6 +14,7 @@ import { statsScreen, newsScreen, settingsScreen } from "./screens/tabs.js";
 import { liveScreen } from "./screens/live.js";
 import { contractScreen } from "./screens/contract.js";
 import { moneyScreen } from "./screens/money.js";
+import { upgradeScreen } from "./screens/upgradeHost.js";
 import { batchScreen } from "./screens/batch.js";
 import { retireScreen, hallScreen } from "./screens/retire.js";
 import { meetingScreen } from "./screens/meeting.js";
@@ -21,7 +22,7 @@ import { meetingScreen } from "./screens/meeting.js";
 const SCREENS = {
   title: titleScreen, slots: slotsScreen, manage: manageScreen,
   create: createScreen, draft: draftScreen, reveal: revealScreen,
-  home: homeScreen, actions: actionsScreen, contract: contractScreen, money: moneyScreen, batch: batchScreen, retire: retireScreen, hall: hallScreen, meeting: meetingScreen,
+  home: homeScreen, actions: actionsScreen, contract: contractScreen, money: moneyScreen, upgrade: upgradeScreen, batch: batchScreen, retire: retireScreen, hall: hallScreen, meeting: meetingScreen,
   games: gamesScreen, live: liveScreen, summary: summaryScreen, yearEnd: yearEndScreen, awaken: awakenScreen,
   stats: statsScreen, news: newsScreen, settings: settingsScreen,
 };

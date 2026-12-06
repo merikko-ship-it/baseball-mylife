@@ -69,7 +69,7 @@ export const tests = {
     const { rng, p } = newHero("trainer");
     p.life.money = 1000;
     const r = playWeek(p, rng, { week: OFF_WEEK, action: "trainer", target: "power" });
-    ok(r.gains.power > 0 && r.cost >= 80, "伸びないかお金がかからない");
+    ok(r.equiv.power > 0 && r.cost >= 80, "伸びないかお金がかからない");
   },
   "暦：41週で、週ごとに時期がわかる": () => {
     equal(weekInfo(0).phase.id, "selfTraining");
@@ -144,7 +144,7 @@ export const tests = {
       const r = playWeek(p, rng, { week: OFF_WEEK, action: "batting" });
       ok(r.practiced && r.spin === undefined);
       equal(r.fatigue, 20 + 12 - CONFIG.fatigue.weeklyRecovery);
-      total += r.gains.contact || 0;
+      total += r.equiv.contact || 0;
     }
     ok(p.ab.contact >= before.contact && total > 0, "ミートが伸びていない");
     for (const k of ["power", "speed", "arm", "fielding", "mental"]) equal(p.ab[k], before[k], `${k} が変わった`);
@@ -170,7 +170,7 @@ export const tests = {
     try { playWeek(p, rng, { week: OFF_WEEK, action: "special", target: "power" }); } catch { threw = true; }
     ok(threw, "キャンプ外で特打ができてしまう");
     const r = playWeek(p, rng, { week: CAMP_WEEK, action: "special", target: "power" });
-    ok(Object.keys(r.gains).every((k) => k === "power"));
+    ok(Object.keys(r.equiv).every((k) => k === "power"));
     const m = p.life.money;
     const r2 = playWeek(p, rng, { week: OFF_WEEK, action: "play" });
     ok(r2.cost >= 3 && r2.cost <= 10);
@@ -242,7 +242,7 @@ export const tests = {
       const e2 = expectedGain(p2, "batting", { week: OFF_WEEK });
       const rep = playWeek(p2, r2, { week: OFF_WEEK, action: "batting" });
       if (!rep.great) {
-        ok(Math.abs(rep.gains.contact - e2.contact) < 1e-9, `${rep.gains.contact} ≠ ${e2.contact}`);
+        ok(Math.abs(rep.equiv.contact - e2.contact) < 1e-9, `${rep.equiv.contact} ≠ ${e2.contact}`);
         ok(rep.gainFrac.contact >= 0 && rep.gainFrac.contact < 1, `端数が範囲外 ${rep.gainFrac.contact}`);
         checked = true;
       }

@@ -128,7 +128,9 @@ export const tests = {
   },
 
   "T-006：新しい特殊能力78種（計115種）が正しく登録されている": () => {
-    const defs = CONFIG.skills.defs;
+    // 2026-12-07：極意特能23種（heroOnly）を足して計138種。T-006 の115種はそのまま
+    equal(CONFIG.skills.defs.length, 138);
+    const defs = CONFIG.skills.defs.filter((d) => !d.heroOnly);
     equal(defs.length, 115);
     equal(new Set(defs.map((d) => d.id)).size, 115, "id が重複している");
     const fKeys = new Set(CONFIG.ability.keys);

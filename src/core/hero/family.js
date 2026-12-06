@@ -6,6 +6,7 @@ import { weekInfo } from "../calendar.js";
 import { SURNAMES, PARTNER_NAMES, CHILD_NAMES } from "../league/names.js";
 import { familyName } from "../names.js";
 import { addFans, addImage } from "./life.js";
+import { addShard } from "./upgrade.js";
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const LV = (cfg) => cfg.life.love;
@@ -223,6 +224,7 @@ export function goOnDate(p, placeId, rng, cfg = CONFIG) {
   if (x.stage === "met" && x.affinity >= V.datingAt) {
     x.stage = "dating";
     x.weeks = 0;
+    addShard(p, "bond", "s"); // フェーズ1：交際で絆のかけら
     news.push({ type: "love", text: `${x.name}さんと付き合うことになった！` });
   }
   return { cost: rng.int(d.cost[0], d.cost[1]), news, place: d.id, reaction, gain, affinityBefore, affinityAfter: x.affinity };
@@ -265,6 +267,7 @@ export function holdWedding(G, weddingId, cfg = CONFIG) {
   if (life.money < w.price) throw new Error("お金が足りない");
   life.money -= w.price;
   life.spouse = { name: x.name, kind: x.kind, trait: x.trait, year: G.L.year };
+  addShard(p, "bond", "l"); // フェーズ1：結婚で絆のかけら（大）
   life.partner = null;
   life.children = life.children || [];
   addFans(p, w.fans, cfg);
