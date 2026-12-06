@@ -120,9 +120,9 @@ export function teamRosterView(app, G, params = {}) {
   out.push(seg([["lineup", "スタメン・投手"], ["active", "一軍"], ["farm", "二軍"]], sub, (v) => go({ sub: v })));
 
   if (sub === "lineup") {
-    out.push(card("⚾ 一軍スタメン", fielderTable(depth.lineup, { showOrder: true })));
+    out.push(card("⚾ 一軍スタメン", fielderTable(depth.lineup, { showOrder: true, showDef: true })));
     if (depth.bench.length) {
-      out.push(card("🪑 控え野手", fielderTable(depth.bench, { showOrder: false })));
+      out.push(card("🪑 控え野手", fielderTable(depth.bench, { showOrder: false, showDef: true })));
     }
     out.push(card("🌀 先発ローテーション", pitcherTable(depth.rotation, {
       headLabel: "順",

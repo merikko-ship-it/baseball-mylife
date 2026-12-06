@@ -18,6 +18,7 @@ import {
   dismissPlayerPeek,
   initPlayerPeek,
 } from "../src/ui/peek.js";
+import { teamRosterView } from "../src/ui/screens/teamRoster.js";
 import { ok, equal, deepEqual } from "./assert.js";
 
 function createMockDom() {
@@ -465,5 +466,27 @@ export const tests = {
     const peekMatch = /\.sheet-overlay\.peek-sheet\s*\{[^}]*z-index:\s*(\d+)/.exec(css);
     ok(sheetMatch && overlayMatch && peekMatch, "3階層の z-index が定義されている");
     ok(Number(sheetMatch[1]) < Number(overlayMatch[1]) && Number(overlayMatch[1]) < Number(peekMatch[1]), "z-index 階層が sheet < overlay < peek");
+  },
+
+  "球団画面：スタメン・投手タブでも一軍スタメンと控え野手に守備列が表示される": () => {
+    withMockDom(() => {
+      const G = newCareer("roster-def-1", { name: "山田 太郎", pos: "遊撃手", hand: "右投右打", type: "contact", draftClass: "col1" });
+      const app = { S: { G, settings: { speed: "fast" } }, go() {} };
+      const nodes = teamRosterView(app, G, { view: "team", sub: "lineup" });
+      const findByTag = (list, tag, out = []) => {
+        for (const n of list || []) {
+          if (!n || typeof n !== "object") continue;
+          if (n.tagName === tag) out.push(n);
+          if (Array.isArray(n.childNodes)) findByTag(n.childNodes, tag, out);
+        }
+        return out;
+      };
+      const tables = findByTag(nodes, "TABLE");
+      ok(tables.length >= 2, "スタメン・控え野手の表が見つからない");
+      const lineupHeaders = findByTag(tables[0].childNodes, "TH").map((th) => th.textContent);
+      deepEqual(lineupHeaders, ["打", "守", "選手", "歳", "ミ", "パ", "走", "守"], "一軍スタメンに守備列がない");
+      const benchHeaders = findByTag(tables[1].childNodes, "TH").map((th) => th.textContent);
+      deepEqual(benchHeaders, ["守", "選手", "歳", "ミ", "パ", "走", "守"], "控え野手に守備列がない");
+    });
   },
 };

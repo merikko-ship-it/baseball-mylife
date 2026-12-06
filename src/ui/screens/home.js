@@ -421,7 +421,11 @@ export function homeScreen(app) {
   // フェーズ1：経験点で能力を上げる・特能を覚える（使えるものがあれば印）
   const canUp = hasAnyUpgradeAvailable(p, heroCaps(p), CONFIG);
   const upBtn = button(canUp ? "💪 能力強化 ●" : "💪 能力強化", () => app.go("upgrade", { back: "home" }), "btn small" + (canUp ? "" : " secondary") + " upgrade-btn");
-  body.push(h("section", { class: "card" }, abilityGrid(p), skillRow(p), tendencyRow(p), h("div", { class: "upgrade-row" }, upBtn)));
+  const bagTotal = totalConsumables(p);
+  const itemBtn = bagTotal > 0
+    ? button(`🎒 持ち物を使う（${bagTotal}）`, () => openItemUseSheet(app), "btn small secondary item-bag-btn")
+    : null;
+  body.push(h("section", { class: "card" }, abilityGrid(p), skillRow(p), tendencyRow(p), h("div", { class: "upgrade-row" }, itemBtn, upBtn)));
 
   // 監督からの課題（公式戦の前半・後半）
   const goal = life.goal;
@@ -482,7 +486,11 @@ function actionEffect(a, p) {
   return Object.keys(a.grows).map((k) => abilityName(k)).join("・") + "が伸びる" + (a.injuryMul ? "。ケガをしやすい" : "");
 }
 
-function openItemUseSheet(app) {
+function totalConsumables(p) {
+  return consumableDefs().reduce((sum, d) => sum + consumableCount(p, d.id), 0);
+}
+
+export function openItemUseSheet(app) {
   const G = app.S.G;
   const p = heroOf(G);
   const owned = consumableDefs().filter((d) => consumableCount(p, d.id) > 0);
@@ -848,11 +856,12 @@ export function actionsScreen(app) {
   if (onlyOk.length === 1) setTimeout(() => { if (onlyOk[0].isConnected) onlyOk[0].click(); }, 0);
 
   const fat = Math.round(life.fatigue);
+  const bagTotal = totalConsumables(p);
   const usable = hasUsableConsumable(G);
   const effects = activeEffects(G);
-  const itemBar = usable || effects.length
+  const itemBar = bagTotal > 0 || effects.length
     ? h("div", { class: "item-bar" },
-      usable ? button("🎒 持ち物", () => openItemUseSheet(app), "btn small secondary item-bag-btn") : null,
+      bagTotal > 0 ? button(`🎒 持ち物を使う（${bagTotal}）`, () => openItemUseSheet(app), "btn small" + (usable ? "" : " secondary") + " item-bag-btn") : null,
       effects.length
         ? h("div", { class: "item-active-chips" }, effects.map((ef) => h("span", { class: "chip green" }, formatActiveEffectChip(ef))))
         : null)

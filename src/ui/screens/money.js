@@ -8,12 +8,13 @@ import {
   gearItems, canBuyGear, buyGear, canBuyCar, buyCar, spendingList, fansText, donate, socialPoints, campDef,
 } from "../../core/hero/life.js";
 import {
-  ownedKeyItems, consumableDefs, consumableCount, canBuyConsumable, buyConsumable, buildTrophyShelf,
+  ownedKeyItems, consumableDefs, consumableCount, canBuyConsumable, buyConsumable, hasUsableConsumable, activeEffects, buildTrophyShelf,
 } from "../../core/hero/items.js";
 import { money, itemIcon } from "../format.js";
 import { personFace } from "../people.js";
 import { carItemId, gearItemId } from "../svgBridge.js";
 import { familyView } from "./family.js";
+import { openItemUseSheet } from "./home.js";
 import { sceneView, talk, sceneTime, homeSceneSpec } from "../scene.js";
 
 const pct = (x) => `${Math.round(x * 100)}%`;
@@ -297,6 +298,9 @@ export function moneyScreen(app) {
     : h("p", { class: "muted small", style: "margin:0 0 8px" }, "まだ大切な持ち物はない（キャプテン就任・優勝・出会いなどで手に入ることがある）");
 
   const maxStack = CONFIG.items?.maxStack ?? 5;
+  const bagTotal = consumableDefs().reduce((sum, d) => sum + consumableCount(p, d.id), 0);
+  const usable = hasUsableConsumable(G);
+  const curEffects = activeEffects(G);
   const bagRows = consumableDefs().map((d) => {
     const cnt = consumableCount(p, d.id);
     return row(
@@ -308,13 +312,22 @@ export function moneyScreen(app) {
     );
   });
 
+  const bagUseBar = bagTotal > 0 || curEffects.length
+    ? h("div", { class: "item-bar", style: "margin:6px 0 8px" },
+      bagTotal > 0 ? button(`🎒 持ち物を使う（残 ${bagTotal}個）`, () => openItemUseSheet(app), "btn small" + (usable ? "" : " secondary") + " item-bag-btn") : null,
+      curEffects.length
+        ? h("div", { class: "item-active-chips" }, curEffects.map((ef) => h("span", { class: "chip green" }, `${ef.def?.emoji || "🎒"} ${ef.def?.name || ef.id}${ef.def?.effect?.injuryMul ? `（あと${ef.left}週）` : ""}`)))
+        : null)
+    : null;
+
   body.push(card(
     "🎒 持ち物",
     h("div", { class: "item-subhead small muted" }, "大切な持ち物（タップで説明）"),
     keySection,
     h("div", { class: "item-subhead small muted", style: "margin-top:10px" }, `消耗品（各${maxStack}個まで）`),
+    bagUseBar,
     bagRows,
-    h("p", { class: "muted small", style: "margin:6px 0 0" }, "週の行動を選ぶ画面の「🎒 持ち物」から使える（1種類1週1個まで）")));
+    h("p", { class: "muted small", style: "margin:6px 0 0" }, "ここ・ホーム・今週の行動画面の「🎒 持ち物を使う」から使えます（1種類1週1個まで）")));
 
   // 記念品の棚（T-040：保存せず記録から毎回作る）
   const shelf = buildTrophyShelf(p);

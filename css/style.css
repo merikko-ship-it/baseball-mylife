@@ -2232,7 +2232,8 @@ body.sheet-open {
 .up-ex-btn { min-height: 36px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; font-size: 11px; font-weight: 700; }
 .up-ex-btn:disabled { opacity: 0.45; }
 .up-empty { text-align: center; color: #64748b; padding: 24px 0; }
-.upgrade-row { margin-top: 8px; display: flex; justify-content: flex-end; }
+.upgrade-row { margin-top: 8px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.upgrade-row .btn { width: auto; flex: 1 1 0; min-width: 130px; margin: 0; }
 .up-host .up-screen { padding-top: 0; }
 .exp-gain-line { margin: 2px 0 4px; font-weight: 700; color: var(--navy); word-break: break-word; }
 .exp-game-line { margin: 0 0 4px; }

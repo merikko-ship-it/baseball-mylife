@@ -2,8 +2,10 @@ import { CONFIG } from "../src/core/config.js";
 import { newCareer, heroOf, advanceWeek, expectedExp } from "../src/core/career.js";
 import { runWeeks, batchTotals } from "../src/core/batch.js";
 import { addExp } from "../src/core/hero/upgrade.js";
+import { buyConsumable } from "../src/core/hero/items.js";
 import { formatExpText } from "../src/ui/format.js";
-import { formatGainText } from "../src/ui/screens/home.js";
+import { formatGainText, homeScreen, actionsScreen } from "../src/ui/screens/home.js";
+import { moneyScreen } from "../src/ui/screens/money.js";
 import { summaryScreen } from "../src/ui/screens/week.js";
 import { batchScreen } from "../src/ui/screens/batch.js";
 import { ok, equal } from "./assert.js";
@@ -30,6 +32,14 @@ function createMinimalDom() {
       if (idx >= 0) this.parentNode.childNodes.splice(idx, 1);
       this.parentNode = null;
     }
+    replaceChildren(...items) {
+      for (const c of this.childNodes) c.parentNode = null;
+      this.childNodes = [];
+      this.append(...items);
+    }
+    get children() {
+      return this.childNodes.filter((c) => c.tagName);
+    }
     get textContent() {
       return this.childNodes.map((c) => c.textContent).join("");
     }
@@ -52,6 +62,19 @@ function createMinimalDom() {
       this.attrs = {};
       this.dataset = {};
       this.className = "";
+      this.classList = {
+        add: (...names) => {
+          const s = new Set(this.className.split(/\s+/).filter(Boolean));
+          for (const n of names) if (n) s.add(n);
+          this.className = [...s].join(" ");
+        },
+        remove: (...names) => {
+          const s = new Set(this.className.split(/\s+/).filter(Boolean));
+          for (const n of names) s.delete(n);
+          this.className = [...s].join(" ");
+        },
+        contains: (n) => this.className.split(/\s+/).includes(n),
+      };
       this.innerHTML = "";
       this.style = "";
       this.listeners = new Map();
@@ -212,6 +235,43 @@ export const tests = {
       const text = collectText(view.body);
       const expectedLine = `経験点 ${formatExpText(totals.exp, CONFIG)}`;
       ok(text.includes(expectedLine), `まとめて進める画面に経験点合計が出ていない: ${expectedLine}\n${text}`);
+    } finally {
+      if (prevDoc === undefined) delete globalThis.document;
+      else globalThis.document = prevDoc;
+      if (prevNode === undefined) delete globalThis.Node;
+      else globalThis.Node = prevNode;
+    }
+  },
+
+  "消耗品を持っているとホーム・お金と暮らし・今週の行動画面に「🎒 持ち物を使う」ボタンが出る": () => {
+    const prevDoc = globalThis.document;
+    const prevNode = globalThis.Node;
+    const dom = createMinimalDom();
+    globalThis.document = dom.document;
+    globalThis.Node = dom.Node;
+    try {
+      const G = newCareer("item-use-ui-1", HERO);
+      const p = heroOf(G);
+      p.life.money = 500;
+      buyConsumable(p, "drink");
+      const app = {
+        S: { G, settings: { speed: "fast", showDuels: false } },
+        go() {},
+        refresh() {},
+        save: async () => {},
+      };
+
+      const homeView = homeScreen(app);
+      const homeBtns = findElements(homeView.body, (el) => el.tagName === "BUTTON" && el.textContent.includes("🎒 持ち物を使う"));
+      equal(homeBtns.length, 1, "ホーム画面に持ち物を使うボタンが出ていない");
+
+      const moneyView = moneyScreen(app);
+      const moneyBtns = findElements(moneyView.body, (el) => el.tagName === "BUTTON" && el.textContent.includes("🎒 持ち物を使う"));
+      equal(moneyBtns.length, 1, "お金と暮らし画面に持ち物を使うボタンが出ていない");
+
+      const actView = actionsScreen(app);
+      const actBtns = findElements(actView.body, (el) => el.tagName === "BUTTON" && el.textContent.includes("🎒 持ち物を使う"));
+      equal(actBtns.length, 1, "今週の行動画面に持ち物を使うボタンが出ていない");
     } finally {
       if (prevDoc === undefined) delete globalThis.document;
       else globalThis.document = prevDoc;
