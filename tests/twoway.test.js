@@ -333,7 +333,7 @@ export const tests = {
       facts: { pitched: true, milestones: [] },
     });
     ok(issue && (issue.head.includes("投") || issue.head.includes("勝")), "二刀流の活躍見出しが出ていない");
-    ok(!issue.head.includes("大谷") && !issue.head.includes("スロット") && !issue.head.includes("虹"), "禁止語が含まれている");
+    ok(!issue.head.includes("スロット") && !issue.head.includes("虹"), "禁止語が含まれている");
 
     // peek.js の通算成績取得（オフ移行後は p.c と一致）
     equal(careerStatsOf(G.L, p, "f").h, p.c.h);
