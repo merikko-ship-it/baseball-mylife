@@ -594,6 +594,7 @@ export function finishWeek(G, cfg = CONFIG) {
   const mcampExpired = expireMountainCampOffer(p);
   const encExpired = expireEncounterPending(p, cfg);
   ws.rep.pitchFatigue = ws.pitchFatigue || 0;
+  ws.rep.year = L.year; // T-042：アンチエイジングのケガ倍率で使う
   // tickPhase3Week で weeksLeft が 0 になり消える前に、今週の試合結果をミッションへ加算する
   const labMissionRes = advanceLabMission(p, buildLabWeekStats(p, ws.perf), cfg);
   const rep = finishHeroWeek(p, rng, ws.rep, ws.gamesPlayed, cfg);

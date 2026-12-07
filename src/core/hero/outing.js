@@ -13,7 +13,7 @@ const PREFS = [
   { id: "aichi", name: "名古屋", labSkills: ["gapSlicer", "noHomerWall"] },
   { id: "osaka", name: "大阪", labSkills: ["pulledThunder", "monsterHeavy"] },
   { id: "hyogo", name: "神戸", labSkills: ["fastballCrusher", "laserCanon"] },
-  { id: "ehime", name: "松山", labSkills: ["curveMaster", "leftySeal"] },
+  { id: "ehime", name: "愛媛", labSkills: ["curveMaster", "leftySeal"] },
   { id: "fukuoka", name: "福岡", labSkills: ["hitArtist", "leftyHunter"] },
   { id: "okinawa", name: "沖縄", labSkills: ["fieldWizard", "ironSoul"] },
 ];

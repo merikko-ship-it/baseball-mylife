@@ -312,7 +312,7 @@ export function finishHeroWeek(p, rng, rep, games, cfg = CONFIG) {
     const I = cfg.injury;
     if (life.fatigue > I.threshold) {
       const modeInj = rep.practiced && rep.mode && cfg.practice.modes[rep.mode] ? (cfg.practice.modes[rep.mode].injuryMul || 1) : 1;
-      const chance = (I.base + (life.fatigue - I.threshold) * I.perFatigue) * (a.injuryMul || 1) * modeInj * injuryMul(p, cfg) * lifeInjuryMul(p, cfg) * campInjuryMul(p, rep.week, cfg) * itemInjuryMul(p, cfg);
+      const chance = (I.base + (life.fatigue - I.threshold) * I.perFatigue) * (a.injuryMul || 1) * modeInj * injuryMul(p, cfg) * lifeInjuryMul(p, cfg) * campInjuryMul(p, rep.week, cfg) * itemInjuryMul(p, cfg) * antiAgingInjuryMul(p, rep.year, cfg);
       if (rng.chance(chance)) rep.injury = injure(p, rng, cfg);
     }
   }
@@ -463,4 +463,10 @@ function practiceHint(p, keys, count, lv, cfg) {
   const d = cand[count % cand.length];
   addSkillHint(p, d.id, lv);
   return { id: d.id, name: d.name, lv: p.life.skillHints[d.id] };
+}
+
+/** アンチエイジング解析をした年のケガの確率の倍率（T-042） */
+function antiAgingInjuryMul(p, year, cfg) {
+  const m = cfg.lifeSystems?.lab?.antiAgingInjuryMul;
+  return year != null && typeof m === "number" && p.life?.lab?.antiAgingYear === year ? m : 1;
 }

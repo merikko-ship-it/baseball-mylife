@@ -28,7 +28,7 @@ export const CONFIG = {
     { id: 6, league: 1, city: "名古屋", nickname: "オルカズ", color: "#1f2328", ink: "#ffffff", letter: "O", mascot: "dolphin", mascotName: "オルピン" },
     { id: 7, league: 1, city: "大阪", nickname: "ラッキーキャッツ", color: "#f2c230", ink: "#1f2328", letter: "C", mascot: "cat", mascotName: "フクにゃん" },
     { id: 8, league: 1, city: "神戸", nickname: "ラピッドラビッツ", color: "#6d3fc4", ink: "#ffffff", letter: "R", mascot: "rabbit", mascotName: "ラビタン" },
-    { id: 9, league: 1, city: "松山", nickname: "シトラス", color: "#5f9e1f", ink: "#fff7d6", letter: "M", mascot: "fruit", mascotName: "シトりん" },
+    { id: 9, league: 1, city: "愛媛", nickname: "シトラス", color: "#5f9e1f", ink: "#fff7d6", letter: "M", mascot: "fruit", mascotName: "シトりん" },
     { id: 10, league: 1, city: "福岡", nickname: "サンブレイズ", color: "#c62828", ink: "#ffffff", letter: "B", mascot: "sun", mascotName: "サンボー" },
     { id: 11, league: 1, city: "沖縄", nickname: "マンタレイズ", color: "#d6336c", ink: "#ffffff", letter: "M", mascot: "fish", mascotName: "マンティ" },
   ],
@@ -1510,6 +1510,8 @@ export const CONFIG = {
       potLimitBreakCost: 20000,
       extremeTheoryCost: 30000,
       antiAgingCost: 200,
+      antiAgingDeclineMul: 0.5, // アンチエイジング解析をした年の衰えの倍率
+      antiAgingInjuryMul: 0.7,  // その年のケガの確率の倍率
       breakResearchCost: 150,
       breakResearchRates: [0.65, 0.85, 1.0],
     },
