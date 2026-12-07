@@ -15,7 +15,7 @@ import {
   craftOrUpgradeGear,
 } from "../src/core/hero/hobbyCraftLab.js";
 import { cityPrefId, getPrefConfig, getTownState } from "../src/core/hero/outing.js";
-import { phase3TourneyWeek, hasActedPhase3ThisWeek } from "../src/ui/screens/hobbyCraftLabHost.js";
+import { phase3Screen, phase3TourneyWeek, hasActedPhase3ThisWeek } from "../src/ui/screens/hobbyCraftLabHost.js";
 import { ok, equal } from "./assert.js";
 
 const HERO_F = { name: "山田 太郎", pos: "遊撃手", hand: "右投右打", type: "contact", draftClass: "col1", teamId: 5 };
@@ -189,5 +189,50 @@ export const tests = {
     equal(hasActedPhase3ThisWeek(p, G.L.year, G.week), false);
     p.life.p3ActWeek = { year: G.L.year, week: G.week };
     equal(hasActedPhase3ThisWeek(p, G.L.year, G.week), true);
+  },
+
+  "趣味を遊んだときのメッセージに獲得経験点（技+○など）が含まれる": async () => {
+    const prevDoc = globalThis.document;
+    const prevNode = globalThis.Node;
+    class MockNode {
+      constructor() { this.childNodes = []; }
+      append(...items) { this.childNodes.push(...items); }
+    }
+    class MockEl extends MockNode {
+      constructor(tag) {
+        super();
+        this.tagName = String(tag).toUpperCase();
+        this.innerHTML = "";
+        this.listeners = new Map();
+      }
+      setAttribute() {}
+      addEventListener(type, fn) {
+        if (!this.listeners.has(type)) this.listeners.set(type, new Set());
+        this.listeners.get(type).add(fn);
+      }
+      async dispatchClick(target) {
+        const s = this.listeners.get("click");
+        if (!s) return;
+        for (const fn of [...s]) await fn({ target });
+      }
+    }
+    globalThis.Node = MockNode;
+    globalThis.document = { createElement: (t) => new MockEl(t), createTextNode: (t) => t };
+    try {
+      const G = newCareer("p3-hobby-msg", HERO_F);
+      const p = heroOf(G);
+      p.life.money = 500;
+      const app = { S: { G, settings: { speed: "fast" } }, go() {}, refresh() {}, save: async () => {} };
+      const view = phase3Screen(app);
+      const target = { disabled: false, dataset: { p3HobbyPlay: "darts" }, closest: (s) => (s === "button" ? target : null) };
+      await view.body[0].dispatchClick(target);
+      const toast = app.S.p3Ui?.toast || "";
+      ok(toast.includes("ダーツ") && toast.includes("技+") && toast.includes("心+"), `趣味メッセージに経験点がない: ${toast}`);
+    } finally {
+      if (prevDoc === undefined) delete globalThis.document;
+      else globalThis.document = prevDoc;
+      if (prevNode === undefined) delete globalThis.Node;
+      else globalThis.Node = prevNode;
+    }
   },
 };

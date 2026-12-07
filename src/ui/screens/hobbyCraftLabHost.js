@@ -4,6 +4,7 @@ import { h } from "../dom.js";
 import { CONFIG, weeksPerYear } from "../../core/config.js";
 import { heroOf } from "../../core/career.js";
 import { weekLabel } from "../../core/calendar.js";
+import { formatExpText } from "../format.js";
 import { cityPrefId } from "../../core/hero/outing.js";
 import { weekTown } from "../../core/hero/teamPrefs.js";
 import {
@@ -103,7 +104,12 @@ export function phase3Screen(app, params = {}) {
         return;
       }
       const r = playHobby(p, d.p3HobbyPlay, CONFIG);
-      await finish(r, `${r.def?.name || "趣味"}を楽しんだ！`, true);
+      const expText = r.ok ? formatExpText(r.gainedExp, CONFIG) : "";
+      const baseMsg = `${r.def?.name || "趣味"}を楽しんだ！${expText ? `（${expText}）` : ""}`;
+      const resForMsg = r.ok && expText && Array.isArray(r.notes) && r.notes.length
+        ? { ...r, notes: [...r.notes, expText] }
+        : r;
+      await finish(resForMsg, baseMsg, true);
       return;
     }
 
