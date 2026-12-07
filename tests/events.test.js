@@ -121,19 +121,19 @@ export const tests = {
     ok(p.ab.power <= p.pot.power, "上限を超えた");
   },
 
-  "若いうちのイベントは壁を破る：今の上限を越えて伸び、練習で伸ばせる残りは減らない": () => {
+  "イベントで伸びた分はpotExtraとして伸びしろ上限に上乗せされる": () => {
     const G = newCareer("wall", { ...HERO, draftClass: "hs1" });
     const p = heroOf(G);
     p.age = 19; p.gtype = "late";
-    p.potBase.power = 45; p.pot.power = 85;
-    p.ab.power = capOf(p, "power"); // 今の上限に届いている
-    const roomBefore = capOf(p, "power") - p.ab.power;
+    p.pot.power = 85;
+    p.ab.power = 70;
+    const capBefore = capOf(p, "power");
+    equal(capBefore, 85);
     p.life.winter = { weeksLeft: 0, keys: ["power", "speed"], score: 30 };
     const abBefore = p.ab.power;
     finishWinter(p);
-    ok(p.ab.power > abBefore + 1, `今の上限で止まった ${abBefore} → ${p.ab.power}`);
-    ok(p.ab.power <= p.pot.power, "本当の伸びしろを超えた");
-    ok(Math.abs(capOf(p, "power") - p.ab.power - roomBefore) < 1e-9, "練習で伸ばせる残りが変わった");
+    ok(p.ab.power > abBefore + 1, `ウインターリーグで伸びていない ${abBefore} → ${p.ab.power}`);
+    ok(capOf(p, "power") > capBefore, "イベントの上乗せがcapOfに効いていない");
   },
 
   "2年目のオフに、コーチが成長の型を教えてくれる": () => {

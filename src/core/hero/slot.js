@@ -10,37 +10,26 @@ function byAge(table, age) {
 }
 
 /**
- * 今の上限：本当の伸びしろ（p.pot）のうち、年齢と成長の型で開いている分まで。
- * potBase（入団時の能力）がない古いセーブは、本当の伸びしろをそのまま使う
+ * 能力の上限：伸びしろ（p.pot[k]）＋イベントによる上乗せ（p.potExtra[k]）。
+ * 年齢による制限はなし（成長の型の違いは経験点の入り方で表す。T-045）
  */
-export function potOpenRate(p, cfg = CONFIG) {
-  const t = cfg.hero.potOpen[p.gtype] || cfg.hero.potOpen.normal;
-  if (p.age <= t[0][0]) return t[0][1];
-  for (let i = 1; i < t.length; i++) {
-    const [a1, v1] = t[i], [a0, v0] = t[i - 1];
-    if (p.age <= a1) return v0 + ((v1 - v0) * (p.age - a0)) / (a1 - a0);
-  }
-  return 1;
-}
-
 export function capOf(p, k, cfg = CONFIG) {
-  if (!p.potBase || p.potBase[k] === undefined) return p.pot[k];
-  const base = Math.min(p.potBase[k], p.pot[k]);
-  const extra = (p.potExtra && p.potExtra[k]) || 0; // イベントで破った壁の分
-  return Math.min(p.pot[k], base + (p.pot[k] - base) * potOpenRate(p, cfg) + extra);
+  const pot = p && p.pot && typeof p.pot[k] === "number" ? p.pot[k] : cfg.ability.max;
+  const extra = (p && p.potExtra && p.potExtra[k]) || 0;
+  return Math.min(cfg.ability.max, pot + extra);
 }
 
 /**
- * 壁を破る：イベント（先輩の指導・ウインターリーグ・覚醒）で伸びた分だけ、今の上限も一緒に上げる。
- * 年齢より先に伸びても、練習で伸ばせる残りは減らない
+ * イベント（先輩の指導・ウインターリーグ・覚醒・秘境の特訓）で上限を上乗せする。
+ * capOf が pot + potExtra を返すため、伸びしろの上乗せとしてそのまま効く
  */
 export function breakWall(p, k, gain) {
-  if (!p.potBase || !(gain > 0)) return;
+  if (!(gain > 0)) return;
   p.potExtra = p.potExtra || {};
   p.potExtra[k] = (p.potExtra[k] || 0) + gain;
 }
 
-/** 今の上限に届いているか */
+/** 上限に届いているか */
 export const atCap = (p, k, cfg = CONFIG) => p.ab[k] >= capOf(p, k, cfg) - 1e-9;
 
 /**

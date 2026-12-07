@@ -127,7 +127,7 @@ function noGainText(rep) {
   const a = CONFIG.actions.find((x) => x.id === rep.action);
   const keys = a && a.grows && typeof a.grows === "object" ? Object.keys(a.grows) : rep.target ? [rep.target] : [];
   const names = keys.map(abilityName).join("・");
-  if (rep.atCap) return `${names || "この能力"}は今の上限に届いている。練習の成果は特殊能力のきっかけに回る${rep.capOpening ? "（上限は年齢とともに広がる）" : ""}`;
+  if (rep.atCap) return `${names || "この能力"}は伸びしろの上限に届いている。練習の成果は特殊能力のきっかけに回る`;
   return names ? `${names}は、これ以上は伸びにくいようだ…` : "今週は伸びなかった";
 }
 
@@ -139,8 +139,8 @@ function gainLine(k, v, p, rep = null, pitchesBefore = null) {
   const now = p.ab[k];
   const full = now >= p.pot[k] - 1e-9; // 本当の伸びしろの上限
   const maxReached = full || now >= CONFIG.ability.max - 1e-9;
-  const atCap = full || isAtCap(p, k); // 今の上限（年齢とともに広がる）
-  const capText = full ? "伸びしろの上限" : "今の上限（年齢とともに広がる）";
+  const atCap = full || isAtCap(p, k);
+  const capText = "伸びしろの上限";
 
   if (p.role === "p" && k === "velocity") {
     const beforeKmh = velocityKmh(now - v), afterKmh = velocityKmh(now);

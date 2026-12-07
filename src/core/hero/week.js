@@ -425,15 +425,29 @@ function abilityTierCost(v, cfg) {
   return (t.find((x) => Math.floor(v + 1e-9) <= x.max) || t[t.length - 1]).cost;
 }
 
+/** 成長の型と年齢による経験点の倍率（config.expGrowth.typeAgeMul を年齢間で直線補間） */
+export function expTypeAgeMul(p, cfg = CONFIG) {
+  const tbl = cfg.expGrowth?.typeAgeMul;
+  if (!tbl) return 1;
+  const pts = tbl[p.gtype] || tbl.normal;
+  if (!Array.isArray(pts) || !pts.length) return 1;
+  if (p.age <= pts[0][0]) return pts[0][1];
+  for (let i = 1; i < pts.length; i++) {
+    const [a1, v1] = pts[i], [a0, v0] = pts[i - 1];
+    if (p.age <= a1) return v0 + ((v1 - v0) * (p.age - a0)) / (a1 - a0);
+  }
+  return pts[pts.length - 1][1];
+}
+
 /**
  * 練習1回で入る経験点 { str, tec, … }（小数のまま）。
- * 量＝前の練習の伸び（年齢と型・本当の伸びしろの近くで鈍る分まで込み。今の上限では止めない）× その能力の +1 の費用。
- * すぐ使えば前と同じ速さで伸びる。配分は practiceBaseExp の比率
+ * 量＝前の練習の伸び（年齢と型・伸びしろの近くで鈍る分まで込み）× 型×年齢倍率 × その能力の +1 の費用。
+ * 配分は practiceBaseExp の比率
  */
 export function practiceExp(p, k, value, mul, cfg = CONFIG) {
   const EG = cfg.expGrowth, S = cfg.slot;
   if (!EG || !p.ab || p.ab[k] === undefined || p.ab[k] >= cfg.ability.max - 1e-9) return {};
-  let g = value * mul * growthMultiplier(p, cfg);
+  let g = value * mul * growthMultiplier(p, cfg) * expTypeAgeMul(p, cfg);
   if (p.pot && p.pot[k] - p.ab[k] < S.nearCapRange) g *= S.nearCapMul;
   const total = g * abilityTierCost(p.ab[k], cfg) * (EG.practiceExpScale ?? 1);
   const mix = EG.practiceBaseExp[k] || { mnt: 1 };
@@ -463,8 +477,9 @@ function matchExp(p, games, cfg) {
   const base = EG.matchBaseExp[p.role === "p" ? "p" : "f"] || {};
   const f = p.life.fatigue;
   const row = EG.matchFatigueMul.find((r) => f <= r.maxFatigue) || EG.matchFatigueMul[EG.matchFatigueMul.length - 1];
+  const ageMul = expTypeAgeMul(p, cfg);
   const delta = {};
-  for (const [k, v] of Object.entries(base)) delta[k] = v * games * row.mul;
+  for (const [k, v] of Object.entries(base)) delta[k] = v * games * row.mul * ageMul;
   return grantExp(p, delta, cfg);
 }
 

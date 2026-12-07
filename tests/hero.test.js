@@ -3,8 +3,9 @@ import { CONFIG, weeksPerYear } from "../src/core/config.js";
 import { weekInfo, leagueDaysForWeek, weekLabel, phaseWeek } from "../src/core/calendar.js";
 import { createLeague } from "../src/core/league/season.js";
 import { createHero } from "../src/core/hero/create.js";
-import { slotProbabilities, abilityGain, capOf, expectedSlotValue, greatChance, normalBaseValue, practiceGain, tierProbabilities } from "../src/core/hero/slot.js";
-import { playWeek, availableActions, needsConfirm, heroYearEnd, expectedGain } from "../src/core/hero/week.js";
+import { slotProbabilities, abilityGain, capOf, breakWall, expectedSlotValue, greatChance, normalBaseValue, practiceGain, tierProbabilities } from "../src/core/hero/slot.js";
+import { playWeek, availableActions, needsConfirm, heroYearEnd, expectedGain, practiceExp, expTypeAgeMul } from "../src/core/hero/week.js";
+import { canUpgradeAbility } from "../src/core/hero/upgrade.js";
 import { newCareer, heroOf } from "../src/core/career.js";
 import { ok, equal } from "./assert.js";
 
@@ -20,20 +21,52 @@ function newHero(seed = "hero", draftClass = "hs1") {
 
 export const tests = {
 
-  "伸びしろ：若いうちは一部だけ開いていて、年齢とともに開く。晩成は遅くまで開き続ける": () => {
+  "伸びしろ：上限は年齢で変わらず18歳でも伸びしろまで上げられ、potExtraの上乗せが効く": () => {
     const { p } = newHero("open");
     p.potBase.contact = 40; p.pot.contact = 80;
     const capAt = (age, gtype) => { p.age = age; p.gtype = gtype; return capOf(p, "contact"); };
-    ok(capAt(18, "normal") < capAt(22, "normal") && capAt(22, "normal") < capAt(27, "normal"), "年齢とともに開かない");
+    equal(capAt(18, "normal"), 80, "18歳でも伸びしろまで上限が開いているべき");
+    equal(capAt(18, "late"), 80, "晩成18歳でも伸びしろまで上限が開いているべき");
     equal(capAt(30, "normal"), 80);
-    ok(capAt(24, "late") < capAt(24, "early"), "晩成の方が開くのが遅くない");
-    // 今の上限では止まり、虹のときだけ +1
-    p.age = 18; p.gtype = "normal";
+    // 18歳でも伸びしろ直前まで能力強化できる
+    p.age = 18; p.gtype = "late";
+    p.ab.contact = 79;
+    p.life.exp = { str: 200, agi: 200, brk: 200, tec: 200, mnt: 200 };
+    equal(canUpgradeAbility(p, "contact", capOf(p, "contact"), CONFIG).ok, true, "18歳で伸びしろまで上げられない");
+    // 上限では止まり、虹のときだけ +1
     p.ab.contact = capOf(p, "contact");
     equal(abilityGain(p, "contact", { value: 8, tier: "gold" }, 1), 0);
-    // 古いセーブ（potBase なし）は本当の伸びしろをそのまま使う
+    // potExtra（breakWall）で上限が上乗せされる（ability.max まで）
+    breakWall(p, "contact", 5);
+    equal(capOf(p, "contact"), 85);
+    breakWall(p, "contact", 50);
+    equal(capOf(p, "contact"), CONFIG.ability.max);
+    // 古いセーブ（potBase なし）でも同じ
     delete p.potBase;
+    delete p.potExtra;
     equal(capOf(p, "contact"), 80);
+  },
+
+  "成長の型：早熟は若いうち、晩成は後から経験点が多く入る": () => {
+    const { p } = newHero("type-exp");
+    p.ab.contact = 55; p.pot.contact = 85;
+    const sumExp = (obj) => Object.values(obj).reduce((a, b) => a + b, 0);
+    const expAt = (age, gtype) => {
+      p.age = age; p.gtype = gtype;
+      return sumExp(practiceExp(p, "contact", 1, 1, CONFIG));
+    };
+    ok(expAt(19, "early") > expAt(19, "late"), "19歳で早熟が晩成より多くない");
+    ok(expAt(29, "late") > expAt(29, "early"), "29歳で晩成が早熟より多くない");
+    p.age = 19; p.gtype = "early";
+    const mEarly19 = expTypeAgeMul(p, CONFIG);
+    p.gtype = "late";
+    const mLate19 = expTypeAgeMul(p, CONFIG);
+    p.age = 29; p.gtype = "early";
+    const mEarly29 = expTypeAgeMul(p, CONFIG);
+    p.gtype = "late";
+    const mLate29 = expTypeAgeMul(p, CONFIG);
+    ok(mEarly19 > mLate19, "19歳の型倍率が早熟 > 晩成でない");
+    ok(mLate29 > mEarly29, "29歳の型倍率が晩成 > 早熟でない");
   },
 
   "上限に届いた能力の練習は、ふつうの目でも特殊能力のきっかけになる": () => {

@@ -145,6 +145,7 @@ export const tests = {
   "練習ボタンの見込み（formatGainText）が能力の伸びではなく経験点表示になる": () => {
     const G = newCareer("exp-preview-2", HERO);
     const p = heroOf(G);
+    p.age = 26;
     const rngBefore = JSON.stringify(G.rng.getState());
     const txt = formatGainText(G, p, "batting", { mode: "normal" }, true);
     equal(JSON.stringify(G.rng.getState()), rngBefore, "formatGainTextが乱数を消費した");

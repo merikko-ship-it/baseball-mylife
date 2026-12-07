@@ -16,7 +16,7 @@ import { beginWeek } from "./week.js";
 import { acceptWinter, declineWinter } from "../../core/hero/events.js";
 import { contractPending } from "../../core/hero/contract.js";
 import { meetingPending } from "../../core/hero/meeting.js";
-import { capOf, potOpenRate, atCap } from "../../core/hero/slot.js";
+import { capOf, atCap } from "../../core/hero/slot.js";
 import { showExport } from "./title.js";
 import { campOptions, chooseCamp } from "../../core/hero/life.js";
 import { heroKeys, velocityKmh } from "../../core/hero/abilities.js";
@@ -199,31 +199,31 @@ export function potGauge(p, k, cls = "pot-gauge") {
     h("span", { class: "pg-now", style: `width:${ab}%` }));
 }
 
-/** 成績 › 自分：能力ごとに、今の値・ゲージ・今の上限まであといくつ */
+/** 成績 › 自分：能力ごとに、今の値・ゲージ・伸びしろの上限まであといくつ */
 export function potentialCard(p) {
   const isPitcher = p.role === "p";
   const rows = heroKeys(p).map((k) => {
-    const left = Math.floor(capOf(p, k) + 1e-9) - abil(p.ab[k]);
-    const full = p.ab[k] >= p.pot[k] - 1e-9;
-    const opening = p.potBase && potOpenRate(p) < 1;
+    const cap = capOf(p, k);
+    const left = Math.floor(cap + 1e-9) - abil(p.ab[k]);
+    const full = p.ab[k] >= cap - 1e-9;
     let nameEl = abilityName(k);
     let numEl = abil(p.ab[k]);
-    let note = left > 0 ? `あと+${left}` : full ? "上限" : opening ? "今の上限" : "上限";
+    let note = left > 0 ? `あと+${left}` : "上限";
     let noteAccent = left > 0;
 
     if (isPitcher && k === "velocity") {
-      const capKmh = velocityKmh(capOf(p, k));
+      const capKmh = velocityKmh(cap);
       const curKmh = velocityKmh(p.ab[k]);
       const leftKmh = capKmh - curKmh;
-      const rawLeft = capOf(p, k) - p.ab[k];
+      const rawLeft = cap - p.ab[k];
       numEl = formatVelocity(p.ab[k]);
-      note = full ? "上限" : leftKmh > 0 ? `あと+${leftKmh}km/h` : rawLeft > 0.05 ? "あと少し" : opening ? "今の上限" : "上限";
+      note = full ? "上限" : leftKmh > 0 ? `あと+${leftKmh}km/h` : rawLeft > 0.05 ? "あと少し" : "上限";
       noteAccent = !full && (leftKmh > 0 || rawLeft > 0.05);
     } else if (isPitcher && k === "breaking") {
       const curR = rank(p.ab[k]);
-      const capR = rank(capOf(p, k));
+      const capR = rank(cap);
       numEl = h("span", { class: `rank rank-${curR}` }, curR);
-      note = full ? "上限" : left > 0 ? (capR !== curR ? `→ ${capR}` : "余地あり") : opening ? "今の上限" : "上限";
+      note = full ? "上限" : left > 0 ? (capR !== curR ? `→ ${capR}` : "余地あり") : "上限";
     } else if (isPitcher && k === "control") {
       nameEl = "制球";
     }
@@ -234,11 +234,9 @@ export function potentialCard(p) {
       potGauge(p, k, "pot-gauge big"),
       h("span", { class: "pot-left" + (noteAccent ? "" : " muted") }, note));
   });
-  const opening = p.potBase && potOpenRate(p) < 1;
   return card("📈 能力と伸びしろ", rows,
     h("p", { class: "muted small", style: "margin:6px 0 0" },
-      opening ? "薄い色が今の上限まで伸ばせる分。上限は年齢とともに広がり、先輩の指導などで越えることも"
-        : "薄い色が伸びしろの上限まで伸ばせる分。上限に届いた能力の練習は、特殊能力に回る"));
+      "薄い色が伸びしろの上限まで伸ばせる分。上限に届いた能力の練習は、特殊能力のきっかけに回る"));
 }
 
 // ホームの3列に収まらない長い名前だけ短く
@@ -655,7 +653,7 @@ export function actionsScreen(app) {
       const capKeys = isPractice(a) ? practiceAbilityKeys(a, p, sel.target) : [];
       const capReached = capKeys.some((k) => atCap(p, k));
       const capLine = capReached
-        ? h("div", { class: "small muted", style: "margin-top:4px" }, "上限に届いています。経験点はたまり、上限が開いたら使えます")
+        ? h("div", { class: "small muted", style: "margin-top:4px" }, "伸びしろの上限に届いています")
         : null;
       if (gainTxt) setChildren(detail, h("span", { class: "sheet-action-gain" }, gainTxt), `（${eff}）`, capLine);
       else setChildren(detail, eff, capLine);
