@@ -12,7 +12,7 @@ import { gameIter } from "./league/game.js";
 import { choosePitch, applyDirect, narrate, resultText, pitcherType, tacticsAvailable } from "./league/atbat.js";
 import { avg as batAvg, f3, ensureTwoWayStats, batStatsOf, pitStatsOf } from "./league/stats.js";
 import { DH } from "./league/lineup.js";
-import { twoWayPitchMode, canTwoWayBat, twoWayBatPos } from "./hero/abilities.js";
+import { twoWayPitchMode, canTwoWayBat, twoWayBatPos, twoWayBatTier } from "./hero/abilities.js";
 import { sortedPitches } from "./league/pitches.js";
 import { pitchFatigueMul } from "./league/skills.js";
 import { createHero } from "./hero/create.js";
@@ -117,7 +117,7 @@ function sideFor(G, cfg) {
         const restDays = cfg.hero?.twoWay?.restAfterStart ?? 1;
         const isRest = pMode !== "start" && life.lastStart != null && life.serial - life.lastStart > 0 && life.serial - life.lastStart <= restDays;
         if (pMode !== "start" && !isRest) {
-          const st = life.status;
+          const st = twoWayBatTier(p, cfg);
           const pos = twoWayBatPos(p, cfg);
           if (level === "farm") spec.force = { id: p.id, mode: "start", pos };
           else if (st === "core") spec.force = { id: p.id, mode: "top", pos };

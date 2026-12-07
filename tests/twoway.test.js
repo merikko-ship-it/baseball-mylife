@@ -2,7 +2,7 @@ import { CONFIG } from "../src/core/config.js";
 import { weekInfo, phaseWeek } from "../src/core/calendar.js";
 import { Rng } from "../src/core/rng.js";
 import { newCareer, heroOf, startWeek, beginGame, stepGame, nextGame, finishWeek, advanceWeek } from "../src/core/career.js";
-import { heroKeys, becomeTwoWay, roleAbilityAvg, twoWayPitchMode, canTwoWayBat } from "../src/core/hero/abilities.js";
+import { heroKeys, becomeTwoWay, roleAbilityAvg, twoWayPitchMode, canTwoWayBat, twoWayBatTier } from "../src/core/hero/abilities.js";
 import { abilityKeys } from "../src/core/league/player.js";
 import { teamDepthChart, DH } from "../src/core/league/lineup.js";
 import { teamPlayers, resetRosters, leaders, closeRegularSeason, qualifying } from "../src/core/league/season.js";
@@ -338,5 +338,21 @@ export const tests = {
     // peek.js の通算成績取得（オフ移行後は p.c と一致）
     equal(careerStatsOf(G.L, p, "f").h, p.c.h);
     equal(careerStatsOf(G.L, p, "p").w, pitStatsOf(p, "c").w);
+  },
+
+  "投手→二刀流の野手としての起用：野手能力の平均で代打・スタメン・主力に分かれ、投手の信頼の段階より上にはならない": () => {
+    const G = newCareer("tw-tier", PITCHER);
+    const p = heroOf(G);
+    becomeTwoWay(p, G.rng, CONFIG);
+    const setBat = (v) => { for (const k of ["contact", "power", "speed", "arm", "fielding"]) p.ab[k] = v; };
+    p.life.status = "core";
+    setBat(55); equal(twoWayBatTier(p, CONFIG), null);
+    setBat(64); equal(twoWayBatTier(p, CONFIG), "bench");
+    setBat(73); equal(twoWayBatTier(p, CONFIG), "starter");
+    setBat(80); equal(twoWayBatTier(p, CONFIG), "core");
+    p.life.status = "starter";
+    equal(twoWayBatTier(p, CONFIG), "starter");
+    p.life.status = "bench";
+    equal(twoWayBatTier(p, CONFIG), "bench");
   },
 };

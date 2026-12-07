@@ -3,7 +3,7 @@ import { CONFIG } from "../config.js";
 import { battingRating, fieldingRating, pitchingRating, positionFit, positionWeightOf, overall, OUTFIELD, OUTFIELD_ANY } from "./player.js";
 import { teamDefBonus, closerRoleBonus, starterEvalMul, pinchHitEvalMul, pinchRunBonus, defSubBonus } from "./skills.js";
 import { getCraftGearBonus } from "../hero/hobbyCraftLab.js";
-import { twoWayPitchMode, canTwoWayBat, twoWayBatPos } from "../hero/abilities.js";
+import { twoWayPitchMode, canTwoWayBat, twoWayBatPos, twoWayBatTier } from "../hero/abilities.js";
 
 export const DH = "指名打者";
 
@@ -258,7 +258,7 @@ function heroForceForLineup(hp, level, cfg = CONFIG) {
     if (!hp.twoWay || !canTwoWayBat(hp, cfg)) return null;
     const pos = twoWayBatPos(hp, cfg);
     if (level === "farm") return { id: hp.id, mode: "start", pos };
-    const st = hp.life?.status;
+    const st = twoWayBatTier(hp, cfg);
     if (st === "starter") return { id: hp.id, mode: "bottom", pos };
     if (st === "core") return { id: hp.id, mode: "top", pos };
     return null;

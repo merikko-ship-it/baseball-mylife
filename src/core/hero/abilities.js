@@ -200,6 +200,20 @@ export function canTwoWayBat(p, cfg = CONFIG) {
   return twoWayBatAvg(p) >= (TW.batAvg ?? 60);
 }
 
+/**
+ * 投手→二刀流の野手としての起用の段階（"bench" | "starter" | "core" | null）。
+ * 野手5能力の平均で決め、投手としての信頼の段階（life.status）より上にはしない
+ */
+export function twoWayBatTier(p, cfg = CONFIG) {
+  if (!canTwoWayBat(p, cfg)) return null;
+  const TW = cfg.hero?.twoWay || {};
+  const avg = twoWayBatAvg(p);
+  const byAbility = avg >= (TW.batCoreAvg ?? 78) ? 2 : avg >= (TW.batStarterAvg ?? 70) ? 1 : 0;
+  const st = p.life?.status;
+  const byStatus = st === "core" ? 2 : st === "starter" ? 1 : 0;
+  return ["bench", "starter", "core"][Math.min(byAbility, byStatus)];
+}
+
 /** 投手→二刀流が打順に入るときの守備位置（守備力が基準以上なら外野、未満なら指名打者） */
 export function twoWayBatPos(p, cfg = CONFIG) {
   const TW = cfg.hero?.twoWay || {};
