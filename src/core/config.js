@@ -1378,7 +1378,7 @@ export const CONFIG = {
     },
     practiceExpScale: 0.30,
     // 能力の値による経験点・伸びのブレーキ（[能力の値, 倍率]、間は直線でつなぐ。高いほど伸びが鈍る）
-    highValueMul: [[52, 1.0], [60, 0.97], [68, 0.96], [75, 0.95], [79, 0.94], [81, 0.05], [90, 0.05], [100, 0.05]],
+    highValueMul: [[52, 1.0], [68, 0.96], [76, 0.92], [80, 0.6], [84, 0.25], [90, 0.08], [100, 0.05]],
     // 成長の型×年齢の経験点倍率（[年齢, 倍率]、年齢の間は直線でつなぐ。練習・試合の両方に掛ける）
     typeAgeMul: {
       early:  [[18, 1.25], [22, 1.00], [25, 0.85], [28, 0.60]],
@@ -1483,19 +1483,19 @@ export const CONFIG = {
         {
           id: "bat", name: "六甲バット工房", prefId: "hyogo", matId: "wood", itemLabel: "専用モデルバット",
           makeCost: 60, upCosts: [0, 30, 60, 120],
-          bonuses: [null, { power: 2, contact: 1, expMul: 0.05 }, { power: 4, contact: 2, expMul: 0.12 }, { power: 6, contact: 4, expMul: 0.24 }, { power: 8, contact: 6, expMul: 0.45 }],
+          bonuses: [null, { power: 2, contact: 1, expMul: 0.05 }, { power: 4, contact: 2, expMul: 0.10 }, { power: 6, contact: 4, expMul: 0.18 }, { power: 8, contact: 6, expMul: 0.25 }],
           superHint: "fastballCrusher",
         },
         {
           id: "glove", name: "なにわ革グラブ工房", prefId: "osaka", matId: "leather", itemLabel: "専用モデルグラブ",
           makeCost: 60, upCosts: [0, 30, 60, 120],
-          bonuses: [null, { fielding: 2, control: 2, expMul: 0.05 }, { fielding: 4, control: 4, expMul: 0.12 }, { fielding: 6, control: 6, expMul: 0.24 }, { fielding: 8, control: 8, expMul: 0.45 }],
+          bonuses: [null, { fielding: 2, control: 2, expMul: 0.05 }, { fielding: 4, control: 4, expMul: 0.10 }, { fielding: 6, control: 6, expMul: 0.18 }, { fielding: 8, control: 8, expMul: 0.25 }],
           superHint: "fieldWizard",
         },
         {
           id: "spike", name: "駿河スパイク工房", prefId: "shizuoka", matId: "resin", itemLabel: "専用モデルスパイク",
           makeCost: 60, upCosts: [0, 30, 60, 120],
-          bonuses: [null, { speed: 2, velocity: 1, expMul: 0.05 }, { speed: 4, velocity: 2, expMul: 0.12 }, { speed: 6, velocity: 4, expMul: 0.24 }, { speed: 8, velocity: 6, expMul: 0.45 }],
+          bonuses: [null, { speed: 2, velocity: 1, expMul: 0.05 }, { speed: 4, velocity: 2, expMul: 0.10 }, { speed: 6, velocity: 4, expMul: 0.18 }, { speed: 8, velocity: 6, expMul: 0.25 }],
           superHint: "sonicLegs",
         },
       ],
@@ -1513,9 +1513,9 @@ export const CONFIG = {
       missionWeeks: 10,
       potLimitBreakCost: 20000,
       potLimitBreakFrom: 80,
-      potLimitBreakCostMul: 0.35,
+      potLimitBreakCostMul: 0.4,
       extremeTheoryCost: 30000,
-      extremeTheoryExpBoost: 0.90,
+      extremeTheoryExpBoost: 0.60,
       antiAgingCost: 200,
       antiAgingDeclineMul: 0.5, // アンチエイジング解析をした年の衰えの倍率
       antiAgingInjuryMul: 0.7,  // その年のケガの確率の倍率
