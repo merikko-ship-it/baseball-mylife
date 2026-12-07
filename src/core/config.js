@@ -385,6 +385,20 @@ export const CONFIG = {
       strongStart: 3,          // 得意の初期能力加算
       weakStart: -8,           // 苦手の初期能力加算
     },
+    // 二刀流の打診と初期能力（T-048）
+    twoWay: {
+      offerPhase: "fallCamp",
+      offerWeekInPhase: 0,
+      minYear: 2,           // 入団2年目以降
+      maxAge: 30,           // 30歳以下
+      minAvg: 75,           // 今の役割の能力の平均
+      minTrust: "starter",  // 監督の信頼（スタメン以上）
+      initBase: 40,         // もう片方の初期能力の基本値
+      carryMul: 0.6,        // 野手→投手は肩力×これ、投手→野手は球速×これ
+      carryMin: 30,         // 引き継ぎ能力の下限
+      carryMax: 60,         // 引き継ぎ能力の上限
+      pitcherFieldPos: "外野手", // 投手→野手の守備位置（外野）
+    },
   },
 
   // ---- 監督の信頼度と起用 ----
@@ -569,6 +583,7 @@ export const CONFIG = {
       livingPerMonth: 30, perChildMonth: 10, // 家族の生活費（月）
       restBonus: 0.1, keepMotivationMul: 0.75, // 休養 +10%、やる気が下がりにくい（住まいとかけ合わせ）
       childChance: 0.02, childGapWeeks: 40, maxChildren: 3, childMotivation: 15, childFans: 1000,
+      childGiftWeeks: 4, childGiftMinAge: 1,
       bigStageMotivation: 8, // ポストシーズン・オールスターの週に家族が見に来る
       smallEventChance: 0.03, smallEventMotivation: 5,
     },

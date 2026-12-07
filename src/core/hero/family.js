@@ -5,6 +5,7 @@ import { Rng } from "../rng.js";
 import { weekInfo } from "../calendar.js";
 import { SURNAMES, PARTNER_NAMES, CHILD_NAMES } from "../league/names.js";
 import { familyName } from "../names.js";
+import { childStageOf } from "../look.js";
 import { addFans, addImage } from "./life.js";
 import { addShard } from "./upgrade.js";
 
@@ -61,6 +62,27 @@ export function weeklyFamily(G, rep, rng, cfg = CONFIG) {
   // ---- 結婚したあと ----
   if (isMarried(p)) {
     const kids = life.children || (life.children = []);
+    // 春季キャンプ第1週に1歳以上の子どもから「お守り」（経験点3倍・年1回）
+    if (info.phase.id === "springCamp" && info.weekInPhase === 0 && life.childGiftYear !== L.year) {
+      const minAge = F.childGiftMinAge ?? 1;
+      const giftWeeks = F.childGiftWeeks ?? 4;
+      const eligible = kids.filter((k) => L.year - k.year >= minAge);
+      if (eligible.length > 0) {
+        life.childGiftBuffWeeks = giftWeeks;
+        life.childGiftYear = L.year;
+        const k = eligible[L.year % eligible.length];
+        const stage = childStageOf(L.year - k.year, cfg);
+        const mul = cfg.expGrowth?.childGiftMul ?? 3;
+        const giftText = stage === "baby"
+          ? `${k.name}の手形入りのお守りをもらった！ ${giftWeeks}週のあいだ、経験点が${mul}倍`
+          : stage === "toddler"
+            ? `${k.name}から似顔絵つきのお守りをもらった！ ${giftWeeks}週のあいだ、経験点が${mul}倍`
+            : stage === "elementary"
+              ? `${k.name}から手作りのお守りをもらった！ ${giftWeeks}週のあいだ、経験点が${mul}倍`
+              : `${k.name}から「ケガしないでね」とお守りをもらった！ ${giftWeeks}週のあいだ、経験点が${mul}倍`;
+        news.push({ type: "family", childGift: true, text: giftText });
+      }
+    }
     const since = life.lastBirthWeek == null ? Infinity : (L.year * 100 + G.week) - life.lastBirthWeek;
     if (kids.length < F.maxChildren && since >= F.childGapWeeks && rng.chance(F.childChance)) {
       const name = rng.pick(CHILD_NAMES.filter((n) => !kids.some((k) => k.name === n)));

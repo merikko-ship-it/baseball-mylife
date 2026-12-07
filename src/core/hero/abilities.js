@@ -6,9 +6,21 @@ import { CONFIG } from "../config.js";
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
-/** 主人公の能力の項目（役割で変わる） */
+/** 主人公の能力の項目（役割で変わる。二刀流は両方） */
 export function heroKeys(p, cfg = CONFIG) {
+  if (p && p.hero && p.twoWay) {
+    const primary = p.role === "p" ? cfg.league.pitcherKeys : cfg.ability.keys;
+    const secondary = p.role === "p" ? cfg.ability.keys : cfg.league.pitcherKeys;
+    return [...new Set([...primary, ...secondary])];
+  }
   return p.role === "p" ? cfg.league.pitcherKeys : cfg.ability.keys;
+}
+
+/** 今の役割（野手 or 投手）の能力の平均 */
+export function roleAbilityAvg(p, cfg = CONFIG) {
+  const keys = p.role === "p" ? cfg.league.pitcherKeys : cfg.ability.keys;
+  if (!keys.length || !p.ab) return 0;
+  return keys.reduce((s, k) => s + (p.ab[k] ?? 0), 0) / keys.length;
 }
 
 /** 能力の名前（野手・投手どちらも） */
@@ -78,7 +90,7 @@ function lowerBreaking(p, value, cfg) {
  * @returns 実際に動いた量
  */
 export function addAbility(p, k, amount, cfg = CONFIG, o = {}) {
-  if (p.role === "p" && k === "breaking" && p.hero && Array.isArray(p.pitches) && p.pitches.length) {
+  if ((p.role === "p" || p.twoWay) && k === "breaking" && p.hero && Array.isArray(p.pitches) && p.pitches.length) {
     if (amount >= 0) return growBreaking(p, amount, o.pitch, cfg);
     return lowerBreaking(p, Math.max(cfg.ability.min, p.ab.breaking + amount), cfg);
   }
@@ -102,6 +114,57 @@ export function learnPitch(p, name, rng, cfg = CONFIG) {
   p.pitches.push(x);
   p.ab.breaking = breakingRaw(p.pitches, cfg);
   return x;
+}
+
+/** 二刀流になる（もう片方の役割の能力を初期化し、野手→投手なら球種も1つ覚える） */
+export function becomeTwoWay(p, rng, cfg = CONFIG) {
+  if (!p || !p.hero || p.twoWay) return { ok: false, pitch: null };
+  const TW = cfg.hero?.twoWay || {};
+  const initBase = TW.initBase ?? 40;
+  const carryMul = TW.carryMul ?? 0.6;
+  const carryMin = TW.carryMin ?? 30;
+  const carryMax = TW.carryMax ?? 60;
+  const maxCap = p.gtype === "genius" ? (cfg.genius?.potentialCap ?? 99) : 99;
+  const initPot = (val) => Math.round(clamp(Math.max(p.talent || 80, val + (cfg.hero?.potentialMinRoom ?? 5)), cfg.ability.min, maxCap));
+
+  p.twoWay = true;
+  p.ab = p.ab || {};
+  p.pot = p.pot || {};
+  let learned = null;
+
+  if (p.role === "p") {
+    const arm = Math.round(clamp((p.ab.velocity ?? 50) * carryMul, carryMin, carryMax));
+    const pairs = [["contact", initBase], ["power", initBase], ["speed", initBase], ["fielding", initBase], ["arm", arm]];
+    for (const [k, v] of pairs) {
+      p.ab[k] = v;
+      p.pot[k] = initPot(v);
+      if (p.potBase) p.potBase[k] = v;
+    }
+    p.subPos = TW.pitcherFieldPos || cfg.outfieldPos || "外野手";
+  } else {
+    const velocity = Math.round(clamp((p.ab.arm ?? 50) * carryMul, carryMin, carryMax));
+    const pairs = [["velocity", velocity], ["control", initBase], ["stamina", initBase]];
+    for (const [k, v] of pairs) {
+      p.ab[k] = v;
+      p.pot[k] = initPot(v);
+      if (p.potBase) p.potBase[k] = v;
+    }
+    p.pitches = Array.isArray(p.pitches) ? p.pitches : [];
+    if (!p.pitches.length) {
+      learned = learnPitch(p, null, rng, cfg);
+    }
+    if (p.pitches.length) {
+      const cur = p.ab.breaking ?? breakingRaw(p.pitches, cfg);
+      p.ab.breaking = cur;
+      addAbility(p, "breaking", initBase - cur, cfg);
+    } else {
+      p.ab.breaking = initBase;
+    }
+    p.pot.breaking = initPot(p.ab.breaking);
+    if (p.potBase) p.potBase.breaking = p.ab.breaking;
+  }
+
+  return { ok: true, pitch: learned };
 }
 
 // ---------------------------------------------------------------- 得意・苦手（特化型）

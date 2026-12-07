@@ -27,6 +27,8 @@ function dilemmaFace(G, p, d) {
     }
     case "cm":
       return personFace("reporter", { seed: `dilemma-cm-${d.year}-${d.week}`, expression: "smile", size: 52 });
+    case "twoWay":
+      return personFace("manager", { teamId: p.teamId, expression: "serious", size: 52 });
     default:
       return null;
   }
@@ -91,6 +93,14 @@ function dilemmaVisual(G, p, d, face, safeLabel, fast) {
       people = [
         { pos: "left", kind: "reporter", opts: { seed: `dilemma-cm-${d.year}-${d.week}`, expression: "smile" } },
         { pos: "right", kind: "hero", player: p, opts: { wearCap: false, condition: 3 } },
+      ];
+      break;
+    case "twoWay":
+      sceneId = "managerRoom";
+      speaker = "監督";
+      people = [
+        { pos: "left", kind: "manager", opts: { teamId: p.teamId, expression: "serious" } },
+        { pos: "right", kind: "hero", player: p, opts: { condition: p.life.condition } },
       ];
       break;
     default:

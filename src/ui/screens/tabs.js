@@ -217,7 +217,7 @@ export function statsScreen(app, params) {
     const sub = params.sub === "skills" ? "skills" : "pot";
     body.push(seg([["pot", "能力"], ["skills", "特能・傾向"]], sub, (v) => go({ sub: v })));
     if (sub === "pot") {
-      if (p.role === "p") body.push(card("🌀 変化球", pitchChart(p)));
+      if (p.role === "p" || p.twoWay) body.push(card("🌀 変化球", pitchChart(p)));
       body.push(potentialCard(p));
       const pl = p.life.practiceLog || { count: 0, great: 0, insight: 0, teach: 0 };
       body.push(card("🏋️ 練習の記録",

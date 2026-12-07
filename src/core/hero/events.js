@@ -115,8 +115,8 @@ function awaken(p, rng, cfg) {
     const exp = breakWall(p, k, A.potBonus, cfg); // 伸びしろ上乗せの代わりに、その能力の経験点をまとめて獲得
     changes.push({ key: k, name: abilityName(k, cfg), before, after: p.ab[k], exp });
   }
-  // 投手は新しい球種に目覚めることもある（持てる数に空きがあるとき）
-  if (p.role === "p" && Array.isArray(p.pitches) && p.pitches.length < cfg.heroPitch.learn.max && learnablePitches(p, cfg).length && rng.chance(A.newPitchChance)) {
+  // 投手・二刀流は新しい球種に目覚めることもある（持てる数に空きがあるとき）
+  if ((p.role === "p" || p.twoWay) && Array.isArray(p.pitches) && p.pitches.length < cfg.heroPitch.learn.max && learnablePitches(p, cfg).length && rng.chance(A.newPitchChance)) {
     const before = p.ab.breaking;
     const x = learnPitch(p, null, rng, cfg);
     if (x) {

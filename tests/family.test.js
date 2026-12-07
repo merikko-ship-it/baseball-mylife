@@ -1,8 +1,9 @@
 import { CONFIG, weeksPerYear } from "../src/core/config.js";
+import { phaseWeek } from "../src/core/calendar.js";
 import { Rng } from "../src/core/rng.js";
 import { newCareer, heroOf, advanceWeek } from "../src/core/career.js";
 import { availableActions } from "../src/core/hero/week.js";
-import { acceptMeet, declineMeet, dateGain, dateOptions, goOnDate, canPropose, propose, holdWedding, familyCost, familyFarewell, isMarried } from "../src/core/hero/family.js";
+import { acceptMeet, declineMeet, dateGain, dateOptions, goOnDate, canPropose, propose, holdWedding, familyCost, familyFarewell, isMarried, weeklyFamily } from "../src/core/hero/family.js";
 import { serialize, deserialize } from "../src/core/save.js";
 import { ok, equal } from "./assert.js";
 
@@ -181,5 +182,46 @@ export const tests = {
     } finally { CONFIG.life.family.childChance = save; CONFIG.life.family.childGapWeeks = 40; }
     equal(p.life.children.length, 3);
     equal(familyCost(p), CONFIG.life.family.livingPerMonth + 3 * CONFIG.life.family.perChildMonth);
+  },
+
+  "子どもの贈り物：春季キャンプ第1週に1歳以上の子がいれば年1回だけ4週の経験点3倍が付く": () => {
+    const spring1 = phaseWeek("springCamp", 0);
+    // 子どもがいない場合は付かない（未婚・結婚済み子なし）
+    const G0 = newCareer("fam-gift-nokid", HERO);
+    const p0 = heroOf(G0);
+    G0.week = spring1;
+    weeklyFamily(G0, { action: "rest" }, G0.rng);
+    equal(p0.life.childGiftBuffWeeks || 0, 0);
+    p0.life.spouse = { name: "佐藤 陽菜", kind: "shop", trait: "gourmet", year: 1 };
+    p0.life.children = [{ name: "りく", year: G0.L.year }]; // 0歳（当年誕生）
+    weeklyFamily(G0, { action: "rest" }, G0.rng);
+    equal(p0.life.childGiftBuffWeeks || 0, 0);
+
+    // 1歳以上の子どもがいると春季キャンプ第1週に付く（第2週以降には付かない・複数人でも年1回・4週で切れる）
+    const G = newCareer("fam-gift", HERO);
+    const p = heroOf(G);
+    p.life.spouse = { name: "佐藤 陽菜", kind: "shop", trait: "gourmet", year: 1 };
+    p.life.children = [{ name: "りく", year: 1 }, { name: "さくら", year: 1 }];
+    G.L.year = 2;
+    G.week = phaseWeek("springCamp", 1); // 第2週には付かない
+    weeklyFamily(G, { action: "rest" }, G.rng);
+    equal(p.life.childGiftBuffWeeks || 0, 0);
+
+    G.week = spring1;
+    const s = advanceWeek(G, { action: "rest" }); // 春季キャンプ第1週を進行（weeklyFamily が finishHeroWeek の後に呼ばれるため4が付く）
+    ok(s.news.some((n) => n.childGift && n.text.includes("お守り") && n.text.includes("3倍")), "お守りのニュースが出ない");
+    equal(p.life.childGiftBuffWeeks, CONFIG.life.family.childGiftWeeks);
+    equal(p.life.childGiftYear, 2);
+
+    // 同じ年に再度春季キャンプ第1週を通っても2回目は付かない
+    p.life.childGiftBuffWeeks = 0;
+    const dup = weeklyFamily(G, { action: "rest" }, G.rng);
+    ok(!dup.some((n) => n.childGift), "同じ年に2回付いた");
+    equal(p.life.childGiftBuffWeeks, 0);
+
+    // 4週で切れる
+    p.life.childGiftBuffWeeks = 4;
+    for (let i = 0; i < 4; i++) advanceWeek(G, { action: "rest" });
+    equal(p.life.childGiftBuffWeeks, 0);
   },
 };

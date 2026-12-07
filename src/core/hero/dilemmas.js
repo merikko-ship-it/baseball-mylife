@@ -7,7 +7,8 @@ import { Rng } from "../rng.js";
 import { weekInfo } from "../calendar.js";
 import { clamp, overall } from "../league/player.js";
 import { teamPlayers } from "../league/season.js";
-import { heroKeys, addAbility, abilityLabel, forteGrowthMul } from "./abilities.js";
+import { heroKeys, addAbility, abilityLabel, forteGrowthMul, becomeTwoWay, roleAbilityAvg } from "./abilities.js";
+import { statusIndex } from "./trust.js";
 import { addFans, addImage } from "./life.js";
 import { injure } from "./week.js";
 import { maybeOfferDoctor } from "./doctor.js";
@@ -260,7 +261,42 @@ const KINDS = {
       return [{ type: "dilemma", text: `CMの話を断った。「野球で見せたい」（イメージ +${C.declineImage}）` }];
     },
   },
+
+  twoWay: {
+    title: "二刀流への挑戦",
+    ok: () => false, // 秋季キャンプ第1週の確定条件で出す（通常抽選には混ぜない）
+    make(G) {
+      const nextRole = hero(G).role === "p" ? "野手" : "投手";
+      return {
+        text: `監督に呼ばれた。「お前の力なら、${nextRole}としてもやれるはずだ。二刀流に挑戦してみないか？」`,
+        choices: [
+          { id: "accept", label: "二刀流に挑戦する", sub: `${nextRole}の能力と練習が解放される（一度受けると戻らない）` },
+          { id: "decline", label: "今の役割に専念する", sub: "今回は断る（条件を満たせば来年以降も声がかかる）" },
+        ],
+        safe: "decline",
+      };
+    },
+    answer(G, d, choice, rng, cfg) {
+      if (choice === "accept") {
+        const res = becomeTwoWay(hero(G), rng, cfg);
+        return [{ type: "dilemma", text: res.pitch ? `二刀流への挑戦が始まった！ 変化球「${res.pitch.name}」を覚えた` : "二刀流への挑戦が始まった！" }];
+      }
+      return [{ type: "dilemma", text: "二刀流の打診を断り、今の役割に専念することにした" }];
+    },
+  },
 };
+
+/** 秋季キャンプ第1週に二刀流の打診条件を満たしているか */
+export function canOfferTwoWay(G, info, cfg = CONFIG) {
+  const p = hero(G), life = p?.life, TW = cfg.hero?.twoWay;
+  if (!p || !p.hero || !life || !TW || p.twoWay) return false;
+  if (info?.phase?.id !== (TW.offerPhase || "fallCamp") || info.weekInPhase !== (TW.offerWeekInPhase ?? 0)) return false;
+  if (G.L.year - (p.joinedYear ?? 1) + 1 < TW.minYear) return false;
+  if (p.age > TW.maxAge) return false;
+  if (roleAbilityAvg(p, cfg) < TW.minAvg) return false;
+  if (statusIndex(life.status, cfg) < statusIndex(TW.minTrust, cfg)) return false;
+  return true;
+}
 
 const hero = (G) => G.L.players[G.heroId];
 
@@ -300,11 +336,20 @@ export function weeklyDilemma(G, info, cfg = CONFIG) {
     news.push({ type: "dilemma", text: `「${KINDS[d.kind].title}」は決めきれないまま…` }, ...answerDilemma(G, d.safe, cfg));
   }
   if (G.retired) return news;
+  const seen = life.dilemmaSeen || {};
+  if (seen.twoWay !== G.L.year && canOfferTwoWay(G, info, cfg)) {
+    if (life.dilemmaCool > 0) life.dilemmaCool--;
+    const rng = Rng.fromSeed(`${G.seed}-dl-twoWay-${G.L.year}-${G.week}`);
+    const d = { kind: "twoWay", year: G.L.year, week: G.week, pending: true, ...KINDS.twoWay.make(G, rng, cfg) };
+    life.dilemma = d;
+    life.dilemmaSeen = { ...seen, twoWay: G.L.year };
+    news.push({ type: "dilemma", text: "監督から「二刀流に挑戦してみないか」と打診された（ホームから選ぶ）" });
+    return news;
+  }
   if (life.dilemmaCool > 0) { life.dilemmaCool--; return news; }
   const rng = Rng.fromSeed(`${G.seed}-dl-${G.L.year}-${G.week}`);
   if (!rng.chance(C.chance)) return news;
-  const seen = life.dilemmaSeen || {};
-  const kinds = Object.keys(KINDS).filter((k) => seen[k] !== G.L.year && KINDS[k].ok(G, info, cfg));
+  const kinds = Object.keys(KINDS).filter((k) => k !== "twoWay" && seen[k] !== G.L.year && KINDS[k].ok(G, info, cfg));
   if (!kinds.length) return news;
   const kind = kinds[rng.weighted(kinds.map((k) => C.weights[k] || 1))];
   const d = { kind, year: G.L.year, week: G.week, pending: true, ...KINDS[kind].make(G, rng, cfg) };

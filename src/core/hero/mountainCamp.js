@@ -67,7 +67,7 @@ function abilityCandidates(p, cfg) {
   const max = cfg.ability.max;
   return heroKeys(p, cfg).filter((k) => {
     if (p.ab[k] >= max - 1e-9) return false;
-    if (k === "breaking" && p.role === "p" && p.hero && Array.isArray(p.pitches)) {
+    if (k === "breaking" && (p.role === "p" || p.twoWay) && p.hero && Array.isArray(p.pitches)) {
       return p.pitches.some((x) => x.lv < 7);
     }
     return true;
@@ -94,7 +94,7 @@ function lowerCandidates(p, cfg) {
   const min = cfg.ability.min;
   return heroKeys(p, cfg).filter((k) => {
     if (p.ab[k] <= min + 1e-9) return false;
-    if (k === "breaking" && p.role === "p" && p.hero && Array.isArray(p.pitches)) {
+    if (k === "breaking" && (p.role === "p" || p.twoWay) && p.hero && Array.isArray(p.pitches)) {
       return p.pitches.some((x) => x.lv > 1);
     }
     return true;

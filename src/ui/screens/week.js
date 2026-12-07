@@ -44,7 +44,7 @@ import { heroCaps } from "../../core/hero/upgradeApply.js";
 export function beginWeek(app, choice) {
   const G = app.S.G;
   const p = heroOf(G);
-  const pitchesBefore = p.role === "p" && Array.isArray(p.pitches) ? p.pitches.map((x) => ({ name: x.name, lv: x.lv })) : null;
+  const pitchesBefore = (p.role === "p" || p.twoWay) && Array.isArray(p.pitches) ? p.pitches.map((x) => ({ name: x.name, lv: x.lv })) : null;
   const rep = startWeek(G, choice);
   app.S.flow = { choice, rep, pitchesBefore, played: null, summary: null };
   afterPractice(app);
@@ -141,7 +141,7 @@ function gainLine(k, v, p, rep = null, pitchesBefore = null) {
   const atCap = maxReached || isAtCap(p, k);
   const capText = "最大です";
 
-  if (p.role === "p" && k === "velocity") {
+  if ((p.role === "p" || p.twoWay) && k === "velocity") {
     const beforeKmh = velocityKmh(now - v), afterKmh = velocityKmh(now);
     const head = afterKmh > beforeKmh
       ? h("div", { class: "gain-head" },
@@ -158,7 +158,7 @@ function gainLine(k, v, p, rep = null, pitchesBefore = null) {
     return h("div", { class: "gain-item" }, head, bar);
   }
 
-  if (p.role === "p" && k === "breaking") {
+  if ((p.role === "p" || p.twoWay) && k === "breaking") {
     const pitches = Array.isArray(p.pitches) ? p.pitches : [];
     if (!pitches.length) {
       return h("div", { class: "gain-item" },
@@ -735,9 +735,9 @@ export function yearEndScreen(app) {
     h("div", {}, h("span", { class: "muted small" }, `⚾ ${y.year}年目 一軍`), h("div", {}, season ? shortLine(season.s) : "—")),
     h("div", {}, h("span", { class: "muted small" }, "🏟️ 二軍"), h("div", {}, season ? shortLine(season.fs) : "—")),
     loss.length ? h("div", { class: "small", style: "grid-column:1/-1" }, "📉 衰え：", loss.map(([k, v]) => {
-      const txt = p.role === "p" && k === "velocity"
+      const txt = (p.role === "p" || p.twoWay) && k === "velocity"
         ? `${abilityName(k)} ${Math.round(velocityDeltaKmh(v) * 10) / 10}km/h`
-        : p.role === "p" && k === "breaking"
+        : (p.role === "p" || p.twoWay) && k === "breaking"
           ? `${abilityName(k)} 低下`
           : `${abilityName(k)} ${Math.round(v * 10) / 10}`;
       return h("span", { class: "down", style: "margin-right:8px" }, txt);
@@ -902,7 +902,7 @@ export function awakenScreen(app) {
       return row;
     }
 
-    if (p.role === "p" && c.key === "breaking") {
+    if ((p.role === "p" || p.twoWay) && c.key === "breaking") {
       const rB = rank(c.before), rA = rank(c.after);
       const valEl = h("span", { class: "aw-num" + (reduced ? " done" : "") }, rA !== rB ? rA : `${rA} ↑`);
       const row = h("div", { class: "aw-row" + (reduced ? " is-shown" : " is-hidden") },
@@ -928,7 +928,7 @@ export function awakenScreen(app) {
       return row;
     }
 
-    const isVel = p.role === "p" && c.key === "velocity";
+    const isVel = (p.role === "p" || p.twoWay) && c.key === "velocity";
     const from = isVel ? velocityKmh(c.before) : Math.floor(c.before);
     const to = isVel ? velocityKmh(c.after) : Math.floor(c.after);
     const fmt = (v) => (isVel ? `${v}km/h` : String(v));

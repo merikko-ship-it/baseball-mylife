@@ -3,8 +3,7 @@
 //   node scripts/sim-growth.js --policy aggressive --n 500
 //   node scripts/sim-growth.js --role p            投手（第2弾）
 //   方針（policy）：diligent（まじめ）/ aggressive（攻める）/ relaxed（休み多め）/ mates（仲間と）
-import { autoSpendExp, upgradeHeroAbility } from "../src/core/hero/upgradeApply.js";
-import { canUpgradeAbility } from "../src/core/hero/upgrade.js";
+import { autoSpendExp } from "../src/core/hero/upgradeApply.js";
 import { Rng } from "../src/core/rng.js";
 import { CONFIG, weeksPerYear } from "../src/core/config.js";
 import { weekInfo } from "../src/core/calendar.js";
@@ -12,7 +11,8 @@ import { createLeague } from "../src/core/league/season.js";
 import { overall } from "../src/core/league/player.js";
 import { createHero } from "../src/core/hero/create.js";
 import { playWeek, availableActions, heroYearEnd, mateMatchForAction } from "../src/core/hero/week.js";
-import { heroKeys, velocityKmh, addAbility } from "../src/core/hero/abilities.js";
+import { heroKeys, velocityKmh, becomeTwoWay } from "../src/core/hero/abilities.js";
+import { weeklyFamily } from "../src/core/hero/family.js";
 import { skillList } from "../src/core/league/skills.js";
 import { ensureMentor } from "../src/core/hero/events.js";
 import { matesCandidates } from "../src/core/hero/mates.js";
@@ -27,11 +27,10 @@ const YARIKOMI = {
   craftMaxAge: 22,          // 22歳から：工房3種すべて本物モデルⅣ
   labAnalysisAge: 22,       // 22歳から：ラボの動作解析を年2回（上限すべて）
   labLimitBreakAge: 24,     // 24歳から：限界突破＋極限トレーニング理論
-  childGiftAge: 26,         // 26歳から：子どもの贈り物（ゲーム本体に付与箇所なし→年4週と仮定）
-  childGiftWeeksPerYear: 4, // 毎年の春季キャンプ第1週に付与
-  twoWayAge: 27,            // 27歳から：二刀流化（ゲーム本体になり方未実装→シミュレーション上で切替）
-  twoWayPitchInit: 40,      // 二刀流化時の投手能力初期値（velocity/control/stamina/breaking）
-  antiAgingAge: 28,         // 28歳から：アンチエイジングを毎年（実ゲームの execLabSpecial は30歳〜）
+  marryAge: 25,             // 25歳で結婚
+  firstChildAge: 26,        // 26歳で第一子（翌年から子どもの贈り物）
+  twoWayAge: 27,            // 27歳から：二刀流化（becomeTwoWay）
+  antiAgingAge: 30,         // 30歳から：アンチエイジングを毎年（実ゲームと同じ）
 };
 
 const args = process.argv.slice(2);
@@ -83,63 +82,26 @@ function choose(p, week, polCfg, G = null, targetKeys = null) {
   const activeKeys = targetKeys || heroKeys(p);
   const keys = activeKeys.slice().sort((a, b) => p.ab[a] - p.ab[b]);
   const target = keys[0];
-  const isPitchTarget = p.twoWay && PITCH_ONLY_KEYS.includes(target);
-  const prevRole = p.role;
-  if (isPitchTarget) p.role = "p";
-  try {
-    const ok = (id) => availableActions(p, week).find((x) => x.action.id === id).ok;
-    if (life.motivation < polCfg.play && ok("play")) return { action: "play" };
-    // 投手：変化球は、まだ7に届いていない中でいちばん大きい球種を磨く。変化球が3つより少なければ、ときどき新しい球種
-    const hasPitches = Array.isArray(p.pitches) && p.pitches.length > 0;
-    const pitch = p.role === "p" && hasPitches ? (p.pitches.filter((x) => x.lv < 7).sort((a, b) => b.lv - a.lv)[0] || p.pitches[0]).name : undefined;
-    if (p.role === "p" && hasPitches && p.pitches.length < 3 && week % 4 === 0 && ok("newPitch")) return { action: "newPitch", extra: life.fatigue <= polCfg.extra, roleOverride: isPitchTarget ? "p" : null };
-    const baseAction = ok("special") && life.fatigue <= polCfg.special ? "special" : ACTION_FOR[target];
-    const baseTarget = baseAction === "special" ? target : undefined;
-    if (polCfg.useMates && G) {
-      let bestPick = null;
-      for (const c of matesCandidates(G)) {
-        const m = mateMatchForAction(G, baseAction, c.player, baseTarget ? { target: baseTarget } : {});
-        if (m.matched && (!bestPick || m.mul > bestPick.mul)) {
-          bestPick = { mul: m.mul, choice: { action: baseAction, target: baseTarget, mode: "mates", mate: c.player, pitch, roleOverride: isPitchTarget ? "p" : null } };
-        }
+  const ok = (id) => availableActions(p, week).find((x) => x.action.id === id).ok;
+  if (life.motivation < polCfg.play && ok("play")) return { action: "play" };
+  // 投手・二刀流：変化球は、まだ7に届いていない中でいちばん大きい球種を磨く。変化球が3つより少なければ、ときどき新しい球種
+  const hasPitches = Array.isArray(p.pitches) && p.pitches.length > 0;
+  const canPitch = p.role === "p" || p.twoWay;
+  const pitch = canPitch && hasPitches ? (p.pitches.filter((x) => x.lv < 7).sort((a, b) => b.lv - a.lv)[0] || p.pitches[0]).name : undefined;
+  if (canPitch && hasPitches && p.pitches.length < 3 && week % 4 === 0 && ok("newPitch")) return { action: "newPitch", extra: life.fatigue <= polCfg.extra };
+  const baseAction = ok("special") && life.fatigue <= polCfg.special ? "special" : ACTION_FOR[target];
+  const baseTarget = baseAction === "special" ? target : undefined;
+  if (polCfg.useMates && G) {
+    let bestPick = null;
+    for (const c of matesCandidates(G)) {
+      const m = mateMatchForAction(G, baseAction, c.player, baseTarget ? { target: baseTarget } : {});
+      if (m.matched && (!bestPick || m.mul > bestPick.mul)) {
+        bestPick = { mul: m.mul, choice: { action: baseAction, target: baseTarget, mode: "mates", mate: c.player, pitch } };
       }
-      if (bestPick) return bestPick.choice;
     }
-    return { action: baseAction, target: baseTarget, extra: life.fatigue <= polCfg.extra, pitch, roleOverride: isPitchTarget ? "p" : null };
-  } finally {
-    p.role = prevRole;
+    if (bestPick) return bestPick.choice;
   }
-}
-
-function autoSpendTwoWay(p, keys, cfg = CONFIG) {
-  let n = 0;
-  for (let guard = 0; guard < 1000; guard++) {
-    const ok = keys.filter((k) => canUpgradeAbility(p, k, cfg.ability.max, cfg).ok);
-    if (!ok.length) break;
-    ok.sort((a, b) => (cfg.ability.max - p.ab[b]) - (cfg.ability.max - p.ab[a]));
-    const r = upgradeHeroAbility(p, ok[0], cfg);
-    if (!r.ok) break;
-    n++;
-  }
-  return n;
-}
-
-function declineTwoWayPitch(p, rng, cfg, year) {
-  const D = cfg.decline;
-  const start = D.start[p.gtype] + (p.longevity || 0);
-  if (p.age < start) return;
-  for (const k of PITCH_ONLY_KEYS) {
-    let d = D.base[0] + rng.next() * (D.base[1] - D.base[0]) + (p.age - start) * D.perYear;
-    if (p.gtype === "genius") d *= D.geniusMul;
-    if (p.life?.staff?.trainer) {
-      const t = (cfg.life?.staff?.trainer || []).find((x) => x.id === p.life.staff.trainer);
-      if (t?.declineMul) d *= t.declineMul;
-    }
-    if (year != null && p.life?.lab?.antiAgingYear === year && typeof cfg.lifeSystems?.lab?.antiAgingDeclineMul === "number") {
-      d *= cfg.lifeSystems.lab.antiAgingDeclineMul;
-    }
-    addAbility(p, k, -d, cfg);
-  }
+  return { action: baseAction, target: baseTarget, extra: life.fatigue <= polCfg.extra, pitch };
 }
 
 function gamesFor(info) {
@@ -174,43 +136,44 @@ function runCareer(L, rng, dc, polCfg, idx = 0) {
         execLabSpecial(p, homePref, "pot", year, CONFIG, () => rng.next());
         execLabSpecial(p, homePref, "extreme", year, CONFIG, () => rng.next());
       }
+      if (p.age >= YARIKOMI.marryAge && !p.life.spouse) {
+        p.life.spouse = { name: "配偶者", kind: "shop", trait: "kind", year };
+        p.life.children = p.life.children || [];
+      }
+      if (p.age >= YARIKOMI.firstChildAge && !(p.life.children || []).length) {
+        p.life.children.push({ name: "第一子", year });
+        p.life.lastBirthWeek = year * 100;
+      }
       if (p.age >= YARIKOMI.antiAgingAge) {
-        p.life.lab.antiAgingYear = year;
+        p.life.money = Math.max(p.life.money, 1000);
+        execLabSpecial(p, homePref, "antiAging", year, CONFIG);
       }
       if (p.age >= YARIKOMI.twoWayAge && !p.twoWay) {
-        p.twoWay = true;
-        for (const k of PITCH_ONLY_KEYS) p.ab[k] = YARIKOMI.twoWayPitchInit;
+        becomeTwoWay(p, rng, CONFIG);
       }
     }
 
     for (let w = 0; w < W; w++) {
       const info = weekInfo(w);
       if (G) G.week = w;
-      const targetKeys = p.twoWay ? [...CONFIG.ability.keys, ...PITCH_ONLY_KEYS] : heroKeys(p);
+      const targetKeys = heroKeys(p);
       if (polCfg.yarikomi) {
         if (p.age >= YARIKOMI.labAnalysisAge && ((info.phase.id === "springCamp" && info.weekInPhase === 0) || (info.phase.id === "seasonSecond" && info.weekInPhase === 0))) {
           p.life.money = Math.max(p.life.money, 10000);
           const lowest = targetKeys.slice().sort((a, b) => p.ab[a] - p.ab[b])[0];
           startLabAnalysis(p, EXP_KEY_FOR_AB[lowest], year, CONFIG);
         }
-        if (p.age >= YARIKOMI.childGiftAge && info.phase.id === "springCamp" && info.weekInPhase === 0) {
-          p.life.childGiftBuffWeeks = YARIKOMI.childGiftWeeksPerYear;
-        }
       }
 
       const c = choose(p, w, polCfg, G, targetKeys);
-      const prevRole = p.role;
-      if (c.roleOverride) p.role = c.roleOverride;
-      try {
-        playWeek(p, rng, { week: w, games: gamesFor(info), ...c });
-      } finally {
-        p.role = prevRole;
+      const rep = playWeek(p, rng, { week: w, games: gamesFor(info), ...c });
+      if (polCfg.yarikomi && G && info.phase.id === "springCamp" && info.weekInPhase === 0) {
+        weeklyFamily(G, rep, rng, CONFIG);
       }
 
       const abSum = () => targetKeys.reduce((s, k) => s + p.ab[k], 0);
       const before = abSum();
-      if (p.twoWay) autoSpendTwoWay(p, targetKeys, CONFIG);
-      else autoSpendExp(p);
+      autoSpendExp(p);
       gain += abSum() - before;
 
       if (USE_MCAMP) {
@@ -241,7 +204,6 @@ function runCareer(L, rng, dc, polCfg, idx = 0) {
     if (rec.mainAge === null && ovr >= MAIN_OVR) rec.mainAge = p.age;
     rec.years.push({ age: p.age, gain, ovr, batAvg, pitAvg, kmh });
     heroYearEnd(p, rng, CONFIG, polCfg.yarikomi ? year : null);
-    if (p.twoWay) declineTwoWayPitch(p, rng, CONFIG, polCfg.yarikomi ? year : null);
     year++;
   }
   rec.injuries = p.life.injuries;

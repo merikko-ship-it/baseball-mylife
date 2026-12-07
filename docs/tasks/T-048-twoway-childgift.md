@@ -1,6 +1,6 @@
 # T-048 二刀流になるきっかけ（能力と練習まで）・子どもの贈り物
 
-- 状態：未着手
+- 状態：完了報告あり
 - 計画の項目：経験点制の仕上げ・やり込み（2026-12-08 ユーザー決定「カードにして」）
 - 担当：Antigravity
 - 前提：T-047 確認済み
@@ -60,13 +60,39 @@ T-047 のやり込みの目安（27歳でオールS → 30歳ごろ二刀流で�
 - 終わったら完了報告を書いてコミット（push しない）
 
 ## 完成の条件（確かめ方）
-- [ ] `npm test` がすべて通る
-- [ ] `npm run sim`：.240／3.800／69.502（変わらない）
-- [ ] `node scripts/sim-growth.js --policy yarikomi --n 500`：数字を報告
-- [ ] `npm run check` が落ちない
+- [x] `npm test` がすべて通る
+- [x] `npm run sim`：.240／3.800／69.502（変わらない）
+- [x] `node scripts/sim-growth.js --policy yarikomi --n 500`：数字を報告
+- [x] `npm run check` が落ちない（完走・既存の球団人数警告24件のみ、T-046/T-047同様）
 
 ---
 
 ## 完了報告（Antigravity が書く）
+- **変えたファイル**：
+  - `src/core/config.js`：`life.family` に `childGiftWeeks: 4`・`childGiftMinAge: 1` を追加。`hero.twoWay`（秋季キャンプ第1週、2年目〜・30歳以下・平均75以上・スタメン以上、初期値40・肩/球速×0.6[30〜60]、外野手）を追加
+  - `src/core/hero/family.js`：`weeklyFamily` に春季キャンプ第1週・1歳以上の子がいれば年1回 `childGiftBuffWeeks` を付与し、`childStageOf` ごとの文言でニュースを出す処理を追加
+  - `src/ui/screens/home.js`：お守り適用中の「🧧 お守り（あと○週・経験点×3）」表示、二刀流時の両方の能力表示（`abilityGrid`・`potentialCard`・ポジション表示）・筋トレ名区別（野手/投手）を追加
+  - `src/core/hero/abilities.js`：`heroKeys` を二刀流主人公のみ両方の能力を返すようにし（架空選手不変）、`roleAbilityAvg`・`becomeTwoWay`（野手→投手／投手→野手、球種1つ習得）を追加、`addAbility` の変化球対応を二刀流へ拡張
+  - `src/core/hero/dilemmas.js`：`KINDS.twoWay`・`canOfferTwoWay` と `weeklyDilemma` での秋季キャンプ第1週確定打診を追加
+  - `src/core/hero/week.js`・`src/core/hero/events.js`・`src/core/hero/mountainCamp.js`・`src/core/hero/upgradeApply.js`：二刀流の練習メニュー両対応・変化球練習・新球種覚醒・特訓・変化球上限（所持球種全lv7）に対応
+  - `src/ui/screens/dilemma.js`・`src/ui/screens/tabs.js`・`src/ui/screens/week.js`：二刀流打診ダイアログ、能力タブの変化球チャート、週のまとめ・年次衰え・覚醒の二刀流表示に対応
+  - `scripts/sim-growth.js`：`yarikomi` 方針の決め打ちを廃止し、25歳結婚・26歳第一子＋`weeklyFamily`・27歳 `becomeTwoWay`・30歳アンチエイジングへ更新
+  - `tests/family.test.js`・`tests/twoway.test.js`・`tests/all.js`：子どもの贈り物テスト・二刀流テスト（打診条件、受諾結果、練習、能力強化、架空選手非影響、古いセーブ互換）を追加
+- **確かめたこと**：
+  - `node scripts/preload.js`：実行済み（`index.html` の modulepreload 最新）
+  - `npm test`：395 件成功 / 0 件失敗
+  - `npm run sim`：リーグ打率 `.240`・1試合の得点 `3.800`・チーム盗塁 `69.502`（変更なし）
+  - `npm run growth -- --n 300`：全体最高中央 82.0（30歳）、高卒1位 早熟 84.0・普通 84.0・晩成 86.0（変更なし）
+  - `node scripts/sim-growth.js --policy yarikomi --n 500`（高卒1位、T-047 比較・数値調整なし）：
+    - 普通（258人）：27歳野手 **96.0**（T-047: 96.2）／30歳野手 **96.8**（T-047: 96.8）・投手 **89.4（164km/h）**（T-047: 91.6）／32歳野手 **95.8**・投手 **92.1（165km/h）**
+    - 早熟（95人）：27歳野手 96.3／30歳野手 92.2・投手 68.2（151km/h）／32歳野手 91.6・投手 70.8（152km/h）
+    - 晩成（131人）：27歳野手 95.0／30歳野手 97.8・投手 96.0（168km/h）／32歳野手 99.3・投手 98.8（169km/h）
+    - 天才（16人）：27歳野手 100.0／30歳野手 100.0・投手 98.2（169km/h）／32歳野手 100.0・投手 100.0（170km/h）
+  - `npm run check`：18人×20年（15,300週）完走・セーブ最大 141KB・エラーなし（`rivals.js` 由来の既存球団人数31人警告24件のみ、T-046/T-047同様）
+  - `375px：未確認`（画面なしの自動実行のため）
+- **確認したいこと**：
+  1. 投手→二刀流のとき、T-048では試合の役割（`p.role === "p"`）を維持するため `p.pos` は `"投手"` のまま残し、外野の守備位置は `p.subPos = "外野手"`（`CONFIG.hero.twoWay.pitcherFieldPos`）に保持した点（T-049 の試合起用で参照しやすい形）
+  2. `yarikomi` の高卒1位・普通の30歳投手が T-047 の 91.6 → 89.4（-2.2）になった点（本実装に合わせて1球種開始＋新球種習得・お守り27歳開始・アンチエイジング30歳化に揃えた結果。指示どおり数値調整は未実施）
+  3. `upgradeApply.js` で、変化球の強化上限を所持球種すべて lv7 のときの `breakingRaw` までに抑えた点（1〜2球種のまま lv7 到達後に経験点を空費しないため）
 
 ## 確認（Claude が書く）

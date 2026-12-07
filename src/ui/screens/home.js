@@ -198,7 +198,7 @@ export function potGauge(p, k, cls = "pot-gauge") {
 
 /** 成績 › 能力：能力ごとに、今の値・ゲージ・入団時からの推移 */
 export function potentialCard(p) {
-  const isPitcher = p.role === "p";
+  const hasPitch = p.role === "p" || !!p.twoWay;
   const rows = heroKeys(p).map((k) => {
     const cap = capOf(p, k);
     const full = p.ab[k] >= cap - 1e-9;
@@ -208,7 +208,7 @@ export function potentialCard(p) {
     let note = "";
     let noteAccent = false;
 
-    if (isPitcher && k === "velocity") {
+    if (hasPitch && k === "velocity") {
       numEl = formatVelocity(p.ab[k]);
       if (full) {
         note = "最大です";
@@ -219,10 +219,10 @@ export function potentialCard(p) {
         noteAccent = diffKmh > 0;
       }
     } else {
-      if (isPitcher && k === "breaking") {
+      if (hasPitch && k === "breaking") {
         const curR = rank(p.ab[k]);
         numEl = h("span", { class: `rank rank-${curR}` }, curR);
-      } else if (isPitcher && k === "control") {
+      } else if (hasPitch && k === "control") {
         nameEl = "制球";
       }
       if (full) {
@@ -235,9 +235,9 @@ export function potentialCard(p) {
       }
     }
 
-    return h("div", { class: isPitcher ? "pot-row is-pitcher" : "pot-row" },
+    return h("div", { class: hasPitch ? "pot-row is-pitcher" : "pot-row" },
       h("span", { class: "pot-name" }, h("span", {}, nameEl), forteBadge(p, k)),
-      h("span", { class: isPitcher && k === "velocity" ? "pot-num kmh" : "pot-num" }, numEl),
+      h("span", { class: hasPitch && k === "velocity" ? "pot-num kmh" : "pot-num" }, numEl),
       potGauge(p, k, "pot-gauge big"),
       h("span", { class: "pot-left" + (noteAccent ? "" : " muted") }, note));
   });
@@ -250,6 +250,40 @@ export function potentialCard(p) {
 const GRID_NAME = { control: "制球" };
 
 export function abilityGrid(p) {
+  if (p.twoWay) {
+    const fGrid = h("div", { class: "abilities" }, CONFIG.ability.keys.map((k) => {
+      const r = rank(p.ab[k]);
+      return h("div", { class: "ability" },
+        h("span", { class: "name-wrap" }, h("span", { class: "name" }, GRID_NAME[k] || abilityName(k)), forteBadge(p, k)),
+        h("span", { class: `rank rank-${r}` }, r),
+        h("span", { class: "num" }, abil(p.ab[k])),
+        potGauge(p, k));
+    }));
+    const pKeys = ["velocity", "control", "stamina", "breaking"];
+    const pGrid = h("div", { class: "abilities abilities-pitcher" }, pKeys.map((k) => {
+      const nameWrap = h("span", { class: "name-wrap" }, h("span", { class: "name" }, GRID_NAME[k] || abilityName(k)), forteBadge(p, k));
+      if (k === "velocity") {
+        return h("div", { class: "ability" },
+          nameWrap,
+          h("span", { class: "num kmh" }, formatVelocity(p.ab[k])),
+          potGauge(p, k));
+      }
+      const r = rank(p.ab[k]);
+      return h("div", { class: "ability" },
+        nameWrap,
+        h("span", { class: `rank rank-${r}` }, r),
+        h("span", { class: "num" }, abil(p.ab[k])),
+        potGauge(p, k));
+    }));
+    const sections = [fGrid, h("div", { class: "pitch-chart-section" }, pGrid)];
+    if (Array.isArray(p.pitches) && p.pitches.length) {
+      const brBadge = forteBadge(p, "breaking");
+      sections.push(h("div", { class: "pitch-chart-section" },
+        brBadge ? h("div", { class: "pitch-forte-head" }, h("span", {}, "変化球"), brBadge) : null,
+        pitchChart(p)));
+    }
+    return sections;
+  }
   if (p.role === "p") {
     const keys = ["velocity", "control", "stamina", "mental"];
     const grid = h("div", { class: "abilities abilities-pitcher" }, keys.map((k) => {
@@ -375,6 +409,10 @@ export function homeScreen(app) {
       ? `🌏 ウインター中 あと${life.winter.weeksLeft}週・手ごたえ${life.winter.score}`
       : todo.length > 1 ? "" : "やること";
   if (todo.length || life.winter) body.push(h("div", { class: "banner banner-action" }, left ? h("span", {}, left) : null, todo.length ? h("div", { class: "todo" }, todo) : null));
+  if ((life.childGiftBuffWeeks || 0) > 0) {
+    body.push(h("div", { class: "banner one-line child-gift-banner" },
+      `🧧 お守り（あと${life.childGiftBuffWeeks}週・経験点×${CONFIG.expGrowth?.childGiftMul ?? 3}）`));
+  }
 
   if (plan.intl) {
     const sel = previewIntlSelection(G.L, p);
@@ -413,7 +451,7 @@ export function homeScreen(app) {
         peekName(p.id, p.name),
         p.captain || life.captain ? itemIcon("captain", 20, { teamId: p.teamId, ariaLabel: "キャプテン", decorative: false }) : null,
         h("span", { class: "hero-num" }, `#${numberOf(p)}`)),
-      h("div", { class: "muted small team-info-line" }, mascotIcon(p.teamId, 24), h("span", {}, `${team(p.teamId)}・${p.pos}・${p.age}歳`)),
+      h("div", { class: "muted small team-info-line" }, mascotIcon(p.teamId, 24), h("span", {}, `${team(p.teamId)}・${p.twoWay ? `${p.pos}／${p.role === "p" ? (p.subPos || CONFIG.outfieldPos || "外野手") : "投手"}` : p.pos}・${p.age}歳`)),
       h("div", { class: "row", style: "margin-top:4px;gap:4px" },
         h("span", { class: "chip" }, `${STATUS_ICON[life.status]} ${statusLabel(p)}`),
         h("span", { class: `chip ${COND_CHIP[life.condition]}` }, `${CONDITION_ICON[life.condition]} ${conditionName(life.condition)}`),
@@ -456,8 +494,20 @@ export function homeScreen(app) {
   return { title: "ホーム", sub: weekLabel(G.L.year, G.week), body };
 }
 
-const actionFullName = (a, p) => (p && p.role === "p" && a.nameP ? a.nameP : a.name);
-const actionShortName = (a, p) => (p && p.role === "p" && a.id === "special" ? "ブルペン" : (ACTION_SHORT[a.id] || a.name));
+const actionFullName = (a, p) => {
+  if (p && p.twoWay) {
+    if (a.id === "weights") return "筋トレ（打撃）";
+    if (a.id === "pWeights") return "筋トレ（投手）";
+  }
+  return p && p.role === "p" && a.nameP ? a.nameP : a.name;
+};
+const actionShortName = (a, p) => {
+  if (p && p.twoWay) {
+    if (a.id === "weights") return "筋トレ(野)";
+    if (a.id === "pWeights") return "筋トレ(投)";
+  }
+  return p && p.role === "p" && a.id === "special" ? "ブルペン" : (ACTION_SHORT[a.id] || a.name);
+};
 
 /** 練習で鍛える能力のキー一覧（上限到達の注意表示用） */
 function practiceAbilityKeys(a, p, target = null) {

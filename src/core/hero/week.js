@@ -34,7 +34,7 @@ export function availableActions(p, week, cfg = CONFIG) {
   const mentor = !!(life.mentor && life.mentor.id);
   return cfg.actions.map((a) => {
     let reason = null, hidden = false;
-    if (a.role && a.role !== (p.role || "f")) hidden = true; // 野手だけ・投手だけの練習
+    if (a.role && !p.twoWay && a.role !== (p.role || "f")) hidden = true; // 野手だけ・投手だけの練習（二刀流は両方）
     if (a.winterOnly) hidden = hidden || !winter;
     else if (winter) { reason = "ウインターリーグ中"; hidden = true; }
     if (a.campOnly && !info.specialPractice) hidden = true;
@@ -220,7 +220,7 @@ export function practiceWeek(p, rng, o, cfg = CONFIG) {
     rep.equiv = equiv; // 前の仕組みなら伸びた分（見込み。テスト・ライバル用）
     if (keys.includes("breaking") && o.pitch) life.pitchFocus = o.pitch; // 変化球を強化したとき、この球種を磨く
     // 投手の変化球の練習：どの球種を磨いたか
-    if (keys.includes("breaking") && p.role === "p" && p.pitches) rep.pitch = (p.pitches.find((x) => x.name === o.pitch) || p.pitches.slice().sort((x, y) => y.lv - x.lv)[0]).name;
+    if (keys.includes("breaking") && (p.role === "p" || p.twoWay) && p.pitches && p.pitches.length) rep.pitch = (p.pitches.find((x) => x.name === o.pitch) || p.pitches.slice().sort((x, y) => y.lv - x.lv)[0]).name;
     // 新しい球種：確定の練習値（時期・ハードなどの倍率込み）をためて、たまったら覚える
     if (a.grows === "newPitch") {
       life.pitchCue = (life.pitchCue || 0) + val * mul;
@@ -491,7 +491,7 @@ function practiceShards(p, count, cfg) {
 
 /** 大成功・ひらめきで、練習した能力に関係する特能のひらめき（習得の経験点が割引になる）。乱数は使わない */
 function practiceHint(p, keys, count, lv, cfg) {
-  const cand = cfg.skills.defs.filter((d) => (d.role || "f") === p.role || d.role === "both")
+  const cand = cfg.skills.defs.filter((d) => p.twoWay || (d.role || "f") === p.role || d.role === "both")
     .filter((d) => d.kind !== "minus" && d.practice.some((k) => keys.includes(k)))
     .filter((d) => (d.kind === "grade" ? (p.skills?.[d.id] || "D") !== "A" : !p.skills?.[d.id]));
   if (!cand.length) return null;
