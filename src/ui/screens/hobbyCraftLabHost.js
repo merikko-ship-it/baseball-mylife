@@ -5,6 +5,7 @@ import { CONFIG, weeksPerYear } from "../../core/config.js";
 import { heroOf } from "../../core/career.js";
 import { weekLabel } from "../../core/calendar.js";
 import { cityPrefId } from "../../core/hero/outing.js";
+import { weekTown } from "../../core/hero/teamPrefs.js";
 import {
   playHobby,
   buyHobbyTool,
@@ -47,8 +48,12 @@ export function phase3Screen(app, params = {}) {
   const p = heroOf(G);
   const back = params.back || "home";
   const ui = app.S.p3Ui || (app.S.p3Ui = { tab: "hobby", toast: "" });
+  if (params.tab && ui._tabParam !== params) {
+    ui.tab = params.tab;
+    ui._tabParam = params;
+  }
   const homePrefId = cityPrefId(p.teamId, CONFIG);
-  const prefId = homePrefId;
+  const prefId = params.prefId || weekTown(G, CONFIG).prefId;
   const p3Week = phase3TourneyWeek(G.week, CONFIG);
   const actedThisWeek = hasActedPhase3ThisWeek(p, G.L.year, G.week);
 

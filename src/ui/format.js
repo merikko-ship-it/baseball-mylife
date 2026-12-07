@@ -181,7 +181,7 @@ export function mascotIcon(teamId, size = 24, opts = {}) {
 export const ACTION_SHORT = {
   batting: "打撃", slugging: "長打", baserunning: "走塁", defense: "守備", weights: "筋トレ",
   pitching: "投げ込み", longToss: "遠投・体幹", roadwork: "走り込み", breakingBall: "変化球", newPitch: "新球種", pWeights: "筋トレ",
-  mental: "メンタル", special: "特打・特守", rest: "休養", play: "遊ぶ",
+  mental: "メンタル", special: "特打・特守", rest: "休養", play: "遊ぶ", outing: "お出かけ",
   mentorMeal: "先輩と食事", mentorTraining: "先輩と自主練", winter: "現地で試合", trainer: "トレーナー", care: "治療院", clinic: "野球教室", date: "デート", family: "家族と", gamble: "競馬・競艇",
 };
 export const NEWS_ICON = { injury: "🩹", doctor: "🩺", captain: "🎖️", mountainCamp: "🏔️", encounter: "🗣️", item: "🎒", title: "🏆", allStar: "🌟", intl: "🌏", skill: "✨", coach: "🗣️", lesson: "🎓", winter: "🌏", awaken: "⚡", danger: "⚠️", draft: "📝", contract: "📝", retire: "🧢", fans: "📣", money: "💴", camp: "🏝️", love: "💐", family: "👪", gamble: "🏇", scandal: "📰", goal: "🎯", goalMiss: "🎯", rival: "⚔️", dilemma: "🤔", trade: "🔁", meeting: "🗣️" };

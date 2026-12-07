@@ -50,6 +50,11 @@ export function beginWeek(app, choice) {
   afterPractice(app);
 }
 
+/** 行動確定後（お出かけ結果確認後など）に試合〜週のまとめへ進める */
+export function proceedAfterPractice(app) {
+  afterPractice(app);
+}
+
 function afterPractice(app) {
   const G = app.S.G;
   if (G.ws.gamesLeft > 0) {
@@ -606,6 +611,7 @@ export function summaryScreen(app) {
     rep.mate ? h("div", { class: "practice-mate-row" },
       matePlayer ? avatar(matePlayer, { size: 32, condition: 3 }) : null,
       h("span", { class: "small" }, peekName(rep.mate.id, rep.mate.name), `と練習${rep.mate.matched ? `（得意！×${rep.mate.mul.toFixed(1)}）` : ""}`)) : null,
+    rep.outing ? h("p", { class: "small", style: "margin:4px 0" }, `📍 ${rep.outing.prefName}・${rep.outing.spotName}`) : null,
     expText ? h("p", { class: "small exp-gain-line" }, `経験点 ${expText}`) : null,
     gameExpTotal > 0 ? h("p", { class: "small muted exp-game-line" }, `試合 +${gameExpTotal}`) : null,
     shardLines,

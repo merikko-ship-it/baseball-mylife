@@ -891,8 +891,10 @@ export function pickWeekScene(G, s, p) {
     };
   }
 
-  if (rep.action === "play" && !rep.forcedRest) {
-    const sceneId = Rng.fromSeed(`${G.seed}-play-${s.year}-${s.week}`).pick(["themePark", "onsen"]);
+  if ((rep.action === "play" || rep.action === "outing") && !rep.forcedRest) {
+    const sceneId = rep.outing?.spotType === "onsen"
+      ? "onsen"
+      : Rng.fromSeed(`${G.seed}-play-${s.year}-${s.week}`).pick(["themePark", "onsen"]);
     return {
       target: "action",
       sceneOpts: {

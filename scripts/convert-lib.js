@@ -522,6 +522,8 @@ export function convertRoster({ teamHtmls, birthdates = [], meta, cfg = CONFIG }
       nickname: t.nickname,
       color: t.color,
       ink: t.ink,
+      ...(t.homePref ? { homePref: t.homePref } : {}),
+      ...(t.farmPref ? { farmPref: t.farmPref } : {}),
     })),
     players,
   };

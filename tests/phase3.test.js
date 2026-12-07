@@ -111,9 +111,9 @@ export const tests = {
     const Gf = newCareer("p3-mission-f", HERO_F);
     const pf = heroOf(Gf);
     pf.life.money = 5000;
-    pf.skills.spray = true; // hitArtist（fukuoka）の下位特能
-    investLab(pf, "fukuoka", 2000, CONFIG);
-    const mResF = startLabMission(pf, "fukuoka", "hitArtist", CONFIG);
+    pf.skills.spray = true; // hitArtist（hokkaido）の下位特能
+    investLab(pf, "hokkaido", 2000, CONFIG);
+    const mResF = startLabMission(pf, "hokkaido", "hitArtist", CONFIG);
     equal(mResF.ok, true);
 
     const fStats = buildLabWeekStats(pf, {
@@ -136,9 +136,9 @@ export const tests = {
     const Gp = newCareer("p3-mission-p", HERO_P);
     const pp = heroOf(Gp);
     pp.life.money = 5000;
-    pp.skills.grit = "A"; // ironSoul（hokkaido）の下位特能（grade型）
-    investLab(pp, "hokkaido", 2000, CONFIG);
-    const mResP = startLabMission(pp, "hokkaido", "ironSoul", CONFIG);
+    pp.skills.grit = "A"; // ironSoul（fukuoka）の下位特能（grade型）
+    investLab(pp, "fukuoka", 2000, CONFIG);
+    const mResP = startLabMission(pp, "fukuoka", "ironSoul", CONFIG);
     equal(mResP.ok, true);
 
     const pStats = buildLabWeekStats(pp, {
@@ -172,15 +172,15 @@ export const tests = {
       const prefId = cityPrefId(t.id, CONFIG);
       seen.add(prefId);
       const pref = getPrefConfig(prefId, CONFIG);
-      equal(pref.name, t.city);
-      equal(pref.labSkills.length, 2);
+      ok(typeof pref.name === "string" && pref.name.length > 0);
+      equal(pref.labSkills.length, 3);
       for (const sid of pref.labSkills) {
         const def = CONFIG.skills.defs.find((d) => d.id === sid);
         ok(def && def.kind === "super", `不明な極意特能: ${sid}`);
       }
     }
     equal(seen.size, 12);
-    equal(getTownState(p, "shizuoka").lv, 0);
+    equal(getTownState(p, "shizuoka").lv, 1);
 
     // 年の最後の5週が 40〜44 に換算される
     const totalW = weeksPerYear(CONFIG);

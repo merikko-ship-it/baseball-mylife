@@ -162,6 +162,7 @@ export const ACTION_SVG_MAP = {
   special: "act-special",
   rest: "act-rest",
   play: "act-play",
+  outing: "act-play",
   mentorMeal: "act-mentorMeal",
   trainer: "act-trainer",
   date: "act-date",

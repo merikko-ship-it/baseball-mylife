@@ -13,6 +13,7 @@ import { goGamble } from "./scandal.js";
 import { mateBestKey, mateMatch, addMateAffinity, tryTeachSkill, isMateRival, applyRivalPracticeGain } from "./mates.js";
 import { itemGrowthMul, itemInjuryMul, itemMotivationDropMul, tickItemEffects } from "./items.js";
 import { tickPhase3Week } from "./hobbyCraftLab.js";
+import { executeOuting, getPrefConfig } from "./outing.js";
 
 export function actionById(id, cfg = CONFIG) {
   const a = cfg.actions.find((x) => x.id === id);
@@ -266,7 +267,7 @@ export function practiceWeek(p, rng, o, cfg = CONFIG) {
     }
   } else {
     life.fatigue += a.fatigue * (a.id === "rest" ? restMul(p, cfg) + familyRestBonus(p, cfg) : 1); // 住まい・家族で休養の効き目が変わる
-    if (a.motivation) life.motivation += a.motivation + (a.id === "play" ? playBonus(p, cfg) : 0); // 住まい・車で遊びのやる気
+    if (a.motivation) life.motivation += a.motivation + ((a.id === "play" || a.id === "outing") ? playBonus(p, cfg) : 0); // 住まい・車で遊び／お出かけのやる気
     if (a.clinic && !wasInjured) rep.lifeNews = holdClinic(p, cfg); // 野球教室：ファンとイメージ
   }
   // 競馬・競艇：賭けた額と払い戻し（cost は差し引きの損。勝てばマイナス）
@@ -284,6 +285,28 @@ export function practiceWeek(p, rng, o, cfg = CONFIG) {
     rep.date = { place: d.place, reaction: d.reaction, gain: d.gain, affinityBefore: d.affinityBefore, affinityAfter: d.affinityAfter };
     life.money -= rep.cost;
     rep.lifeNews = [...(rep.lifeNews || []), ...d.news];
+  } else
+  // お出かけ（箱庭マップで選んだスポットの結果を反映）
+  if (a.id === "outing" && !wasInjured) {
+    if (o.outingResult) {
+      rep.outing = o.outingResult;
+      rep.cost = o.outingResult.cost || 0;
+      rep.exp = o.outingResult.gainedExp || {};
+    } else if (o.outing && o.outing.spot) {
+      const res = executeOuting(p, o.outing.prefId, o.outing.spot, o.outing.opts || {}, cfg, () => rng.next());
+      if (!res.ok) throw new Error(res.reason || "お出かけできません");
+      const pref = getPrefConfig(o.outing.prefId, cfg);
+      rep.outing = {
+        ...res,
+        prefId: o.outing.prefId,
+        prefName: pref.name,
+        spotId: o.outing.spot.id,
+        spotName: o.outing.spot.name,
+        spotType: o.outing.spot.type,
+      };
+      rep.cost = res.cost || 0;
+      rep.exp = res.gainedExp || {};
+    }
   } else
   // お金のかかる行動（遊び・食事・個人トレーナー・治療院）
   if (a.cost && (!wasInjured || a.injuryOk)) {

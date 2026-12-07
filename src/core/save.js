@@ -14,6 +14,7 @@ import { ensureAllCaptains } from "./hero/captain.js";
 import { normalizeForte } from "./hero/abilities.js";
 import { ensurePartnerPrefs } from "./hero/family.js";
 import { ensurePhase3 } from "./hero/hobbyCraftLab.js";
+import { ensureOuting } from "./hero/outing.js";
 import { absWeekOf } from "./hero/items.js";
 
 export const SAVE_VERSION = 1;
@@ -161,6 +162,7 @@ function migrate(o) {
   if (o.L.players && o.L.players[o.heroId]) {
     const p3Rng = Rng.fromSeed(`p3-${o.heroId}`);
     ensurePhase3(o.L.players[o.heroId], CONFIG, () => p3Rng.next());
+    ensureOuting(o.L.players[o.heroId]);
   }
   // 第2弾 N9 T-011：作戦の傾向が欠けている古いセーブを補う
   if (o.L.players && o.L.players[o.heroId] && (!o.L.players[o.heroId].tendencies || typeof o.L.players[o.heroId].tendencies !== "object")) {

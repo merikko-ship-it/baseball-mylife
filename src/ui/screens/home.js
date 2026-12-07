@@ -39,6 +39,8 @@ import {
 import { peekName } from "../peek.js";
 import { hasAnyUpgradeAvailable } from "../../core/hero/upgrade.js";
 import { heroCaps } from "../../core/hero/upgradeApply.js";
+import { weekTown } from "../../core/hero/teamPrefs.js";
+import { getPrefConfig } from "../../core/hero/outing.js";
 
 const COND_CHIP = ["red", "red", "gray", "green", "gold"];
 
@@ -481,6 +483,7 @@ function actionEffect(a, p) {
   if (a.id === "family") return "家族とゆっくり過ごす。疲れが取れて、やる気が上がる。お金が少しかかる";
   if (a.id === "gamble") return "競馬・競艇で一発勝負。やる気が上がる。払い戻しは平均すると賭けた額より少ない。通いつめると週刊誌に目をつけられる";
   if (a.id === "clinic") return "子どもたちに野球を教える。ファンとイメージが上がり、社会貢献賞に近づく（オフと二軍の週だけ）";
+  if (a.id === "outing") return "街へ出かけてグルメや買い物、人との交流を楽しむ";
   if (!a.grows) return a.id === "rest" ? "疲れが取れて、体調が戻りやすい" : "やる気が上がる。お金がかかる";
   if (a.grows === "newPitch") return "新しい球種を覚える手ごたえをためる";
   if (a.grows === "choose") return "選んだ能力が大きく伸び、監督の信頼度も上がる";
@@ -572,6 +575,8 @@ export function actionsScreen(app) {
       }
       if (!ok) {
         subEl.textContent = reason.replace("キャンプ中だけ", "キャンプのみ").replace("ケガで休養中", "ケガ中");
+      } else if (a.id === "outing") {
+        subEl.textContent = getPrefConfig(weekTown(G, CONFIG).prefId, CONFIG).name;
       } else if (a.cost) {
         subEl.textContent = `${a.cost[0]}〜${a.cost[1]}万円`;
       } else if (isPract) {
@@ -837,13 +842,13 @@ export function actionsScreen(app) {
     });
   };
 
-  const acts = availableActions(p, G.week).filter((x) => !x.hidden);
+  const acts = availableActions(p, G.week).filter((x) => !x.hidden && x.action.id !== "play");
   if (acts.length > 9) tiles.classList.add("many");
   if (acts.length > 10) tiles.classList.add("crowded");
   for (const { action: a, ok, reason } of acts) {
     const gainEl = isPractice(a) ? h("span", { class: "tile-gain" }, "") : null;
     const subEl = h("span", { class: "tile-sub" }, "");
-    const b = h("button", { class: "tile", type: "button", disabled: !ok, "aria-pressed": "false", onclick: () => openActionSheet(a, b) },
+    const b = h("button", { class: "tile", type: "button", disabled: !ok, "aria-pressed": "false", onclick: () => (a.id === "outing" ? app.go("outing", { back: "actions" }) : openActionSheet(a, b)) },
     h("span", { class: "tile-icon", "aria-hidden": "true" }, actionIcon(a.id, 26)),
     h("span", { class: "tile-name" }, actionShortName(a, p)),
     gainEl,

@@ -277,6 +277,9 @@ export function startWeek(G, choice, cfg = CONFIG) {
     ? { ...choice, mate: G.L.players[choice.mateId] || null }
     : choice;
   const rep = practiceWeek(p, G.rng, { week: G.week, ...resolved }, cfg);
+  if (rep.action === "outing" && !rep.forcedRest) {
+    p.life.p3ActWeek = { year: G.L.year, week: G.week };
+  }
   const plan = weekPlan(G, cfg);
   const days = plan.info.games === "league" || plan.info.games === "interleague" ? leagueDaysForWeek(G.week, cfg) : null;
   const intl = plan.intl ? createIntlTournament(G, cfg) : null;

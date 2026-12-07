@@ -81,7 +81,7 @@ export function weeklyScandal(G, rep, rng, cfg = CONFIG) {
   if (life.scandal && life.scandal.pending) news.push(...answerScandal(G, "ignore", rng, cfg));
   // のめりこみと夜遊び
   if (rep.action !== "gamble" || rep.forcedRest) life.addict = Math.max(0, life.addict - GB(cfg).addictDecay);
-  life.night = life.night * S.nightDecay + (rep.action === "play" && !rep.forcedRest ? 1 : 0);
+  life.night = life.night * S.nightDecay + ((rep.action === "play" || rep.action === "outing") && !rep.forcedRest ? 1 : 0);
   // イメージは少しずつ60へ戻る。低いと監督の目も厳しい
   const I = cfg.life.image;
   if (life.image < I.start) addImage(p, S.imageRecover, cfg);

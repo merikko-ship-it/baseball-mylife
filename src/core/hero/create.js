@@ -7,6 +7,7 @@ import { fitPitches } from "../league/pitches.js";
 import { breakingRaw, normalizeForte, fortePotDelta, forteStartDelta } from "./abilities.js";
 import { ensureLife } from "./life.js";
 import { ensurePhase3 } from "./hobbyCraftLab.js";
+import { ensureOuting } from "./outing.js";
 import { lookFromSeed, normalizeLook } from "../look.js";
 
 /** 区分の一覧（画面で選ぶ用） */
@@ -109,6 +110,7 @@ export function createHero(L, rng, o, cfg = CONFIG) {
   ensureLife(p, cfg);
   const p3Rng = Rng.fromSeed(`p3-${p.id}`);
   ensurePhase3(p, cfg, () => p3Rng.next());
+  ensureOuting(p);
   return p;
 }
 
