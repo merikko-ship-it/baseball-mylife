@@ -15,7 +15,8 @@ import {
 } from "../src/core/hero/outing.js";
 import { renderTownMapSvg } from "../src/ui/outingMap.js";
 import { renderOutingScreen } from "../src/ui/screens/outing.js";
-import { weeklyMarkersFor } from "../src/ui/screens/outingHost.js";
+import { outingScreen, weeklyMarkersFor } from "../src/ui/screens/outingHost.js";
+import { summaryScreen } from "../src/ui/screens/week.js";
 import { pickWeekScene } from "../src/ui/scene.js";
 import { ok, equal } from "./assert.js";
 
@@ -233,6 +234,144 @@ export const tests = {
 
     const sc = pickWeekScene(G, { year: 1, week: 0, rep: { action: "outing", outing: { spotType: "onsen" } }, news: [], perf: {} }, p);
     equal(sc.sceneOpts.sceneId, "onsen");
+  },
+
+  "outingHostで行き先決定（1人／誘う）→結果画面→週が進み週のまとめに1行出る": async () => {
+    const prevDoc = globalThis.document;
+    const prevNode = globalThis.Node;
+    class MockNode {
+      constructor() { this.parentNode = null; this.childNodes = []; }
+      append(...items) {
+        for (const item of items) {
+          if (item == null || item === false) continue;
+          const node = item instanceof MockNode ? item : new MockText(String(item));
+          node.parentNode = this;
+          this.childNodes.push(node);
+        }
+      }
+      get textContent() { return this.childNodes.map((c) => c.textContent).join(""); }
+    }
+    class MockText extends MockNode {
+      constructor(t) { super(); this._t = t; }
+      get textContent() { return this._t; }
+    }
+    class MockEl extends MockNode {
+      constructor(tag) {
+        super();
+        this.tagName = String(tag).toUpperCase();
+        this.attrs = {};
+        this.dataset = {};
+        this.className = "";
+        this.innerHTML = "";
+        this.listeners = new Map();
+      }
+      setAttribute(k, v) { this.attrs[k] = String(v); if (k === "class") this.className = String(v); }
+      getAttribute(k) { return this.attrs[k] ?? null; }
+      addEventListener(type, fn) {
+        if (!this.listeners.has(type)) this.listeners.set(type, new Set());
+        this.listeners.get(type).add(fn);
+      }
+      async dispatchClick(target) {
+        const s = this.listeners.get("click");
+        if (!s) return;
+        for (const fn of [...s]) await fn({ target });
+      }
+    }
+    const mkTarget = (dataset, matchSel) => ({
+      disabled: false,
+      dataset,
+      closest(sel) {
+        return sel === matchSel ? this : null;
+      },
+    });
+
+    globalThis.Node = MockNode;
+    globalThis.document = {
+      body: new MockEl("body"),
+      createElement: (tag) => new MockEl(tag),
+      createTextNode: (t) => new MockText(t),
+      querySelector: () => null,
+      querySelectorAll: () => [],
+    };
+    try {
+      // 1) 試合のない週：ピン選択 → 1人で行く → 結果画面 → 次の週へ進む（G.week +1・週のまとめに1行）
+      const G = newCareer("out-host-flow-1", HERO_F);
+      const p = heroOf(G);
+      const w0 = phaseWeek("offseason", 0);
+      G.week = w0;
+      p.life.money = 500;
+      const pref = getPrefConfig("tokyo", CONFIG);
+      const spots = getPrefSpots(pref, CONFIG);
+      const gourmet1 = spots.find((s) => s.spotKey === "g1");
+
+      const nav = [];
+      let refreshes = 0;
+      const app = {
+        S: { G, settings: { speed: "fast", gameMode: "auto", showDuels: false }, flow: null },
+        go(screen, params) { nav.push({ screen, params }); },
+        refresh() { refreshes++; },
+        save: async () => {},
+      };
+
+      let view = outingScreen(app);
+      let wrap = view.body[0];
+      await wrap.dispatchClick(mkTarget({ mapSpot: gourmet1.id }, "[data-map-spot]"));
+      equal(app.S.outingUi.selectedSpotId, gourmet1.id, "ピン選択が反映されていない");
+
+      view = outingScreen(app);
+      wrap = view.body[0];
+      await wrap.dispatchClick(mkTarget({ outGo: "solo" }, "button"));
+      ok(app.S.flow && app.S.flow.rep && app.S.flow.rep.outing, "startWeekでrep.outingが入っていない");
+      ok(app.S.outingUi.result, "結果画面のresultが入っていない");
+
+      // 結果画面が描画され、data-out-done を押すと週が進む
+      view = outingScreen(app);
+      wrap = view.body[0];
+      ok(wrap.innerHTML.includes('data-out-done="1"'), "結果画面に次の週へ進むボタンがない");
+      await wrap.dispatchClick(mkTarget({ outDone: "1" }, "button"));
+      // finishFlow は async なのでマイクロタスクを1回待つ
+      await Promise.resolve();
+      equal(G.week, w0 + 1, "お出かけ結果確認後に週が進んでいない");
+      ok(nav.some((n) => n.screen === "summary" || n.screen === "awaken"), `週のまとめへ遷移していない: ${JSON.stringify(nav)}`);
+      ok(app.S.flow.summary && app.S.flow.summary.rep.outing, "summaryにrep.outingがない");
+
+      // 週のまとめ画面に「📍 東京・…」の1行が出る
+      app.S.flow.practiceCutinShown = true;
+      app.S.flow.injuryFxShown = true;
+      app.S.flow.summaryHrFlashed = true;
+      const sumView = summaryScreen(app);
+      const sumText = sumView.body.filter(Boolean).map((n) => n.textContent || "").join("\n");
+      ok(sumText.includes(`📍 東京・${gourmet1.name}`), `週のまとめにお出かけ行が出ていない:\n${sumText}`);
+
+      // 2) 試合のある週：誰かを誘う（data-out-pick-who）→ 結果確認 → games 画面へ進む
+      const G2 = newCareer("out-host-flow-2", HERO_F);
+      const p2 = heroOf(G2);
+      G2.week = phaseWeek("seasonFirst", 0);
+      p2.life.money = 500;
+      const nav2 = [];
+      const app2 = {
+        S: { G: G2, settings: { speed: "fast", gameMode: "auto", showDuels: false }, flow: null },
+        go(screen, params) { nav2.push({ screen, params }); },
+        refresh() {},
+        save: async () => {},
+      };
+      const spot2 = getPrefSpots(getPrefConfig(weekTown(G2, CONFIG).prefId, CONFIG), CONFIG).find((s) => s.spotKey === "g1");
+      let v2 = outingScreen(app2);
+      await v2.body[0].dispatchClick(mkTarget({ mapSpot: spot2.id }, "[data-map-spot]"));
+      v2 = outingScreen(app2);
+      await v2.body[0].dispatchClick(mkTarget({ outPickWho: "teammate" }, "button"));
+      ok(app2.S.outingUi.result && app2.S.flow.rep.outing, "誘うでお出かけが実行されていない");
+      v2 = outingScreen(app2);
+      await v2.body[0].dispatchClick(mkTarget({ outDone: "1" }, "button"));
+      await Promise.resolve();
+      ok(nav2.some((n) => n.screen === "games" || n.screen === "live"), `試合あり週で試合画面へ進んでいない: ${JSON.stringify(nav2)}`);
+      ok(refreshes >= 2, "refreshが呼ばれていない");
+    } finally {
+      if (prevDoc === undefined) delete globalThis.document;
+      else globalThis.document = prevDoc;
+      if (prevNode === undefined) delete globalThis.Node;
+      else globalThis.Node = prevNode;
+    }
   },
 };
 
