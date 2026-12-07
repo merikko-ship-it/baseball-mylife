@@ -41,26 +41,23 @@ export const tests = {
     ok(JSON.stringify([p.ab, p.skills]) !== before || ev.news.some((n) => n.text.includes("残っていない")), "指導で何も変わらない");
   },
 
-  "覚醒：ゲージが満タンでチャンスの一打があると目覚め、伸びしろの上限も上がる。最大2回": () => {
+  "覚醒：ゲージが満タンでチャンスの一打があると目覚め、能力と経験点が上がる。最大2回": () => {
     const G = newCareer("awake", HERO);
     const p = heroOf(G);
     const rng = Rng.fromSeed("aw");
+    const sumExp = (e) => Object.values(e || {}).reduce((a, b) => a + b, 0);
     let count = 0;
     for (let i = 0; i < 4; i++) {
       p.life.awake = { gauge: 100, count: p.life.awake ? p.life.awake.count : 0 };
       const pf = perf(); pf.active.clutch = 1;
-      const potBefore = { ...p.pot };
-      const roomBefore = Object.fromEntries(CONFIG.ability.keys.map((k) => [k, capOf(p, k) - p.ab[k]]));
+      const expBefore = sumExp(p.life.exp);
       const ev = weeklyEvents(G, { action: "rest", spin: null }, pf, weekInfo(12), rng);
       if (ev.awakening) {
         count++;
         for (const c of ev.awakening) {
-          // 覚醒の後も、練習で伸ばせる残りは減らない（本当の伸びしろに届いたときは別）
-          const after = capOf(p, c.key) - p.ab[c.key];
-          ok(after >= Math.min(roomBefore[c.key], p.pot[c.key] - p.ab[c.key]) - 1e-9, `${c.name} の練習の残りが減った ${roomBefore[c.key]} → ${after}`);
           ok(c.after >= c.before + CONFIG.events.awaken.gain[0] || c.after === CONFIG.ability.max, `${c.name} ${c.before}→${c.after}`);
-          ok(p.pot[c.key] >= potBefore[c.key] + CONFIG.events.awaken.potBonus || p.pot[c.key] === 99, "伸びしろが上がらない");
         }
+        ok(sumExp(p.life.exp) > expBefore, "覚醒で経験点が増えていない");
       }
     }
     equal(count, CONFIG.events.awaken.max, "覚醒の回数");
@@ -112,28 +109,30 @@ export const tests = {
     finishWeek(G);
   },
 
-  "ウインターリーグの伸びは伸びしろの上限を超えない": () => {
+  "ウインターリーグの伸びはp.potを超えても伸び、最大値100を超えない": () => {
     const G = newCareer("winter3", HERO);
     const p = heroOf(G);
-    p.ab.power = p.pot.power - 2;
+    p.pot.power = 65;
+    p.ab.power = 64;
     p.life.winter = { weeksLeft: 0, keys: ["power", "speed"], score: 30 };
     finishWinter(p);
-    ok(p.ab.power <= p.pot.power, "上限を超えた");
+    ok(p.ab.power > p.pot.power, "p.potを超えて伸びるべき");
+    p.ab.power = 98;
+    p.life.winter = { weeksLeft: 0, keys: ["power", "speed"], score: 30 };
+    finishWinter(p);
+    ok(p.ab.power <= CONFIG.ability.max, "最大値100を超えた");
   },
 
-  "イベントで伸びた分はpotExtraとして伸びしろ上限に上乗せされる": () => {
+  "古いセーブにpotExtraが残っていてもcapOfやウインターリーグが落ちない": () => {
     const G = newCareer("wall", { ...HERO, draftClass: "hs1" });
     const p = heroOf(G);
     p.age = 19; p.gtype = "late";
-    p.pot.power = 85;
-    p.ab.power = 70;
-    const capBefore = capOf(p, "power");
-    equal(capBefore, 85);
+    p.potExtra = { power: 5 };
+    equal(capOf(p, "power"), CONFIG.ability.max);
     p.life.winter = { weeksLeft: 0, keys: ["power", "speed"], score: 30 };
     const abBefore = p.ab.power;
     finishWinter(p);
     ok(p.ab.power > abBefore + 1, `ウインターリーグで伸びていない ${abBefore} → ${p.ab.power}`);
-    ok(capOf(p, "power") > capBefore, "イベントの上乗せがcapOfに効いていない");
   },
 
   "2年目のオフに、コーチが成長の型を教えてくれる": () => {

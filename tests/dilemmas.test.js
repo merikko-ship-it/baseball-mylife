@@ -44,18 +44,20 @@ export const tests = {
     ok(issue.head.includes("移籍"), `1面が移籍でない：${issue.head}`);
   },
 
-  "迷う：コーチに従うと、はまれば能力と伸びしろが上がり、合わなければ下がる。同じ迷いなら結果は同じ": () => {
+  "迷う：コーチに従うと、はまれば能力と経験点が上がり、合わなければ下がる。同じ迷いなら結果は同じ": () => {
+    const sumExp = (e) => Object.values(e || {}).reduce((a, b) => a + b, 0);
     const run = () => {
       const G = newCareer("dl-advice", HERO);
       const p = heroOf(G);
       p.life.dilemma = { kind: "advice", pending: true, year: 1, week: 3, key: "contact", choices: [{ id: "coach" }, { id: "mentor" }], safe: "mentor" };
-      const before = { ab: p.ab.contact, pot: p.pot.contact };
-      answerDilemma(G, "coach");
-      return { d: p.ab.contact - before.ab, pot: p.pot.contact - before.pot };
+      const before = { ab: p.ab.contact, exp: sumExp(p.life.exp) };
+      const news = answerDilemma(G, "coach");
+      return { d: p.ab.contact - before.ab, exp: sumExp(p.life.exp) - before.exp, text: news.map((n) => n.text).join("\n") };
     };
     const a = run(), b = run();
     equal(a.d, b.d);
-    ok((a.d > 0 && a.pot > 0) || (a.d < 0 && a.pot === 0), `変化がおかしい ${JSON.stringify(a)}`);
+    equal(a.exp, b.exp);
+    ok((a.d > 0 && a.exp > 0 && a.text.includes("経験点を得た") && !a.text.includes("伸びしろ")) || (a.d < 0 && a.exp === 0), `変化がおかしい ${JSON.stringify(a)}`);
   },
 
   "迷う：ケガを隠して出ると、ケガか信頼度アップのどちらか。正直に言うと疲れが取れる": () => {

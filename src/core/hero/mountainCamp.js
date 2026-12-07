@@ -4,7 +4,6 @@ import { Rng } from "../rng.js";
 import { clamp } from "../league/player.js";
 import { forRole, grade, has, pickRivalTeam, skillDisplayName } from "../league/skills.js";
 import { heroKeys, abilityLabel, addAbility, forteGrowthMul } from "./abilities.js";
-import { breakWall } from "./slot.js";
 import { mountainCampIssue } from "../newspaper.js";
 import { pickOldMasterResultLine } from "../encounters/oldMaster.js";
 import { hasKeyItem, giveKeyItem, removeKeyItem } from "./items.js";
@@ -123,7 +122,7 @@ export function pickMountainCampPlan(p, rng, cfg = CONFIG) {
   const pickAbility = abCand.length > 0 && (!hasSkills || rng.chance(M.abilityChance ?? 0.6));
 
   if (pickAbility) {
-    const withRoom = abCand.filter((k) => ((p.pot && p.pot[k]) ?? 0) - p.ab[k] > 1e-9);
+    const withRoom = abCand.filter((k) => cfg.ability.max - p.ab[k] > 1e-9);
     const key = rng.pick(withRoom.length ? withRoom : abCand);
     return { reward: "ability", key, name: abilityLabel(key, cfg) };
   }
@@ -298,7 +297,6 @@ export function answerMountainCamp(GOrP, choiceOrOpts, rng = null, cfg = CONFIG)
       const rawGain = useRng.int(M.abilityGain[0], M.abilityGain[1]) * forteGrowthMul(p, key, cfg);
       const before = p.ab[key];
       const gain = addAbility(p, key, rawGain, cfg);
-      breakWall(p, key, gain);
       const after = p.ab[key];
       const name = abilityLabel(key, cfg);
       const gInt = Math.round(gain * 10) / 10;

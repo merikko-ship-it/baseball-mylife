@@ -458,7 +458,7 @@ export function advanceLabMission(hero, weekStats = {}, cfg) {
   return { completed: false, progress: m.progress, goal: m.goal };
 }
 
-/** 本拠地ラボ限界突破メニュー実行（pot100解放・永続経験点+30%・アンチエイジング・変化球研究） */
+/** 本拠地ラボ限界突破メニュー実行（80以上の強化費用0.7倍・永続経験点+30%・アンチエイジング・変化球研究） */
 export function execLabSpecial(hero, homePrefId, kind, year, cfg, rng) {
   const life = ensurePhase3(hero, cfg, rng);
   const lCfg = cfg.lifeSystems.lab;
@@ -472,9 +472,7 @@ export function execLabSpecial(hero, homePrefId, kind, year, cfg, rng) {
     if ((life.money || 0) < lCfg.potLimitBreakCost) return { ok: false, reason: "費用不足（2億円）" };
     life.money -= lCfg.potLimitBreakCost;
     life.lab.potUnlocked = true;
-    const maxCap = cfg.ability?.max ?? 100;
-    for (const k of Object.keys(hero.pot || {})) hero.pot[k] = maxCap;
-    return { ok: true, msg: "限界突破完了！全能力の伸びしろ上限が100（球速最大170km/h）へ開放された！" };
+    return { ok: true, msg: "限界突破完了！80を超える能力の強化費用が下がった" };
   }
 
   if (kind === "extreme") {

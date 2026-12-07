@@ -1,6 +1,6 @@
 # T-046 主人公の伸びしろをなくす（天井は全能力100、ブレーキは能力の高さ）
 
-- 状態：未着手
+- 状態：確認済み
 - 計画の項目：経験点制の仕上げ（2026-12-08 ユーザー決定）
 - 担当：Antigravity
 - 前提：T-045 確認済み（年齢で開く上限はもうない）
@@ -68,5 +68,12 @@
 ---
 
 ## 完了報告（Antigravity が書く）
+- Antigravity は実装とテストまで終え、最後の `npm run career` の途中で時間切れ（45分）。完了報告は Claude が代わりに書く
+- 変えたファイル：`slot.js`（`capOf` は 100、`highValueMul` を追加、`breakWall` は経験点をまとめて付与）・`week.js`（`practiceExp` のブレーキを `highValueMul` に、衰えで pot を下げる処理を削除）・`upgrade.js`（限界突破で80以上の費用×0.7）・`events.js`・`dilemmas.js`・`mountainCamp.js`・`hobbyCraftLab.js`（伸びしろ→経験点・最大100）・`abilities.js`（得意・苦手の説明を強化費用に）・画面（`home.js` の「📈 能力の推移」で入団時からの差、`upgrade.js`・`week.js`・`tabs.js`・`create.js`・`hobbyCraftLab.js` の文言）・`sim-growth.js`（平均の最高値・80/90以上の割合で数える）・テスト
+- config：`baseCostByVal` に 90〜94＝40・95〜100＝60 の段、`practiceExpScale` 0.58→0.26、`highValueMul` を追加、`lifeSystems.lab` に `potLimitBreakFrom: 80`・`potLimitBreakCostMul: 0.7`
 
 ## 確認（Claude が書く）
+- 2026-12-08 Claude：差分を確認。指示どおり。`highValueMul` は Claude が75以上を少しゆるめた（`[[52,1.0],[60,0.72],[68,0.50],[75,0.48],[82,0.42],[90,0.22],[100,0.10]]`）
+- `npm test` 389 件成功。`npm run sim` .240／3.800／69.502（変更なし）。`npm run check` 完走（既存の球団の人数の警告のみ）
+- `npm run growth`：1年目の伸び 高卒1位 20.0 ✅。平均の最高の中央 全体74（早熟71・27歳／普通74・30歳／晩成77・32歳／天才84）。平均80以上 全体5.2%（早熟0%・普通0.7%・晩成13.1%・天才81%）、90以上 0.2%
+  - 伸びしろがなくなったので、毎週均等に使い切るシミュレーションでは結果がほぼ型で決まる（素材のばらつきが小さい）。早熟・普通がオールA級に届かないのは、目安（早熟25・普通27でオールA級）とずれる。ここはテストプレイの感触で決める（能力をしぼって育てたときの数字は未測定）

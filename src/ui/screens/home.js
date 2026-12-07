@@ -188,44 +188,51 @@ function campDialog(app) {
 }
 
 /**
- * 伸びしろのゲージ（0〜100の尺度）：濃い色が今の能力、薄い色が今の上限まで伸ばせる残り。
- * まだ年齢で開いていない上限は見せない（お楽しみ）
+ * 能力ゲージ（0〜100の尺度）：今の能力を表示する
  */
 export function potGauge(p, k, cls = "pot-gauge") {
   const ab = Math.min(100, p.ab[k]);
-  const cap = Math.max(ab, Math.min(100, capOf(p, k)));
   return h("span", { class: cls, "aria-hidden": "true" },
-    h("span", { class: "pg-room", style: `width:${cap}%` }),
     h("span", { class: "pg-now", style: `width:${ab}%` }));
 }
 
-/** 成績 › 自分：能力ごとに、今の値・ゲージ・伸びしろの上限まであといくつ */
+/** 成績 › 能力：能力ごとに、今の値・ゲージ・入団時からの推移 */
 export function potentialCard(p) {
   const isPitcher = p.role === "p";
   const rows = heroKeys(p).map((k) => {
     const cap = capOf(p, k);
-    const left = Math.floor(cap + 1e-9) - abil(p.ab[k]);
     const full = p.ab[k] >= cap - 1e-9;
+    const base = p.potBase && typeof p.potBase[k] === "number" ? p.potBase[k] : null;
     let nameEl = abilityName(k);
     let numEl = abil(p.ab[k]);
-    let note = left > 0 ? `あと+${left}` : "上限";
-    let noteAccent = left > 0;
+    let note = "";
+    let noteAccent = false;
 
     if (isPitcher && k === "velocity") {
-      const capKmh = velocityKmh(cap);
-      const curKmh = velocityKmh(p.ab[k]);
-      const leftKmh = capKmh - curKmh;
-      const rawLeft = cap - p.ab[k];
       numEl = formatVelocity(p.ab[k]);
-      note = full ? "上限" : leftKmh > 0 ? `あと+${leftKmh}km/h` : rawLeft > 0.05 ? "あと少し" : "上限";
-      noteAccent = !full && (leftKmh > 0 || rawLeft > 0.05);
-    } else if (isPitcher && k === "breaking") {
-      const curR = rank(p.ab[k]);
-      const capR = rank(cap);
-      numEl = h("span", { class: `rank rank-${curR}` }, curR);
-      note = full ? "上限" : left > 0 ? (capR !== curR ? `→ ${capR}` : "余地あり") : "上限";
-    } else if (isPitcher && k === "control") {
-      nameEl = "制球";
+      if (full) {
+        note = "最大です";
+        noteAccent = true;
+      } else if (base !== null) {
+        const diffKmh = velocityKmh(p.ab[k]) - velocityKmh(base);
+        note = diffKmh > 0 ? `+${diffKmh}km/h` : diffKmh < 0 ? `${diffKmh}km/h` : "±0";
+        noteAccent = diffKmh > 0;
+      }
+    } else {
+      if (isPitcher && k === "breaking") {
+        const curR = rank(p.ab[k]);
+        numEl = h("span", { class: `rank rank-${curR}` }, curR);
+      } else if (isPitcher && k === "control") {
+        nameEl = "制球";
+      }
+      if (full) {
+        note = "最大です";
+        noteAccent = true;
+      } else if (base !== null) {
+        const diff = abil(p.ab[k]) - Math.floor(base + 1e-9);
+        note = diff > 0 ? `入団+${diff}` : diff < 0 ? `入団${diff}` : "入団±0";
+        noteAccent = diff > 0;
+      }
     }
 
     return h("div", { class: isPitcher ? "pot-row is-pitcher" : "pot-row" },
@@ -234,9 +241,9 @@ export function potentialCard(p) {
       potGauge(p, k, "pot-gauge big"),
       h("span", { class: "pot-left" + (noteAccent ? "" : " muted") }, note));
   });
-  return card("📈 能力と伸びしろ", rows,
+  return card("📈 能力の推移", rows,
     h("p", { class: "muted small", style: "margin:6px 0 0" },
-      "薄い色が伸びしろの上限まで伸ばせる分。上限に届いた能力の練習は、特殊能力のきっかけに回る"));
+      "全能力 100 まで伸ばせる（能力が高いほど伸びはゆるやかになる）。最大（100）に届いた能力の練習は、特殊能力のきっかけに回る"));
 }
 
 // ホームの3列に収まらない長い名前だけ短く
@@ -653,7 +660,7 @@ export function actionsScreen(app) {
       const capKeys = isPractice(a) ? practiceAbilityKeys(a, p, sel.target) : [];
       const capReached = capKeys.some((k) => atCap(p, k));
       const capLine = capReached
-        ? h("div", { class: "small muted", style: "margin-top:4px" }, "伸びしろの上限に届いています")
+        ? h("div", { class: "small muted", style: "margin-top:4px" }, "最大です")
         : null;
       if (gainTxt) setChildren(detail, h("span", { class: "sheet-action-gain" }, gainTxt), `（${eff}）`, capLine);
       else setChildren(detail, eff, capLine);

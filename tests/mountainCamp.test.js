@@ -334,27 +334,20 @@ export const tests = {
     equal(pendingMountainCamp(pLoaded), null);
   },
 
-  "成功の中身：能力+8〜15（伸びしろ残あり優先・伸びしろ超え可・最大値100を超えない）と特殊能力（金特級も候補）": () => {
-    // 伸びしろ残あり優先・伸びしろ超え・最大値100上限
-    const Gcap = newCareer("mcamp-cap", HERO);
-    const pCap = heroOf(Gcap);
-    for (const k of CONFIG.ability.keys) {
-      pCap.ab[k] = 95;
-      pCap.pot[k] = 95;
-    }
-    pCap.ab.power = 82;
-    pCap.pot.power = 85; // これだけ伸びしろ残がある（+3だが+8〜15でpotを超えて90〜97になる）
+  "成功の中身：能力+8〜15（100未満優先・伸びしろ超え可・最大値100を超えない）と特殊能力（金特級も候補）": () => {
+    // 他能力が100のときは100未満の能力が選ばれ、p.potを超えて伸び、最大値100を超えない
     let hitPower = false;
     for (let i = 0; i < 60; i++) {
       const Gc = newCareer(`mcamp-cap-${i}`, HERO);
       const pc = heroOf(Gc);
-      for (const k of CONFIG.ability.keys) { pc.ab[k] = 95; pc.pot[k] = 95; }
-      pc.ab.power = 82; pc.pot.power = 85;
+      for (const k of CONFIG.ability.keys) { pc.ab[k] = 100; pc.pot[k] = 100; }
+      pc.ab.power = 82;
+      pc.pot.power = 85;
       pc.life.legendNote = true;
       pc.life.mountainCampOffer = { pending: true, year: 1, week: 38 };
       const r = answerMountainCamp(Gc, "accept-note", Rng.fromSeed(`cap-ans-${i}`));
       if (r.success && r.reward === "ability") {
-        equal(r.key, "power", "伸びしろ残ありの能力が優先されていない");
+        equal(r.key, "power", "100未満の能力が優先されていない");
         ok(r.gain >= 8 && r.gain <= 15, `上がり幅が範囲外: ${r.gain}`);
         ok(pc.ab.power > pc.pot.power, "伸びしろ上限を超えられるはず");
         ok(pc.ab.power <= CONFIG.ability.max, "能力の最大値100を超えた");

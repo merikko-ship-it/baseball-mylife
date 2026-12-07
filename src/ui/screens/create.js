@@ -25,8 +25,8 @@ const TYPE_TEXT = {
 const pitchCount = (type) => CONFIG.heroPitch.startPitches + ((CONFIG.pitcherTypes.find((t) => t.id === type) || {}).extraPitch || 0);
 
 const CLASS_TEXT = {
-  hs1: "期待の大型新人。伸びしろは最大級だが、最初は二軍で体づくりから",
-  hsLow: "下位指名からの下克上。伸びしろは人それぞれ",
+  hs1: "期待の大型新人。若くして入団し、じっくり大成を狙える",
+  hsLow: "下位指名からの下克上。選手生命が長く、粘り強く育てられる",
   col1: "即戦力の期待。1年目から一軍の控え争い",
   corpHigh: "完成度の高い社会人。1年目からレギュラーを狙える",
   colLow: "地道に力をつけて、はい上がる",
@@ -127,7 +127,7 @@ function forteCard(d) {
   sync();
 
   return card("得意・苦手（特化型・任意）",
-    h("p", { class: "muted small", style: "margin:0 0 8px" }, "選ばなければ標準のまま。苦手を1つ選ぶごとに、得意の伸びしろがさらに+5されます"),
+    h("p", { class: "muted small", style: "margin:0 0 8px" }, "選ばなければ標準のまま。得意は初期値が高く強化費用が安く、苦手は低くて高くなります"),
     h("div", { class: "field" },
       h("span", {}, `得意（0〜${F.maxStrong}個・初期+${F.strongStart}／伸び×${F.strongGrowthMul}）`),
       strongBox),
@@ -403,7 +403,7 @@ export function draftScreen(app) {
   renderTeams();
   return {
     title: "ドラフト会議",
-    sub: "どの区分で入団する？（伸びしろと成長の型は入団後のお楽しみ）",
+    sub: "どの区分で入団する？（成長の型は入団後のお楽しみ）",
     body: [
       list,
       h("div", { class: "spacer" }),

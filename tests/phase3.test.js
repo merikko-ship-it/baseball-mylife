@@ -2,7 +2,7 @@ import { CONFIG, weeksPerYear } from "../src/core/config.js";
 import { Rng } from "../src/core/rng.js";
 import { newCareer, heroOf, startWeek, finishWeek, buildLabWeekStats } from "../src/core/career.js";
 import { deserialize, serialize } from "../src/core/save.js";
-import { addExp } from "../src/core/hero/upgrade.js";
+import { addExp, calcAbilityCost } from "../src/core/hero/upgrade.js";
 import { effectiveFielding } from "../src/core/league/lineup.js";
 import {
   ensurePhase3,
@@ -11,6 +11,7 @@ import {
   startLabMission,
   advanceLabMission,
   investLab,
+  execLabSpecial,
   gatherCraftMaterial,
   craftOrUpgradeGear,
 } from "../src/core/hero/hobbyCraftLab.js";
@@ -234,5 +235,44 @@ export const tests = {
       if (prevNode === undefined) delete globalThis.Node;
       else globalThis.Node = prevNode;
     }
+  },
+
+  "限界突破で80以上の能力強化費用が0.7倍になり、古いセーブのpotUnlocked:trueにも効く": () => {
+    const G = newCareer("p3-limit-break", HERO_F);
+    const p = heroOf(G);
+    p.forte = { strong: [], weak: [] };
+    p.life.money = 50000;
+    const sumExp = (e) => Object.values(e).reduce((a, b) => a + b, 0);
+
+    p.ab.contact = 79;
+    const before79 = sumExp(calcAbilityCost(p, "contact", CONFIG));
+    p.ab.contact = 80;
+    const before80 = sumExp(calcAbilityCost(p, "contact", CONFIG));
+    p.ab.contact = 90;
+    const before90 = sumExp(calcAbilityCost(p, "contact", CONFIG));
+
+    const homePref = cityPrefId(p.teamId, CONFIG);
+    investLab(p, homePref, CONFIG.lifeSystems.lab.homeBreakthroughInvest, CONFIG);
+    const res = execLabSpecial(p, homePref, "pot", G.L.year, CONFIG, () => 0.5);
+    equal(res.ok, true);
+    equal(p.life.lab.potUnlocked, true);
+    ok(res.msg.includes("80を超える能力") && !res.msg.includes("伸びしろ") && !res.msg.includes("170km/h"));
+
+    p.ab.contact = 79;
+    equal(sumExp(calcAbilityCost(p, "contact", CONFIG)), before79, "80未満の費用が変わった");
+    p.ab.contact = 80;
+    equal(sumExp(calcAbilityCost(p, "contact", CONFIG)), Math.round(before80 * 0.7), "80の費用が0.7倍にならない");
+    p.ab.contact = 90;
+    equal(sumExp(calcAbilityCost(p, "contact", CONFIG)), Math.round(before90 * 0.7), "90の費用が0.7倍にならない");
+
+    // 古いセーブの potUnlocked: true を読み込んだケース
+    const raw = JSON.parse(serialize(G));
+    const restored = deserialize(JSON.stringify(raw));
+    const rp = heroOf(restored);
+    rp.forte = { strong: [], weak: [] };
+    rp.ab.power = 85;
+    const base85 = calcAbilityCost({ ab: { power: 85 }, forte: { strong: [], weak: [] }, life: { lab: { potUnlocked: false } } }, "power", CONFIG);
+    const unlocked85 = calcAbilityCost(rp, "power", CONFIG);
+    equal(sumExp(unlocked85), Math.round(sumExp(base85) * 0.7), "古いセーブのpotUnlocked:trueで0.7倍が効かない");
   },
 };

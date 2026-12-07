@@ -3,7 +3,7 @@
 import { CONFIG } from "../config.js";
 import { clamp } from "../league/player.js";
 import { weekInfo } from "../calendar.js";
-import { slotLuck, tierProbabilities, greatChance, normalBaseValue, practiceGain, atCap, growthMultiplier } from "./slot.js";
+import { slotLuck, tierProbabilities, greatChance, normalBaseValue, practiceGain, atCap, growthMultiplier, highValueMul } from "./slot.js";
 import { addExp, addShard, addSkillHint, ensureExp } from "./upgrade.js";
 import { practiceCue, injuryMul, recoveryBonus, conditionSwingMul } from "../league/skills.js";
 import { heroKeys, addAbility, learnPitch, learnablePitches } from "./abilities.js";
@@ -239,7 +239,7 @@ export function practiceWeek(p, rng, o, cfg = CONFIG) {
     rep.great = great;
     rep.skillEvents = practiceCue(p, rng, keys, { great: cueTier === "rainbow", insight: cueTier === "gold", atCap: rep.atCap }, cfg);
     rep.insight = insight && rep.skillEvents.length > 0;
-    if (rep.atCap) rep.capOpening = keys.some((k) => p.pot[k] - p.ab[k] > 0.5); // まだ本当の上限ではない
+    if (rep.atCap) rep.capOpening = false;
     const L = life.practiceLog || (life.practiceLog = { count: 0, great: 0, insight: 0, teach: 0 });
     L.count++;
     rep.shards = practiceShards(p, L.count, cfg);
@@ -410,8 +410,6 @@ export function heroYearEnd(p, rng, cfg = CONFIG, year = null) {
         d *= cfg.lifeSystems.lab.antiAgingDeclineMul;
       }
       loss[k] = addAbility(p, k, -d, cfg);
-      // フェーズ1：衰えた分は伸びしろ（本当の上限）も下がる。ためた経験点ですぐ買い戻せないように（2026-12-07）
-      if (loss[k] < 0 && p.pot && typeof p.pot[k] === "number") p.pot[k] = Math.max(cfg.ability.min, p.pot[k] + loss[k]);
     }
   }
   return loss;
@@ -441,14 +439,13 @@ export function expTypeAgeMul(p, cfg = CONFIG) {
 
 /**
  * 練習1回で入る経験点 { str, tec, … }（小数のまま）。
- * 量＝前の練習の伸び（年齢と型・伸びしろの近くで鈍る分まで込み）× 型×年齢倍率 × その能力の +1 の費用。
+ * 量＝前の練習の伸び（年齢と型・能力値に応じたブレーキまで込み）× 型×年齢倍率 × その能力の +1 の費用。
  * 配分は practiceBaseExp の比率
  */
 export function practiceExp(p, k, value, mul, cfg = CONFIG) {
-  const EG = cfg.expGrowth, S = cfg.slot;
+  const EG = cfg.expGrowth;
   if (!EG || !p.ab || p.ab[k] === undefined || p.ab[k] >= cfg.ability.max - 1e-9) return {};
-  let g = value * mul * growthMultiplier(p, cfg) * expTypeAgeMul(p, cfg);
-  if (p.pot && p.pot[k] - p.ab[k] < S.nearCapRange) g *= S.nearCapMul;
+  let g = value * mul * growthMultiplier(p, cfg) * expTypeAgeMul(p, cfg) * highValueMul(p.ab[k], cfg);
   const total = g * abilityTierCost(p.ab[k], cfg) * (EG.practiceExpScale ?? 1);
   const mix = EG.practiceBaseExp[k] || { mnt: 1 };
   const sum = Object.values(mix).reduce((x, y) => x + y, 0) || 1;

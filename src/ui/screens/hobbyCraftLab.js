@@ -195,7 +195,7 @@ export function renderPhase3Screen(state) {
         ` : `
           <div class="p3-list">
             <button class="p3-btn is-gold" data-p3-lab-unlock="pot" ${lab.potUnlocked ? "disabled" : ""}>
-              ${lab.potUnlocked ? "済：全能力pot100・球速170km/h開放" : "限界突破：全能力上限100開放（2億円）"}
+              ${lab.potUnlocked ? "済：限界突破（80以上の強化費用×0.7）" : "限界突破：高い能力ほど伸ばしやすくなる（80以上の強化費用×0.7・2億円）"}
             </button>
             <button class="p3-btn is-gold" data-p3-lab-unlock="extreme" ${lab.extremeUnlocked ? "disabled" : ""}>
               ${lab.extremeUnlocked ? "済：極限理論（永続経験点+30%）" : "極限トレーニング理論（3億円）"}

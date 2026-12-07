@@ -89,6 +89,10 @@ export function calcAbilityCost(hero, abKey, cfg) {
   let mul = 1;
   if (hero.forte?.strong?.includes(abKey)) mul *= g.forteCostMul.strong;
   if (hero.forte?.weak?.includes(abKey)) mul *= g.forteCostMul.weak;
+  const labCfg = cfg.lifeSystems?.lab;
+  if (hero.life?.lab?.potUnlocked && val >= (labCfg?.potLimitBreakFrom ?? 80)) {
+    mul *= labCfg?.potLimitBreakCostMul ?? 0.7;
+  }
 
   const mix = g.abCostMix[abKey] || { mnt: 1 };
   const total = Math.max(1, Math.round(tier.cost * mul));
@@ -112,7 +116,7 @@ export function hasEnoughExp(hero, cost) {
 export function canUpgradeAbility(hero, abKey, cap, cfg) {
   const cur = Math.floor(hero.ab?.[abKey] ?? 0);
   const maxVal = Math.min(cap, cfg.ability?.max ?? 100);
-  if (cur >= maxVal) return { ok: false, reason: "上限到達" };
+  if (cur >= maxVal) return { ok: false, reason: "最大です" };
   const cost = calcAbilityCost(hero, abKey, cfg);
   if (!hasEnoughExp(hero, cost)) return { ok: false, reason: "経験点不足", cost };
   return { ok: true, cost };

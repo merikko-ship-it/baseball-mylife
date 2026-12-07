@@ -1,30 +1,27 @@
 // 一気に伸びるイベント：コーチの一言、先輩（ベテラン）の指導、覚醒、ウインターリーグ
-// どれも伸びしろの上限は超えない（覚醒だけ例外で、上限そのものも上がる）
+// どれも能力の最大値（100）まで。能力が高いほど伸びは鈍る
 import { CONFIG } from "../config.js";
 import { phaseWeek } from "../calendar.js";
 import { overall, clamp } from "../league/player.js";
 import { teamPlayers } from "../league/season.js";
 import { skillDef, grade, has, forRole, pickRivalTeam } from "../league/skills.js";
 import { lineOps, ra9 } from "./trust.js";
-import { breakWall } from "./slot.js";
+import { breakWall, highValueMul } from "./slot.js";
 import { heroKeys, abilityLabel, addAbility, learnPitch, learnablePitches, forteGrowthMul } from "./abilities.js";
 import { grantLegendNote } from "./mountainCamp.js";
 import { addShard } from "./upgrade.js";
 
 const abilityName = (k, cfg) => abilityLabel(k, cfg);
-const room = (p, k) => p.pot[k] - p.ab[k]; // 本当の伸びしろまでの残り（コーチの一言・覚醒で伸ばす能力選び）
+const room = (p, k, cfg = CONFIG) => Math.max(0, cfg.ability.max - p.ab[k]); // 最大値（100）までの残り
 
 /**
- * イベントで能力を伸ばす（本当の伸びしろの上限まで。練習と同じく、上限の近くでは伸びが落ちる）。
- * 年齢で開いていない上限は越えられ、伸びた分だけ今の上限も上がる（壁を破る）。実際に伸びた量を返す
+ * イベントで能力を伸ばす（最大値 100 まで。能力が高いほど伸びが落ちる）。実際に伸びた量を返す
  */
 function raise(p, k, amount, cfg) {
-  const cap = Math.max(p.pot[k], p.ab[k]);
+  const cap = cfg.ability.max;
   const before = p.ab[k];
-  amount *= forteGrowthMul(p, k, cfg);
-  if (p.pot[k] - before < cfg.slot.nearCapRange) amount *= cfg.slot.nearCapMul;
-  addAbility(p, k, Math.min(amount, Math.max(0, Math.min(cap, cfg.ability.max) - before)), cfg);
-  breakWall(p, k, p.ab[k] - before);
+  amount *= forteGrowthMul(p, k, cfg) * highValueMul(before, cfg);
+  addAbility(p, k, Math.min(amount, Math.max(0, cap - before)), cfg);
   return p.ab[k] - before;
 }
 
@@ -110,15 +107,13 @@ export function eventRaise(p, k, amount, cfg = CONFIG) {
 
 function awaken(p, rng, cfg) {
   const A = cfg.events.awaken;
-  const keys = heroKeys(p, cfg).slice().sort((a, b) => room(p, b) - room(p, a)).slice(0, rng.int(A.abilities[0], A.abilities[1]));
+  const keys = heroKeys(p, cfg).slice().sort((a, b) => room(p, b, cfg) - room(p, a, cfg)).slice(0, rng.int(A.abilities[0], A.abilities[1]));
   const changes = [];
   for (const k of keys) {
     const before = p.ab[k];
-    p.pot[k] = Math.min(99, p.pot[k] + A.potBonus);
     addAbility(p, k, rng.int(A.gain[0], A.gain[1]) * forteGrowthMul(p, k, cfg), cfg);
-    p.pot[k] = Math.max(p.pot[k], p.ab[k]);
-    breakWall(p, k, p.ab[k] - before); // 覚醒の後も、練習で伸ばせる残りは減らない
-    changes.push({ key: k, name: abilityName(k, cfg), before, after: p.ab[k] });
+    const exp = breakWall(p, k, A.potBonus, cfg); // 伸びしろ上乗せの代わりに、その能力の経験点をまとめて獲得
+    changes.push({ key: k, name: abilityName(k, cfg), before, after: p.ab[k], exp });
   }
   // 投手は新しい球種に目覚めることもある（持てる数に空きがあるとき）
   if (p.role === "p" && Array.isArray(p.pitches) && p.pitches.length < cfg.heroPitch.learn.max && learnablePitches(p, cfg).length && rng.chance(A.newPitchChance)) {
@@ -127,7 +122,6 @@ function awaken(p, rng, cfg) {
     if (x) {
       x.lv = Math.min(7, A.newPitchLv);
       addAbility(p, "breaking", 0, cfg); // 変化球を球種から計算しなおす
-      p.pot.breaking = Math.max(p.pot.breaking, p.ab.breaking);
       changes.push({ key: "pitch", name: "新球種", pitch: x.name, lv: x.lv, before, after: p.ab.breaking });
     }
   }
@@ -153,8 +147,8 @@ export function weeklyEvents(G, rep, perf, info, rng, cfg = CONFIG) {
     const a = cfg.actions.find((x) => x.id === rep.action);
     const k = a && a.grows && typeof a.grows === "object" ? Object.keys(a.grows)[0] : rep.target || null;
     if (k) {
-      const r = room(p, k);
-      const t = r >= 15 ? "は、まだまだ伸びるぞ" : r >= 6 ? "は、もうひと伸びできそうだ" : "は、そろそろ限界に近いかもしれんな";
+      const r = room(p, k, cfg);
+      const t = r >= 15 ? "は、まだまだ伸びるぞ" : r >= 6 ? "は、もうひと伸びできそうだ" : "は、そろそろ極限に近いかもしれんな";
       news.push({ type: "coach", text: `コーチ「${abilityName(k, cfg)}${t}」` });
     }
   }
@@ -213,7 +207,8 @@ export function weeklyEvents(G, rep, perf, info, rng, cfg = CONFIG) {
     const clutch = big(perf.active) + big(perf.post);
     if (clutch > 0 || lessonThisWeek || rng.chance(A.fallbackChance)) {
       awakening = awaken(p, rng, cfg);
-      news.push({ type: "awaken", text: `覚醒！ ${awakening.map((c) => (c.pitch ? `新球種「${c.pitch}」` : `${c.name} ${Math.floor(c.before)}→${Math.floor(c.after)}`)).join("、")}` });
+      const hasExp = awakening.some((c) => c.exp && Object.keys(c.exp).length > 0);
+      news.push({ type: "awaken", text: `覚醒！ ${awakening.map((c) => (c.pitch ? `新球種「${c.pitch}」` : `${c.name} ${Math.floor(c.before)}→${Math.floor(c.after)}`)).join("、")}${hasExp ? "（経験点も獲得）" : ""}` });
     }
   }
 

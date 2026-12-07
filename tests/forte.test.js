@@ -229,8 +229,8 @@ export const tests = {
 
   "作成画面のひとこと（formatForteSummary）が設定どおり": () => {
     ok(formatForteSummary({ strong: [], weak: [] }, "f").includes("得意・苦手なし"));
-    equal(formatForteSummary({ strong: ["power"], weak: [] }, "f"), "パワーの伸びしろ ＋10");
-    equal(formatForteSummary({ strong: ["power"], weak: ["speed", "fielding"] }, "f"), "パワーの伸びしろ ＋20／走力・守備力 −15");
-    ok(formatForteSummary({ strong: [], weak: ["stamina"] }, "p").includes("スタミナの伸びしろ −15"));
+    equal(formatForteSummary({ strong: ["power"], weak: [] }, "f"), "得意：パワー（強化費用 -20%）");
+    equal(formatForteSummary({ strong: ["power"], weak: ["speed", "fielding"] }, "f"), "得意：パワー（強化費用 -20%）／苦手：走力・守備力（強化費用 +25%）");
+    ok(formatForteSummary({ strong: [], weak: ["stamina"] }, "p").includes("苦手：スタミナ（強化費用 +25%）"));
   },
 };

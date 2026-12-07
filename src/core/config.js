@@ -1346,7 +1346,8 @@ export const CONFIG = {
       { max: 59, cost: 8 },
       { max: 79, cost: 15 },
       { max: 89, cost: 25 },
-      { max: 100, cost: 40 },
+      { max: 94, cost: 40 },
+      { max: 100, cost: 60 },
     ],
     abCostMix: {
       contact:  { tec: 0.7, mnt: 0.3 },
@@ -1375,7 +1376,9 @@ export const CONFIG = {
       stamina:  { str: 18, mnt: 12 },
       breaking: { brk: 22, tec: 8 },
     },
-    practiceExpScale: 0.58,
+    practiceExpScale: 0.26,
+    // 能力の値による経験点・伸びのブレーキ（[能力の値, 倍率]、間は直線でつなぐ。高いほど伸びが鈍る）
+    highValueMul: [[52, 1.0], [60, 0.72], [68, 0.50], [75, 0.48], [82, 0.42], [90, 0.22], [100, 0.10]],
     // 成長の型×年齢の経験点倍率（[年齢, 倍率]、年齢の間は直線でつなぐ。練習・試合の両方に掛ける）
     typeAgeMul: {
       early:  [[18, 1.25], [22, 1.00], [25, 0.85], [28, 0.60]],
@@ -1508,6 +1511,8 @@ export const CONFIG = {
       missionCost: 1000,
       missionWeeks: 10,
       potLimitBreakCost: 20000,
+      potLimitBreakFrom: 80,
+      potLimitBreakCostMul: 0.7,
       extremeTheoryCost: 30000,
       antiAgingCost: 200,
       antiAgingDeclineMul: 0.5, // アンチエイジング解析をした年の衰えの倍率

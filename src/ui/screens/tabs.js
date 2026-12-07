@@ -215,7 +215,7 @@ export function statsScreen(app, params) {
     const p = heroOf(G);
     const m = p.life.mentor;
     const sub = params.sub === "skills" ? "skills" : "pot";
-    body.push(seg([["pot", "伸びしろ"], ["skills", "特能・傾向"]], sub, (v) => go({ sub: v })));
+    body.push(seg([["pot", "能力"], ["skills", "特能・傾向"]], sub, (v) => go({ sub: v })));
     if (sub === "pot") {
       if (p.role === "p") body.push(card("🌀 変化球", pitchChart(p)));
       body.push(potentialCard(p));
@@ -236,7 +236,7 @@ export function statsScreen(app, params) {
         : h("p", { class: "muted small" }, `今は、指導してくれる先輩（32歳以上の${p.role === "p" ? "投手" : "野手"}）がいない`)));
     } else {
       body.push(card("✨ 特殊能力", skillTable(p)));
-      body.push(h("p", { class: "muted small", style: "margin:0 4px 8px" }, "練習を続けると、まれにひらめいて関係する特殊能力のきっかけがたまります。今の上限に届いた能力の練習でも、ときどきたまります。仲間との練習で伝授されることもあります。"));
+      body.push(h("p", { class: "muted small", style: "margin:0 4px 8px" }, "練習を続けると、まれにひらめいて関係する特殊能力のきっかけがたまります。最大（100）に届いた能力の練習でも、ときどきたまります。仲間との練習で伝授されることもあります。"));
       body.push(card("📋 作戦の傾向", tendencyTable(p, {
         canChange: canHoldMeeting(G),
         onMeet: () => app.go("meeting", { back: "stats", backParams: { view: "skills", sub: "skills" } }),

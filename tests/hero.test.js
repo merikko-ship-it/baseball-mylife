@@ -3,9 +3,9 @@ import { CONFIG, weeksPerYear } from "../src/core/config.js";
 import { weekInfo, leagueDaysForWeek, weekLabel, phaseWeek } from "../src/core/calendar.js";
 import { createLeague } from "../src/core/league/season.js";
 import { createHero } from "../src/core/hero/create.js";
-import { slotProbabilities, abilityGain, capOf, breakWall, expectedSlotValue, greatChance, normalBaseValue, practiceGain, tierProbabilities } from "../src/core/hero/slot.js";
+import { slotProbabilities, abilityGain, capOf, breakWall, expectedSlotValue, greatChance, normalBaseValue, practiceGain, tierProbabilities, highValueMul } from "../src/core/hero/slot.js";
 import { playWeek, availableActions, needsConfirm, heroYearEnd, expectedGain, practiceExp, expTypeAgeMul } from "../src/core/hero/week.js";
-import { canUpgradeAbility } from "../src/core/hero/upgrade.js";
+import { canUpgradeAbility, calcAbilityCost } from "../src/core/hero/upgrade.js";
 import { newCareer, heroOf } from "../src/core/career.js";
 import { ok, equal } from "./assert.js";
 
@@ -21,30 +21,50 @@ function newHero(seed = "hero", draftClass = "hs1") {
 
 export const tests = {
 
-  "伸びしろ：上限は年齢で変わらず18歳でも伸びしろまで上げられ、potExtraの上乗せが効く": () => {
+  "天井100：主人公は伸びしろ・年齢・potExtraに関わらず100まで上げられ、breakWallは経験点を付与する": () => {
     const { p } = newHero("open");
-    p.potBase.contact = 40; p.pot.contact = 80;
+    p.potBase.contact = 40; p.pot.contact = 60;
     const capAt = (age, gtype) => { p.age = age; p.gtype = gtype; return capOf(p, "contact"); };
-    equal(capAt(18, "normal"), 80, "18歳でも伸びしろまで上限が開いているべき");
-    equal(capAt(18, "late"), 80, "晩成18歳でも伸びしろまで上限が開いているべき");
-    equal(capAt(30, "normal"), 80);
-    // 18歳でも伸びしろ直前まで能力強化できる
+    equal(capAt(18, "normal"), CONFIG.ability.max, "18歳でも上限100であるべき");
+    equal(capAt(18, "late"), CONFIG.ability.max, "晩成18歳でも上限100であるべき");
+    equal(capAt(30, "normal"), CONFIG.ability.max);
+    // p.pot.contact = 60 でも 99 から 100 まで能力強化でき、100 で止まる
     p.age = 18; p.gtype = "late";
-    p.ab.contact = 79;
+    p.ab.contact = 99;
     p.life.exp = { str: 200, agi: 200, brk: 200, tec: 200, mnt: 200 };
-    equal(canUpgradeAbility(p, "contact", capOf(p, "contact"), CONFIG).ok, true, "18歳で伸びしろまで上げられない");
-    // 上限では止まり、虹のときだけ +1
-    p.ab.contact = capOf(p, "contact");
-    equal(abilityGain(p, "contact", { value: 8, tier: "gold" }, 1), 0);
-    // potExtra（breakWall）で上限が上乗せされる（ability.max まで）
-    breakWall(p, "contact", 5);
-    equal(capOf(p, "contact"), 85);
-    breakWall(p, "contact", 50);
-    equal(capOf(p, "contact"), CONFIG.ability.max);
-    // 古いセーブ（potBase なし）でも同じ
+    equal(canUpgradeAbility(p, "contact", capOf(p, "contact"), CONFIG).ok, true, "伸びしろに関係なく100まで上げられるべき");
+    p.ab.contact = CONFIG.ability.max;
+    equal(canUpgradeAbility(p, "contact", capOf(p, "contact"), CONFIG).ok, false, "100到達時は強化不可");
+    equal(abilityGain(p, "contact", { value: 12, tier: "rainbow" }, 1), 0, "100到達時は0");
+    // breakWall はその能力の +1 の費用 × gain 分の経験点を付与する
+    p.ab.contact = 70;
+    p.life.exp = { str: 0, agi: 0, brk: 0, tec: 0, mnt: 0 };
+    const unitCost = calcAbilityCost(p, "contact", CONFIG);
+    breakWall(p, "contact", 3, CONFIG);
+    equal(p.life.exp.tec, unitCost.tec * 3);
+    equal(p.life.exp.mnt, unitCost.mnt * 3);
+    // 古いセーブ（potBase なし・potExtra あり）でも同じ
     delete p.potBase;
-    delete p.potExtra;
-    equal(capOf(p, "contact"), 80);
+    p.potExtra = { contact: 10 };
+    equal(capOf(p, "contact"), CONFIG.ability.max);
+  },
+
+  "能力が高いほど練習の経験点（practiceExp）がhighValueMulどおりに減り、p.potに依存しない": () => {
+    const { p } = newHero("high-val-exp");
+    p.age = 24; p.gtype = "normal";
+    const sumExp = (obj) => Object.values(obj).reduce((a, b) => a + b, 0);
+    // 同じ費用段（60〜79）内で能力値が上がると経験点が下がる
+    p.ab.contact = 60; p.pot.contact = 65;
+    const exp60 = sumExp(practiceExp(p, "contact", 1, 1, CONFIG));
+    p.ab.contact = 75; p.pot.contact = 65;
+    const exp75 = sumExp(practiceExp(p, "contact", 1, 1, CONFIG));
+    ok(exp75 < exp60, `75の経験点(${exp75})が60(${exp60})より減っていない`);
+    const expectedRatio = highValueMul(75, CONFIG) / highValueMul(60, CONFIG);
+    ok(Math.abs(exp75 / exp60 - expectedRatio) < 1e-6, `比率 ${exp75 / exp60} !== ${expectedRatio}`);
+    // p.pot を大きく変えても経験点は変わらない
+    p.pot.contact = 99;
+    const exp75HighPot = sumExp(practiceExp(p, "contact", 1, 1, CONFIG));
+    ok(Math.abs(exp75 - exp75HighPot) < 1e-9, "p.potが経験点に影響している");
   },
 
   "成長の型：早熟は若いうち、晩成は後から経験点が多く入る": () => {
@@ -72,7 +92,7 @@ export const tests = {
   "上限に届いた能力の練習は、ふつうの目でも特殊能力のきっかけになる": () => {
     const { rng, p } = newHero("capcue");
     p.age = 30;
-    p.ab.mental = p.pot.mental;
+    p.ab.mental = CONFIG.ability.max;
     let cues = 0;
     for (let i = 0; i < 40; i++) {
       p.life.fatigue = 0;
@@ -149,23 +169,23 @@ export const tests = {
     ok(goldUp(lo) < goldUp(mid) && goldUp(mid) < goldUp(hi));
   },
 
-  "スロット：上限の近くで伸びが落ち、上限では虹のときだけ+1": () => {
+  "スロット：能力が高いほどhighValueMulで伸びが落ち、100では0": () => {
     const { p } = newHero();
     p.age = 25; p.gtype = "normal";
-    delete p.potBase; // 年齢で開く仕組みは別のテストで。ここでは本当の伸びしろだけを見る
     const spin = { value: 8, tier: "gold" };
-    p.pot.contact = 80;
+    p.pot.contact = 60; // 天井として使われないことの確認も兼ねる
     p.ab.contact = 50;
     const far = abilityGain(p, "contact", spin, 1);
-    p.ab.contact = 75;
-    const near = abilityGain(p, "contact", spin, 1);
+    p.ab.contact = 85;
+    const high = abilityGain(p, "contact", spin, 1);
     equal(far, 8);
-    ok(Math.abs(near - 8 * CONFIG.slot.nearCapMul) < 1e-9, `上限の近く ${near}`);
-    p.ab.contact = 79;
-    equal(abilityGain(p, "contact", spin, 1), 1, "上限は超えない");
-    p.ab.contact = 80;
+    ok(Math.abs(high - 8 * highValueMul(85, CONFIG)) < 1e-9, `高能力ブレーキ ${high}`);
+    p.ab.contact = 99;
+    const g99 = abilityGain(p, "contact", spin, 1);
+    ok(g99 > 0 && g99 <= 1, `最大100は超えない: ${g99}`);
+    p.ab.contact = 100;
     equal(abilityGain(p, "contact", spin, 1), 0);
-    equal(abilityGain(p, "contact", { value: 12, tier: "rainbow" }, 1), 1);
+    equal(abilityGain(p, "contact", { value: 12, tier: "rainbow" }, 1), 0);
   },
 
   "週：練習すると疲れて能力が伸び（下がらない）、休むと疲れが取れる": () => {
@@ -305,14 +325,13 @@ export const tests = {
     ok(greats / N > 0.02 && greats / N < 0.12, `大成功率 ${(greats / N * 100).toFixed(2)}%`);
   },
 
-  "上限での伸び：今の上限に達すると虹確率×atCapRainbow、最大値では0": () => {
+  "上限での伸び：最大値100に達すると0": () => {
     const { p } = newHero("cap-gain");
     p.age = 25; p.gtype = "normal";
-    p.pot.contact = 80;
-    p.ab.contact = capOf(p, "contact");
+    p.pot.contact = 70;
+    p.ab.contact = 70;
     const rain = tierProbabilities(0).rainbow;
-    const g = practiceGain(p, "contact", 1.5, 1, rain);
-    ok(Math.abs(g - rain * CONFIG.slot.atCapRainbow) < 1e-9, `上限での伸び ${g}`);
+    ok(practiceGain(p, "contact", 1.5, 1, rain) > 0, "potに達しても100未満なら伸びるべき");
     p.ab.contact = CONFIG.ability.max;
     equal(practiceGain(p, "contact", 1.5, 1, rain), 0, "最大値を超えた");
   },

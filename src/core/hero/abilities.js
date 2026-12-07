@@ -198,29 +198,24 @@ export function forteStartDelta(forte, key, cfg = CONFIG) {
   return 0;
 }
 
-/** 作成画面に表示する、得意・苦手の伸びしろ変化の一言 */
+/** 作成画面に表示する、得意・苦手の説明文（初期値・強化費用への効果） */
 export function formatForteSummary(forte, role, cfg = CONFIG) {
-  const F = cfg.hero?.forte || {};
+  const FC = cfg.expGrowth?.forteCostMul || { strong: 0.8, weak: 1.25 };
   const norm = normalizeForte(forte, role, cfg);
   const { strong, weak } = norm;
   if (!strong.length && !weak.length) {
-    return "得意・苦手なし（選んだ能力の伸びしろと成長の速さが変わります）";
+    return "得意・苦手なし（選んだ能力の初期値と強化費用が変わります）";
   }
-  const strongBonus = (F.strongPot ?? 10) + weak.length * (F.weakBonusPerWeak ?? 5);
-  const weakDelta = Math.abs(F.weakPot ?? -15);
+  const strongPct = Math.round((1 - (FC.strong ?? 0.8)) * 100);
+  const weakPct = Math.round(((FC.weak ?? 1.25) - 1) * 100);
   const parts = [];
   if (strong.length) {
     const names = strong.map((k) => abilityLabel(k, cfg)).join("・");
-    parts.push(`${names}の伸びしろ ＋${strongBonus}`);
+    parts.push(`得意：${names}（強化費用 -${strongPct}%）`);
   }
   if (weak.length) {
     const names = weak.map((k) => abilityLabel(k, cfg)).join("・");
-    const head = strong.length ? `${names} −${weakDelta}` : `${names}の伸びしろ −${weakDelta}`;
-    parts.push(head);
+    parts.push(`苦手：${names}（強化費用 +${weakPct}%）`);
   }
-  let text = parts.join("／");
-  if (!strong.length && weak.length) {
-    text += `（得意を選ぶと伸びしろがさらに＋${weak.length * (F.weakBonusPerWeak ?? 5)}）`;
-  }
-  return text;
+  return parts.join("／");
 }

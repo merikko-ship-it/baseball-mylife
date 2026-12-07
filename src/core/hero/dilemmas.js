@@ -13,20 +13,21 @@ import { injure } from "./week.js";
 import { maybeOfferDoctor } from "./doctor.js";
 import { ensureMentor } from "./events.js";
 import { stripCaptainOnTrade } from "./captain.js";
+import { breakWall } from "./slot.js";
 
 const D = (cfg) => cfg.dilemmas;
 const nick = (id, cfg) => cfg.teams[id].nickname;
 const city = (id, cfg) => cfg.teams[id].city;
 
-/** 伸びしろの中で上げる（足りなければ伸びしろまで） */
+/** 最大値（100）の中で上げる */
 function grow(p, k, amount, cfg) {
-  const room = Math.max(0, p.pot[k] - p.ab[k]);
+  const room = Math.max(0, cfg.ability.max - p.ab[k]);
   return addAbility(p, k, Math.min(amount * forteGrowthMul(p, k, cfg), room), cfg);
 }
 
 /** いちばん低い能力 */
 function weakest(p, cfg) {
-  return heroKeys(p, cfg).filter((k) => p.pot[k] - p.ab[k] > 0.5).sort((a, b) => p.ab[a] - p.ab[b])[0] || heroKeys(p, cfg)[0];
+  return heroKeys(p, cfg).filter((k) => cfg.ability.max - p.ab[k] > 0.5).sort((a, b) => p.ab[a] - p.ab[b])[0] || heroKeys(p, cfg)[0];
 }
 
 const abName = (k, cfg) => abilityLabel(k, cfg);
@@ -136,7 +137,7 @@ const KINDS = {
         key: k,
         text: `コーチは「${what}を変えろ。${abName(k, cfg)}はもっと伸びる」。先輩の${p.life.mentor.name}は「今のままでいい。崩すな」。どちらを信じる？`,
         choices: [
-          { id: "coach", label: "コーチに従う", sub: `はまれば${abName(k, cfg)}が大きく伸び、伸びしろも広がる。合わずに下がることもある` },
+          { id: "coach", label: "コーチに従う", sub: `はまれば${abName(k, cfg)}が大きく伸び、経験点も得られる。合わずに下がることもある` },
           { id: "mentor", label: "先輩を信じる", sub: "先輩との親密度と、精神が上がる" },
         ],
         safe: "mentor",
@@ -147,9 +148,9 @@ const KINDS = {
       if (choice === "coach") {
         life.trust = clamp(life.trust + C.coachTrust, 0, 100);
         if (rng.chance(C.goodChance)) {
-          p.pot[d.key] = Math.min(99, p.pot[d.key] + C.potUp);
           const g = grow(p, d.key, C.good, cfg);
-          return [{ type: "dilemma", text: `新しいフォームがはまった！ ${abName(d.key, cfg)} +${Math.round(g * 10) / 10}、伸びしろも広がった` }];
+          breakWall(p, d.key, C.potUp, cfg);
+          return [{ type: "dilemma", text: `新しいフォームがはまった！ ${abName(d.key, cfg)} +${Math.round(g * 10) / 10}、${abName(d.key, cfg)}の経験点を得た` }];
         }
         const g = addAbility(p, d.key, C.bad, cfg);
         return [{ type: "dilemma", text: `新しいフォームがしっくりこない…${abName(d.key, cfg)} ${Math.round(g * 10) / 10}` }];

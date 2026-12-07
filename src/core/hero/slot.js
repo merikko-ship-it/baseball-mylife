@@ -3,6 +3,7 @@
 import { CONFIG } from "../config.js";
 import { clamp } from "../league/player.js";
 import { forteGrowthMul } from "./abilities.js";
+import { calcAbilityCost, addExp } from "./upgrade.js";
 
 function byAge(table, age) {
   for (const [max, v] of table) if (age <= max) return v;
@@ -10,23 +11,36 @@ function byAge(table, age) {
 }
 
 /**
- * 能力の上限：伸びしろ（p.pot[k]）＋イベントによる上乗せ（p.potExtra[k]）。
- * 年齢による制限はなし（成長の型の違いは経験点の入り方で表す。T-045）
+ * 能力の高さによるブレーキ倍率（config.expGrowth.highValueMul を能力値間で直線補間）
  */
-export function capOf(p, k, cfg = CONFIG) {
-  const pot = p && p.pot && typeof p.pot[k] === "number" ? p.pot[k] : cfg.ability.max;
-  const extra = (p && p.potExtra && p.potExtra[k]) || 0;
-  return Math.min(cfg.ability.max, pot + extra);
+export function highValueMul(val, cfg = CONFIG) {
+  const pts = cfg.expGrowth?.highValueMul;
+  if (!Array.isArray(pts) || !pts.length) return 1;
+  if (val <= pts[0][0]) return pts[0][1];
+  for (let i = 1; i < pts.length; i++) {
+    const [a1, v1] = pts[i], [a0, v0] = pts[i - 1];
+    if (val <= a1) return v0 + ((v1 - v0) * (val - a0)) / (a1 - a0);
+  }
+  return pts[pts.length - 1][1];
 }
 
 /**
- * イベント（先輩の指導・ウインターリーグ・覚醒・秘境の特訓）で上限を上乗せする。
- * capOf が pot + potExtra を返すため、伸びしろの上乗せとしてそのまま効く
+ * 能力の上限：主人公は全能力 cfg.ability.max (100)。伸びしろ（p.pot）は天井に使わない
  */
-export function breakWall(p, k, gain) {
-  if (!(gain > 0)) return;
-  p.potExtra = p.potExtra || {};
-  p.potExtra[k] = (p.potExtra[k] || 0) + gain;
+export function capOf(p, k, cfg = CONFIG) {
+  return cfg.ability.max;
+}
+
+/**
+ * かつて伸びしろの上限を上乗せしていた処理（覚醒・ジレンマの壁破り）。
+ * 伸びしろ廃止後は、その能力の今の +1 の費用 × gain 分の経験点をまとめて付与する
+ */
+export function breakWall(p, k, gain, cfg = CONFIG) {
+  if (!p || !(gain > 0)) return {};
+  const cost = calcAbilityCost(p, k, cfg);
+  const delta = {};
+  for (const [ek, v] of Object.entries(cost)) delta[ek] = v * gain;
+  return addExp(p, delta, 1, cfg);
 }
 
 /** 上限に届いているか */
@@ -41,7 +55,7 @@ export const atCap = (p, k, cfg = CONFIG) => p.ab[k] >= capOf(p, k, cfg) - 1e-9;
 export function slotLuck(p, keys, bonus = 0, cfg = CONFIG) {
   const K = cfg.slot.luck, life = p.life;
   let room = 0;
-  for (const k of keys) room += Math.max(0, p.pot[k] - p.ab[k]); // 当たりやすさは本当の伸びしろまでの距離で
+  for (const k of keys) room += Math.max(0, cfg.ability.max - p.ab[k]); // 天井（100）までの距離
   room /= Math.max(1, keys.length);
   return (
     K.condition[life.condition] +
@@ -114,27 +128,22 @@ export function growthMultiplier(p, cfg = CONFIG) {
  * @param {number} mul 時期・居残り・特打などの倍率と、その能力への効きを掛けたもの
  */
 export function abilityGain(p, key, spin, mul, cfg = CONFIG) {
-  const S = cfg.slot;
-  // 伸びが鈍るのは本当の伸びしろの近くだけ。年齢でまだ開いていない上限は、そこで止めるだけ
   const room = capOf(p, key, cfg) - p.ab[key];
-  if (room <= 0) return spin.tier === "rainbow" ? S.atCapRainbow : 0;
-  let g = spin.value * mul * growthMultiplier(p, cfg) * forteGrowthMul(p, key, cfg);
-  if (p.pot[key] - p.ab[key] < S.nearCapRange) g *= S.nearCapMul;
-  // 上限は超えない（上限に届いたら、そこで止める）
+  if (room <= 0) return 0;
+  let g = spin.value * mul * growthMultiplier(p, cfg) * forteGrowthMul(p, key, cfg) * highValueMul(p.ab[key], cfg);
+  // 上限（100）は超えない
   return clamp(g, 0, room);
 }
 
 /**
  * 確定の伸びを計算する（能力はまだ変えない）
- * 上限に届いている場合は、虹の確率 × atCapRainbow を毎回足す（能力の最大値は超えない）
+ * 上限（100）に達している場合は 0
  */
 export function practiceGain(p, key, value, mul, rainbowProb, cfg = CONFIG) {
-  const S = cfg.slot;
   const maxRoom = Math.max(0, cfg.ability.max - p.ab[key]);
   if (maxRoom <= 1e-9) return 0;
   const room = capOf(p, key, cfg) - p.ab[key];
-  if (room <= 1e-9) return Math.min(maxRoom, rainbowProb * S.atCapRainbow);
-  let g = value * mul * growthMultiplier(p, cfg) * forteGrowthMul(p, key, cfg);
-  if (p.pot[key] - p.ab[key] < S.nearCapRange) g *= S.nearCapMul;
+  if (room <= 1e-9) return 0;
+  let g = value * mul * growthMultiplier(p, cfg) * forteGrowthMul(p, key, cfg) * highValueMul(p.ab[key], cfg);
   return clamp(g, 0, Math.min(room, maxRoom));
 }

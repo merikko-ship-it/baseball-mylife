@@ -100,13 +100,13 @@ export function renderUpgradeScreen(state) {
               <div class="up-row-main">
                 <div class="up-row-head">
                   <strong>${AB_LABELS[k] || k}</strong> ${forteTag}
-                  <span class="up-cap">上限 ${cap}</span>
+                  ${val >= cap ? `<span class="up-cap">最大です</span>` : ""}
                 </div>
                 <div class="up-row-val">${displayVal}</div>
                 <div class="up-cost-line">${fmtExpChips(cost, g.labels)}</div>
               </div>
               <button class="up-btn ${check.ok ? "is-ready" : ""}" data-up-ab="${k}" ${check.ok ? "" : "disabled"}>
-                ${val >= cap ? "上限" : "+1"}
+                ${val >= cap ? "最大" : "+1"}
               </button>
             </div>
           `;

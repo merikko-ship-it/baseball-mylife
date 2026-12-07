@@ -9,7 +9,7 @@ import { CONFIG, weeksPerYear } from "../src/core/config.js";
 import { weekInfo } from "../src/core/calendar.js";
 import { createLeague } from "../src/core/league/season.js";
 import { overall } from "../src/core/league/player.js";
-import { createHero, meanRoom } from "../src/core/hero/create.js";
+import { createHero } from "../src/core/hero/create.js";
 import { playWeek, availableActions, heroYearEnd, mateMatchForAction } from "../src/core/hero/week.js";
 import { heroKeys } from "../src/core/hero/abilities.js";
 import { skillList } from "../src/core/league/skills.js";
@@ -28,7 +28,6 @@ const SEED = opt("seed", "growth");
 const ROLE = opt("role", "f") === "p" ? "p" : "f";
 const MOUNTAIN_CAMP = args.includes("--mountain-camp");
 const MCAMP_NOTE = args.includes("--mcamp-note");
-const NEAR = Number(opt("near", 3)); // 伸びしろまでの残りの平均がこれ以下で「上限近く」
 const LAST_AGE = 36;
 const MAIN_OVR = 70; // 一軍の主力級の目安（レギュラーの平均は65前後）
 
@@ -85,7 +84,7 @@ function runCareer(L, rng, dc, pol, idx = 0) {
   const types = ROLE === "p" ? CONFIG.pitcherTypes : CONFIG.heroTypes;
   const p = createHero(L, rng, { role: ROLE, name: "試験", pos: rng.pick(CONFIG.positions), hand: "右投右打", type: rng.pick(types).id, draftClass: dc.id, age: rng.pick(dc.ages) });
   const startAge = p.age;
-  const rec = { gtype: p.gtype, startAge, startOvr: overall(p), years: [], nearAge: null, near5Age: null, mainAge: null, peakOvr: 0, peakAge: 0, injuries: 0, star: !!p.star, mcamp: { offers: 0, success: 0, ability: 0, skill: 0, injury: 0, down: 0 } };
+  const rec = { gtype: p.gtype, startAge, startOvr: overall(p), years: [], age80: null, age90: null, mainAge: null, peakOvr: 0, peakAge: 0, injuries: 0, star: !!p.star, mcamp: { offers: 0, success: 0, ability: 0, skill: 0, injury: 0, down: 0 } };
   const W = weeksPerYear();
   let year = 1;
   while (p.age <= LAST_AGE) {
@@ -116,8 +115,8 @@ function runCareer(L, rng, dc, pol, idx = 0) {
     }
     const ovr = overall(p);
     if (ovr > rec.peakOvr) { rec.peakOvr = ovr; rec.peakAge = p.age; }
-    if (rec.nearAge === null && meanRoom(p) <= NEAR) rec.nearAge = p.age;
-    if (rec.near5Age === null && meanRoom(p) <= 5) rec.near5Age = p.age;
+    if (rec.age80 === null && ovr >= 80) rec.age80 = p.age;
+    if (rec.age90 === null && ovr >= 90) rec.age90 = p.age;
     if (rec.mainAge === null && ovr >= MAIN_OVR) rec.mainAge = p.age;
     rec.years.push({ age: p.age, gain, ovr });
     heroYearEnd(p, rng);
@@ -139,13 +138,14 @@ const median = (a) => {
   const s = a.slice().sort((x, y) => x - y);
   return s[Math.floor(s.length / 2)];
 };
+const medStr = (a, digits = 0) => (a.length ? median(a).toFixed(digits) : "-");
 const pct = (x) => (x * 100).toFixed(1) + "%";
 
 const rng = Rng.fromSeed(SEED);
 const L = createLeague(rng);
 const pol = POLICIES[POLICY];
 const t0 = Date.now();
-console.log(`${ROLE === "p" ? "投手" : "野手"}・方針「${POLICY}」${MOUNTAIN_CAMP ? "（秘境の特訓毎回受け" + (MCAMP_NOTE ? "+ノート" : "") + "）" : ""}、各区分${N}人、「上限近く」＝伸びしろまでの残りの平均が${NEAR}以下`);
+console.log(`${ROLE === "p" ? "投手" : "野手"}・方針「${POLICY}」${MOUNTAIN_CAMP ? "（秘境の特訓毎回受け" + (MCAMP_NOTE ? "+ノート" : "") + "）" : ""}、各区分${N}人（天井100・高能力ブレーキ制）`);
 
 const all = [];
 for (const dc of CONFIG.draftClasses) {
@@ -154,28 +154,35 @@ for (const dc of CONFIG.draftClasses) {
   all.push(...recs.map((r) => ({ ...r, dc: dc.id })));
   const first = recs.map((r) => r.years[0].gain);
   const first3 = recs.map((r) => r.years.slice(0, 3).reduce((s, y) => s + y.gain, 0) / 3);
-  console.log(`\n■ ${dc.name}（${dc.ages.join("か")}歳・初期${dc.avg}・伸びしろ${dc.potential.join("〜")}）`);
+  console.log(`\n■ ${dc.name}（${dc.ages.join("か")}歳・初期${dc.avg}）`);
   const big = (t) => recs.filter((r) => r.peakOvr >= t).length / recs.length;
-  console.log(`  最高能力 80以上 ${pct(big(80))}・85以上 ${pct(big(85))}・90以上 ${pct(big(90))}（大器 ${pct(recs.filter((r) => r.star).length / recs.length)}、大器の最高 平均${mean(recs.filter((r) => r.star).map((r) => r.peakOvr)).toFixed(1)}・${median(recs.filter((r) => r.star).map((r) => r.peakAge))}歳）`);
+  const a80 = recs.filter((r) => r.age80 !== null).map((r) => r.age80);
+  const a90 = recs.filter((r) => r.age90 !== null).map((r) => r.age90);
+  console.log(`  最高能力中央 ${medStr(recs.map((r) => r.peakOvr), 1)}（${medStr(recs.map((r) => r.peakAge))}歳） / 80以上 ${pct(big(80))}（中央${medStr(a80)}歳）・90以上 ${pct(big(90))}（中央${medStr(a90)}歳）（大器 ${pct(recs.filter((r) => r.star).length / recs.length)}、大器の最高 平均${mean(recs.filter((r) => r.star).map((r) => r.peakOvr)).toFixed(1)}・${medStr(recs.filter((r) => r.star).map((r) => r.peakAge))}歳）`);
   console.log(`  1年目の伸び 合計${mean(first).toFixed(1)}（1項目${(mean(first) / (ROLE === "p" ? 5 : 6)).toFixed(1)}） / 最初の3年の平均 ${mean(first3).toFixed(1)} / ケガ 年${(mean(recs.map((r) => r.injuries / r.yearsPlayed))).toFixed(2)}回`);
   for (const gt of CONFIG.growthTypes) {
     const g = recs.filter((r) => r.gtype === gt);
     if (!g.length) continue;
-    const reached = g.filter((r) => r.nearAge !== null);
+    const g80 = g.filter((r) => r.age80 !== null);
+    const g90 = g.filter((r) => r.age90 !== null);
     const ovrAt = (age) => mean(g.map((r) => (r.years.find((y) => y.age === age) || {}).ovr).filter((x) => x !== undefined));
     console.log(
-      `  ${CONFIG.growthTypeNames[gt].padEnd(2, "　")} ${String(g.length).padStart(4)}人: 上限近く 中央${median(reached.map((r) => r.nearAge))}歳（届いた${pct(reached.length / g.length)}、残り5なら${median(g.filter((r) => r.near5Age !== null).map((r) => r.near5Age))}歳） 主力級${median(g.filter((r) => r.mainAge !== null).map((r) => r.mainAge))}歳 ` +
-      `/ 最高 ${mean(g.map((r) => r.peakOvr)).toFixed(1)}（${median(g.map((r) => r.peakAge))}歳） ` +
+      `  ${CONFIG.growthTypeNames[gt].padEnd(2, "　")} ${String(g.length).padStart(4)}人: 最高中央 ${medStr(g.map((r) => r.peakOvr), 1)}（${medStr(g.map((r) => r.peakAge))}歳） ` +
+      `/ 80以上 ${pct(g80.length / g.length)}（中央${medStr(g80.map((r) => r.age80))}歳） 90以上 ${pct(g90.length / g.length)}（中央${medStr(g90.map((r) => r.age90))}歳） ` +
+      `/ 主力級${medStr(g.filter((r) => r.mainAge !== null).map((r) => r.mainAge))}歳 ` +
       `/ 能力 22歳${ovrAt(22).toFixed(0)} 25歳${ovrAt(25).toFixed(0)} 28歳${ovrAt(28).toFixed(0)} 31歳${ovrAt(31).toFixed(0)} 34歳${ovrAt(34).toFixed(0)}`,
     );
   }
 }
 
-// 18歳で入団して、20代前半（24歳まで）で完成する選手の割合
-const hs = all.filter((r) => r.startAge === 18);
-const early = hs.filter((r) => r.nearAge !== null && r.nearAge <= 24);
-const early23 = hs.filter((r) => r.nearAge !== null && r.nearAge <= 23);
-console.log(`\n18歳入団で24歳までに上限近く：${pct(early.length / hs.length)}、23歳まで：${pct(early23.length / hs.length)}（目安は1〜2%。うち天才型 ${early.filter((r) => r.gtype === "genius").length}人）`);
+console.log(`\n■ 全区分合計（${all.length}人）: 最高中央 ${medStr(all.map((r) => r.peakOvr), 1)}（${medStr(all.map((r) => r.peakAge))}歳） / 80以上 ${pct(all.filter((r) => r.age80 !== null).length / all.length)}（中央${medStr(all.filter((r) => r.age80 !== null).map((r) => r.age80))}歳） / 90以上 ${pct(all.filter((r) => r.age90 !== null).length / all.length)}（中央${medStr(all.filter((r) => r.age90 !== null).map((r) => r.age90))}歳）`);
+for (const gt of CONFIG.growthTypes) {
+  const g = all.filter((r) => r.gtype === gt);
+  if (!g.length) continue;
+  const g80 = g.filter((r) => r.age80 !== null);
+  const g90 = g.filter((r) => r.age90 !== null);
+  console.log(`  ${CONFIG.growthTypeNames[gt].padEnd(2, "　")} ${String(g.length).padStart(4)}人: 最高中央 ${medStr(g.map((r) => r.peakOvr), 1)}（${medStr(g.map((r) => r.peakAge))}歳） / 80以上 ${pct(g80.length / g.length)}（中央${medStr(g80.map((r) => r.age80))}歳） / 90以上 ${pct(g90.length / g.length)}`);
+}
 const s = all.reduce((a, r) => { a.count += r.practice.count; a.great += r.practice.great; a.insight += r.practice.insight; a.teach += r.practice.teach || 0; a.skills += r.skills; return a; }, { count: 0, great: 0, insight: 0, teach: 0, skills: 0 });
 console.log(`練習：大成功 ${pct(s.great / s.count)} / ひらめき ${pct(s.insight / s.count)} / 伝授平均 ${(s.teach / all.length).toFixed(2)}個 / 特能平均 ${(s.skills / all.length).toFixed(2)}個（練習 年平均${(s.count / all.reduce((a, r) => a + r.yearsPlayed, 0)).toFixed(1)}回）`);
 if (MOUNTAIN_CAMP) {
