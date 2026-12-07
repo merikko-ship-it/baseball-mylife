@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
-import { CONFIG } from "../src/core/config.js";
+import { CONFIG, weeksPerYear } from "../src/core/config.js";
+import { phaseWeek } from "../src/core/calendar.js";
 import { newCareer, heroOf } from "../src/core/career.js";
 import { blankLine } from "../src/core/hero/trust.js";
 import { serialize, deserialize } from "../src/core/save.js";
@@ -233,31 +234,34 @@ export const tests = {
     const otherTeam = (p.teamId + 1) % 12;
 
     // 1. 日本一（自球団 / 他球団）
+    const postEnd = phaseWeek("postseason", -1);
+    const fallStart = phaseWeek("fallCamp", 0);
     G.L.post = { done: true, champion: p.teamId };
-    const myChamp = weeklyIssue(G, { week: 35, news: [] });
+    const myChamp = weeklyIssue(G, { week: postEnd, news: [] });
     equal(myChamp.art.kind, "champion");
     equal(myChamp.art.teamId, p.teamId);
 
     G.L.post = { done: true, champion: otherTeam };
-    const otherChamp = weeklyIssue(G, { week: 35, news: [] });
+    const otherChamp = weeklyIssue(G, { week: postEnd, news: [] });
     equal(otherChamp.art.kind, "mascot");
     equal(otherChamp.art.teamId, otherTeam);
     G.L.post = null;
 
     // 2. タイトル
-    const titleIss = weeklyIssue(G, { week: 36, news: [{ type: "title", text: "首位打者を獲得！" }] });
+    const titleIss = weeklyIssue(G, { week: fallStart, news: [{ type: "title", text: "首位打者を獲得！" }] });
     equal(titleIss.art.id, "allStar");
     equal(titleIss.art.poseId, "suit");
 
     // 3. 移籍
-    const tradeIss = weeklyIssue(G, { week: 15, news: [], paperTrade: { from: p.teamId, to: otherTeam } });
+    const tradeIss = weeklyIssue(G, { week: phaseWeek("seasonFirst", 4), news: [], paperTrade: { from: p.teamId, to: otherTeam } });
     equal(tradeIss.art.id, "draft");
     equal(tradeIss.art.poseId, "suit");
     equal(tradeIss.art.teamId, otherTeam);
 
     // 4. 国際大会（代表選出・優勝 / 選出外）
+    const intlW = phaseWeek(CONFIG.intl.phaseId, CONFIG.intl.weekInPhase);
     const intlSel = weeklyIssue(G, {
-      week: 7,
+      week: intlW,
       news: [],
       intl: { heroSelected: true, placement: "champion", wins: 5, losses: 0, ties: 0 },
     });
@@ -266,7 +270,7 @@ export const tests = {
     equal(intlSel.art.poseId, "nationalTeam");
 
     const intlOut = weeklyIssue(G, {
-      week: 7,
+      week: intlW,
       news: [],
       intl: { heroSelected: false, placement: "semi", wins: 3, losses: 1, ties: 0 },
     });
@@ -275,12 +279,12 @@ export const tests = {
     equal(intlOut.art.poseId, undefined);
 
     // 5. 覚醒
-    const awakenIss = weeklyIssue(G, { week: 18, news: [{ type: "awaken", text: "覚醒！ 急に伸びた" }] });
+    const awakenIss = weeklyIssue(G, { week: phaseWeek("seasonFirst", 7), news: [{ type: "awaken", text: "覚醒！ 急に伸びた" }] });
     equal(awakenIss.art.id, "allStar");
     equal(awakenIss.art.poseId, "awaken");
 
     // 6. キャプテン（weeklyIssue & captainIssue）
-    const capOn = weeklyIssue(G, { week: 5, news: [{ type: "captain", action: "appointed" }] });
+    const capOn = weeklyIssue(G, { week: phaseWeek("springCamp", -1), news: [{ type: "captain", action: "appointed" }] });
     equal(capOn.art.id, "managerRoom");
     equal(capOn.art.poseId, "captain");
 
@@ -289,38 +293,39 @@ export const tests = {
     equal(capOff.art.actor, "managerSad");
 
     // 7. スキャンダル
-    const scandalIss = weeklyIssue(G, { week: 19, news: [{ type: "scandal", text: "週刊誌に「深夜の密会」が載った" }] });
+    const scandalIss = weeklyIssue(G, { week: phaseWeek("interleague", 0), news: [{ type: "scandal", text: "週刊誌に「深夜の密会」が載った" }] });
     equal(scandalIss.art.id, "tabloidCover");
 
     // 8. 昇格・ケガ・二軍降格
-    const upIss = weeklyIssue(G, { week: 12, status: { from: "farm", to: "bench", reason: "一軍昇格！" }, news: [] });
+    const upIss = weeklyIssue(G, { week: phaseWeek("seasonFirst", 1), status: { from: "farm", to: "bench", reason: "一軍昇格！" }, news: [] });
     equal(upIss.art.kind, "game");
     equal(upIss.art.poseId, "batting");
 
-    const injIss = weeklyIssue(G, { week: 13, news: [{ type: "injury", text: "右肩痛（3週）" }] });
+    const injIss = weeklyIssue(G, { week: phaseWeek("seasonFirst", 2), news: [{ type: "injury", text: "右肩痛（3週）" }] });
     equal(injIss.art.id, "clinic");
     equal(injIss.art.poseId, "down");
     equal(injIss.art.expr, "injured");
 
-    const downIss = weeklyIssue(G, { week: 14, status: { from: "bench", to: "farm", reason: "二軍へ" }, news: [] });
+    const downIss = weeklyIssue(G, { week: phaseWeek("seasonFirst", 3), status: { from: "bench", to: "farm", reason: "二軍へ" }, news: [] });
     equal(downIss.art.id, "farmField");
     equal(downIss.art.expr, "sad");
 
     // 9. ライバル対決
-    const rivalHr = weeklyIssue(G, { week: 20, news: [{ type: "rival", big: "hr", text: "一発" }] });
+    const asW = phaseWeek("allStar", 0);
+    const rivalHr = weeklyIssue(G, { week: asW, news: [{ type: "rival", big: "hr", text: "一発" }] });
     equal(rivalHr.art.kind, "game");
     equal(rivalHr.art.poseId, "homerun");
 
     // 10. オールスター / 契約更改 / 球団話題
-    const asIss = weeklyIssue(G, { week: 20, news: [{ type: "allStar", text: "選ばれた" }] });
+    const asIss = weeklyIssue(G, { week: asW, news: [{ type: "allStar", text: "選ばれた" }] });
     equal(asIss.art.id, "allStar");
     equal(asIss.art.actor, "heroMascotWave");
 
-    const conIss = weeklyIssue(G, { week: 37, news: [{ type: "contract", text: "契約更改の時期" }] });
+    const conIss = weeklyIssue(G, { week: phaseWeek("fallCamp", -1), news: [{ type: "contract", text: "契約更改の時期" }] });
     equal(conIss.art.id, "officeRoom");
     equal(conIss.art.poseId, "suit");
 
-    const normIss = weeklyIssue(G, { week: 10, news: [] });
+    const normIss = weeklyIssue(G, { week: phaseWeek("seasonFirst", 0), news: [] });
     equal(normIss.art.kind, "mascot");
     equal(normIss.art.id, "allStar");
 
@@ -425,21 +430,22 @@ export const tests = {
   "全art種別と実在データ等のmascot欠損時でも16:9 SVGが安全に生成され球団名が入らない": () => {
     const G = newCareer("paper-art-render", HERO);
     const p = heroOf(G);
+    const lastW = weeksPerYear() - 1;
     const samples = [
-      { id: 1, year: 1, week: 10, art: { kind: "game", id: "allStar", poseId: "homerun", teamId: 0 } },
-      { id: 2, year: 1, week: 10, art: { kind: "game", id: "allStar", poseId: "batting", teamId: 1 } },
-      { id: 3, year: 1, week: 10, art: { kind: "game", id: "allStar", poseId: "pitching", teamId: 2, expr: "sad" } },
-      { id: 4, year: 1, week: 10, art: { kind: "mascot", id: "allStar", teamId: 3 } },
-      { id: 5, year: 1, week: 35, art: { kind: "champion", id: "allStar", teamId: 4 } },
-      { id: 6, year: 1, week: 12, art: { kind: "scene", id: "clinic", poseId: "down", teamId: 5, expr: "injured" } },
-      { id: 7, year: 1, week: 2, art: { kind: "scene", id: "managerRoom", poseId: "captain", teamId: 6 } },
-      { id: 8, year: 1, week: 40, art: { kind: "scene", id: "mountainCamp", variant: "success", teamId: 7 } },
-      { id: 9, year: 2, week: 7, art: { kind: "scene", id: "intlStadium", variant: "final", poseId: "nationalTeam", teamId: 8 } },
-      { id: 10, year: 1, week: 37, art: { kind: "scene", id: "officeRoom", poseId: "suit", teamId: 9 } },
-      { id: 11, year: 1, week: 19, art: { kind: "scene", id: "tabloidCover", teamId: 10 } },
-      { id: 12, year: 1, week: 20, art: { kind: "scene", id: "allStar", teamId: 11, actor: "heroMascotWave" } },
-      { id: 13, year: 1, week: 25, art: { kind: "scene", id: "chapel", teamId: 0 } },
-      { id: 14, year: 5, week: 40, art: { kind: "scene", id: "retireCeremony", variant: "batter", teamId: 0 } },
+      { id: 1, year: 1, week: phaseWeek("seasonFirst", 0), art: { kind: "game", id: "allStar", poseId: "homerun", teamId: 0 } },
+      { id: 2, year: 1, week: phaseWeek("seasonFirst", 0), art: { kind: "game", id: "allStar", poseId: "batting", teamId: 1 } },
+      { id: 3, year: 1, week: phaseWeek("seasonFirst", 0), art: { kind: "game", id: "allStar", poseId: "pitching", teamId: 2, expr: "sad" } },
+      { id: 4, year: 1, week: phaseWeek("seasonFirst", 0), art: { kind: "mascot", id: "allStar", teamId: 3 } },
+      { id: 5, year: 1, week: phaseWeek("postseason", -1), art: { kind: "champion", id: "allStar", teamId: 4 } },
+      { id: 6, year: 1, week: phaseWeek("seasonFirst", 1), art: { kind: "scene", id: "clinic", poseId: "down", teamId: 5, expr: "injured" } },
+      { id: 7, year: 1, week: phaseWeek("springCamp", 0), art: { kind: "scene", id: "managerRoom", poseId: "captain", teamId: 6 } },
+      { id: 8, year: 1, week: lastW, art: { kind: "scene", id: "mountainCamp", variant: "success", teamId: 7 } },
+      { id: 9, year: 2, week: phaseWeek(CONFIG.intl.phaseId, CONFIG.intl.weekInPhase), art: { kind: "scene", id: "intlStadium", variant: "final", poseId: "nationalTeam", teamId: 8 } },
+      { id: 10, year: 1, week: phaseWeek("fallCamp", -1), art: { kind: "scene", id: "officeRoom", poseId: "suit", teamId: 9 } },
+      { id: 11, year: 1, week: phaseWeek("interleague", 0), art: { kind: "scene", id: "tabloidCover", teamId: 10 } },
+      { id: 12, year: 1, week: phaseWeek("allStar", 0), art: { kind: "scene", id: "allStar", teamId: 11, actor: "heroMascotWave" } },
+      { id: 13, year: 1, week: phaseWeek("seasonSecond", 2), art: { kind: "scene", id: "chapel", teamId: 0 } },
+      { id: 14, year: 5, week: lastW, art: { kind: "scene", id: "retireCeremony", variant: "batter", teamId: 0 } },
     ];
     for (const iss of samples) {
       const html = paperArtView(iss, p, { asString: true, fast: true });

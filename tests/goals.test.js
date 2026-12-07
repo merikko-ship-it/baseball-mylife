@@ -1,4 +1,5 @@
 import { CONFIG } from "../src/core/config.js";
+import { phaseWeek } from "../src/core/calendar.js";
 import { newCareer, heroOf, advanceWeek } from "../src/core/career.js";
 import { makeGoal, goalProgress, goalsCleared } from "../src/core/hero/goals.js";
 import { evaluate } from "../src/core/hero/contract.js";
@@ -25,14 +26,14 @@ export const tests = {
     const G = newCareer("goal-flow", HERO);
     const p = heroOf(G);
     let issued = null;
-    while (!issued && G.week < 12) { const s = advanceWeek(G, { action: "rest" }); issued = s.news.find((n) => n.type === "goal"); }
+    while (!issued && G.week <= phaseWeek("exhibition", -1) + 1) { const s = advanceWeek(G, { action: "rest" }); issued = s.news.find((n) => n.type === "goal"); }
     ok(issued, "課題が出ていない");
     ok(p.life.goal && p.life.goal.half === "first", "課題がない");
     // 達成したことにする（一軍の課題にして、途中の昇格で先に判定されないように）
     Object.assign(p.life.goal, { kind: "games", target: 0, level: "active" });
     const money = p.life.money;
     let judged = null;
-    while (!judged && G.week < 21) { const s = advanceWeek(G, { action: "rest" }); judged = s.news.find((n) => n.type === "goal" && n.text.includes("達成")); }
+    while (!judged && G.week <= phaseWeek("interleague", -1) + 1) { const s = advanceWeek(G, { action: "rest" }); judged = s.news.find((n) => n.type === "goal" && n.text.includes("達成")); }
     ok(judged, "判定がない");
     ok(p.life.money > money, "賞金が入っていない");
     equal(goalsCleared(p, G.L.year), 1);

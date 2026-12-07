@@ -1,4 +1,5 @@
-import { CONFIG } from "../src/core/config.js";
+import { CONFIG, weeksPerYear } from "../src/core/config.js";
+import { phaseWeek } from "../src/core/calendar.js";
 import { newCareer, heroOf, advanceWeek } from "../src/core/career.js";
 import { runWeeks, pendingTodo, weeksLeftInPhase, batchTotals } from "../src/core/batch.js";
 import { ok, equal } from "./assert.js";
@@ -43,11 +44,13 @@ export const tests = {
     const t = batchTotals(G, res, before);
     ok(typeof t.trust === "number" && Array.isArray(t.news), "まとめがない");
     // 年の終わり
-    while (G.week < 38) advanceWeek(G, { action: "rest" });
+    while (G.week < weeksPerYear() - 3) advanceWeek(G, { action: "rest" });
     const p = heroOf(G);
     if (p.life.contract && !p.life.contract.done) p.life.contract.done = true;
     p.life.campChoice = null; p.life.meetOffer = null; p.life.winterOffer = false;
     const r2 = runWeeks(G, { action: "rest" }, 10);
     ok(r2.weeks.length <= 3, `年をまたいだ ${r2.weeks.length}`);
+    // オフの「時期の終わり」の週数確認
+    equal(weeksLeftInPhase(phaseWeek("offseason", 0)), CONFIG.calendar.find((c) => c.id === "offseason").weeks);
   },
 };

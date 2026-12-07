@@ -1,4 +1,5 @@
-import { CONFIG } from "../src/core/config.js";
+import { CONFIG, weeksPerYear } from "../src/core/config.js";
+import { phaseWeek } from "../src/core/calendar.js";
 import { newCareer, heroOf, advanceWeek } from "../src/core/career.js";
 import { evaluate } from "../src/core/hero/contract.js";
 import { serialize, deserialize } from "../src/core/save.js";
@@ -129,10 +130,11 @@ export const tests = {
     ensureLife(p);
   },
 
-  "自主トレ：秋季キャンプの終わりに選べるようになり、海外の施設は年明けの2週の伸びが上がり、終わりに選んだ能力が伸びる": () => {
+  "自主トレ：秋季キャンプの終わりに選べるようになり、海外の施設は年明けの自主トレの伸びが上がり、終わりに選んだ能力が伸びる": () => {
     const G = newCareer("life-camp", HERO);
     const p = heroOf(G);
-    toWeek(G, CONFIG.life.camp.openWeek);
+    const campOpen = phaseWeek("fallCamp", -1);
+    toWeek(G, campOpen);
     equal(campOptions(p)[0].ok, false);
     const s = advanceWeek(G, { action: "rest" });
     ok(s.news.some((n) => n.type === "camp"), "知らせがない");
@@ -142,19 +144,20 @@ export const tests = {
     toWeek(G, 0);
     ok(campGrowthMul(p, 0) > 1.2, "伸びの倍率が効いていない");
     const before = p.ab.contact;
-    advanceWeek(G, { action: "rest" });
-    const s2 = advanceWeek(G, { action: "rest" });
+    const selfWeeks = CONFIG.calendar.find((c) => c.id === "selfTraining").weeks;
+    let s2 = null;
+    for (let i = 0; i < selfWeeks; i++) s2 = advanceWeek(G, { action: "rest" });
     ok(s2.news.some((n) => n.text.includes("海外の最新施設")), "成果の知らせがない");
     ok(p.ab.contact > before, "能力が伸びていない");
     equal(p.life.camp, null);
-    equal(campGrowthMul(p, 2), 1);
+    equal(campGrowthMul(p, selfWeeks), 1);
   },
 
   "自主トレ：決めないまま年を越すと地元で。大物の誘いがない年は合同自主トレを選べない": () => {
     const G = newCareer("life-camp2", HERO);
     const p = heroOf(G);
     p.life.trust = 0;
-    toWeek(G, CONFIG.life.camp.openWeek + 1);
+    toWeek(G, phaseWeek("fallCamp", -1) + 1);
     p.life.trust = 0;
     if (!p.life.campChoice.star) equal(campOptions(p).find((x) => x.place.id === "star").ok, false);
     toWeek(G, 0);
@@ -170,9 +173,10 @@ export const tests = {
     ok(p.life.fans > f0 && p.life.image > i0, "上がっていない");
     equal(socialPoints(p), 1);
     // 野球教室はオフだけ（二軍の公式戦の週も）
-    ok(!availableActions(p, 3).find((x) => x.action.id === "clinic").ok, "キャンプ中に選べた");
-    toWeek(G, 38);
-    ok(clinicOk(p, 38), "オフに選べない");
+    ok(!availableActions(p, phaseWeek("springCamp", 0)).find((x) => x.action.id === "clinic").ok, "キャンプ中に選べた");
+    const offLast3 = weeksPerYear() - 3;
+    toWeek(G, offLast3);
+    ok(clinicOk(p, offLast3), "オフに選べない");
     advanceWeek(G, { action: "clinic" });
     advanceWeek(G, { action: "clinic" });
     equal(socialPoints(p), 3);

@@ -1,4 +1,5 @@
 import { CONFIG } from "../src/core/config.js";
+import { phaseWeek } from "../src/core/calendar.js";
 import { Rng } from "../src/core/rng.js";
 import { newCareer, heroOf, advanceWeek } from "../src/core/career.js";
 import { overall } from "../src/core/league/player.js";
@@ -200,7 +201,7 @@ export const tests = {
     p.age = 28;
     p.life.trust = 90;
     p.life.captainDeclinedYear = null;
-    G.week = 2; // springCamp 第1週
+    G.week = phaseWeek("springCamp", 0); // springCamp 第1週
     let seedIdx = 0;
     while (!pendingCaptainOffer(p)) {
       reviewSpringCampCaptains(G, CONFIG, Rng.fromSeed(`accept-${seedIdx++}`));
@@ -215,7 +216,7 @@ export const tests = {
 
     // 期限切れ：打診を放置して週を越すと見送りになる
     p.captain = null;
-    p.life.captainOffer = { pending: true, year: 2, week: 2 };
+    p.life.captainOffer = { pending: true, year: 2, week: phaseWeek("springCamp", 0) };
     const expNews = expireCaptainOffer(G, CONFIG);
     equal(expNews.length, 1);
     equal(pendingCaptainOffer(p), null);
@@ -245,7 +246,7 @@ export const tests = {
 
     // 再任後のトレード移籍でも外れ、旧球団に後任が立つ
     p.life.trust = 90;
-    p.life.captainOffer = { pending: true, year: 2, week: 2 };
+    p.life.captainOffer = { pending: true, year: 2, week: phaseWeek("springCamp", 0) };
     answerCaptainOffer(G, "accept");
     const oldTeam = p.teamId;
     const toTeam = (oldTeam + 1) % 6;

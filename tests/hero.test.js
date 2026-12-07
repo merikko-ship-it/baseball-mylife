@@ -1,6 +1,6 @@
 import { Rng } from "../src/core/rng.js";
 import { CONFIG, weeksPerYear } from "../src/core/config.js";
-import { weekInfo, leagueDaysForWeek, weekLabel } from "../src/core/calendar.js";
+import { weekInfo, leagueDaysForWeek, weekLabel, phaseWeek } from "../src/core/calendar.js";
 import { createLeague } from "../src/core/league/season.js";
 import { createHero } from "../src/core/hero/create.js";
 import { slotProbabilities, abilityGain, capOf, expectedSlotValue, greatChance, normalBaseValue, practiceGain, tierProbabilities } from "../src/core/hero/slot.js";
@@ -8,7 +8,7 @@ import { playWeek, availableActions, needsConfirm, heroYearEnd, expectedGain } f
 import { newCareer, heroOf } from "../src/core/career.js";
 import { ok, equal } from "./assert.js";
 
-const CAMP_WEEK = 2; // 春季キャンプの最初の週
+const CAMP_WEEK = phaseWeek("springCamp", 0); // 春季キャンプの最初の週
 const OFF_WEEK = 0;
 
 function newHero(seed = "hero", draftClass = "hs1") {
@@ -71,7 +71,7 @@ export const tests = {
     const r = playWeek(p, rng, { week: OFF_WEEK, action: "trainer", target: "power" });
     ok(r.equiv.power > 0 && r.cost >= 80, "伸びないかお金がかからない");
   },
-  "暦：41週で、週ごとに時期がわかる": () => {
+  "暦：50週で、週ごとに時期がわかる": () => {
     equal(weekInfo(0).phase.id, "selfTraining");
     equal(weekInfo(CAMP_WEEK).phase.id, "springCamp");
     ok(weekInfo(CAMP_WEEK).specialPractice);
@@ -307,7 +307,7 @@ export const tests = {
   "ウインターリーグと新球種：確定の練習値（大成功なら×3）がたまる": () => {
     const { rng, p } = newHero("winter-det");
     p.life.winter = { weeksLeft: 5, keys: ["contact", "speed"], score: 0 };
-    const r = playWeek(p, rng, { week: 36, action: "winter" });
+    const r = playWeek(p, rng, { week: phaseWeek("fallCamp", 0), action: "winter" });
     ok(r.winterValue > 0 && p.life.winter.score === r.winterValue, "ウインターリーグの手ごたえがたまらない");
     const { rng: rp, p: pit } = (() => {
       const r0 = Rng.fromSeed("pitch-det");

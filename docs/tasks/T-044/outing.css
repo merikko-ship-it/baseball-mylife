@@ -1,0 +1,54 @@
+/* === お出かけ・箱庭マップ画面（outing） === */
+.out-screen { max-width: 375px; margin: 0 auto; padding: 8px 10px 24px; color: #1e293b; font-size: 13px; position: relative; }
+.out-header { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; }
+.out-back { padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; font-size: 12px; }
+.out-title { display: flex; align-items: center; gap: 6px; font-size: 15px; }
+.out-place-badge { font-size: 10px; padding: 2px 6px; border-radius: 999px; background: #e0f2fe; color: #0369a1; font-weight: 700; }
+.out-pref-select { font-size: 11px; padding: 2px 4px; border-radius: 6px; border: 1px solid #94a3b8; }
+.out-money { font-weight: 700; font-size: 13px; color: #0f172a; }
+
+.out-fam-bar { display: flex; align-items: center; gap: 8px; font-size: 11px; margin-bottom: 6px; }
+.out-gauge { flex: 1; height: 8px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
+.out-gauge > div { height: 100%; background: #f59e0b; transition: width 0.25s; }
+.out-toast { background: #fef3c7; border: 1px solid #f59e0b; border-radius: 8px; padding: 6px 8px; margin-bottom: 6px; font-size: 12px; text-align: center; }
+
+.out-map-wrap { border: 2px solid #1e293b; border-radius: 12px; overflow: hidden; margin-bottom: 8px; background: #f8fafc; }
+.town-map-svg { display: block; width: 100%; height: auto; touch-action: manipulation; }
+
+.out-hint-card, .out-spot-card { background: #fff; border: 1px solid #cbd5e1; border-radius: 12px; padding: 10px 12px; }
+.out-spot-card.is-locked { background: #f8fafc; border-style: dashed; }
+.out-hint-card p { margin: 0 0 8px; text-align: center; color: #475569; font-size: 12px; }
+.out-quick-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.out-gourmet-cnt { font-size: 11px; color: #64748b; }
+
+.out-spot-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; font-size: 14px; }
+.out-cost { font-weight: 700; color: #d97706; }
+.out-spot-desc { margin: 0 0 6px; font-size: 12px; color: #475569; }
+.out-spot-meta { display: flex; flex-wrap: wrap; gap: 6px; font-size: 11px; color: #0f766e; margin-bottom: 8px; }
+.out-spot-meta .is-mark { color: #db2777; font-weight: 700; }
+.out-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.out-primary-btn { min-height: 42px; border: none; border-radius: 9px; background: #2563eb; color: #fff; font-weight: 700; font-size: 13px; }
+.out-sub-btn { min-height: 42px; border: 1px solid #cbd5e1; border-radius: 9px; background: #f8fafc; color: #1e293b; font-weight: 700; font-size: 12px; padding: 0 10px; }
+
+.out-modal { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); display: flex; align-items: flex-end; justify-content: center; z-index: 50; padding: 12px; }
+.out-modal-box { width: 100%; max-width: 355px; max-height: 75vh; overflow-y: auto; background: #fff; border-radius: 14px; padding: 12px; }
+.out-modal-box h4 { margin: 0 0 6px; font-size: 14px; }
+.out-modal-note { font-size: 11px; color: #64748b; margin: 0 0 8px; }
+.out-sec-lbl { font-size: 11px; font-weight: 700; color: #475569; margin: 8px 0 4px; }
+.out-list-btn { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px; text-align: left; padding: 8px 10px; margin-bottom: 5px; border: 1px solid #e2e8f0; border-radius: 9px; background: #f8fafc; }
+.out-list-btn:disabled { opacity: 0.45; }
+.out-list-btn small { display: block; font-size: 10px; color: #64748b; }
+.out-close-btn { width: 100%; min-height: 38px; margin-top: 6px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; font-weight: 700; }
+.out-give-row { border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px; margin-bottom: 6px; }
+.out-give-btns { display: flex; gap: 6px; margin-top: 6px; }
+.out-give-btns button { flex: 1; min-height: 32px; border: 1px solid #cbd5e1; border-radius: 6px; background: #f8fafc; font-size: 11px; font-weight: 700; }
+
+.out-result-card { background: #fff; border: 2px solid #1e293b; border-radius: 12px; padding: 12px; }
+.out-result-card h3 { margin: 0 0 8px; font-size: 15px; }
+.out-chat { background: #eff6ff; border-radius: 10px; padding: 8px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 6px; }
+.out-bubble { max-width: 85%; padding: 6px 9px; border-radius: 10px; font-size: 12px; }
+.out-bubble p { margin: 2px 0 0; }
+.out-bubble.is-me { align-self: flex-end; background: #86efac; }
+.out-bubble.is-npc { align-self: flex-start; background: #fff; border: 1px solid #cbd5e1; }
+.out-res-list { margin: 0 0 12px; padding-left: 18px; font-size: 12px; line-height: 1.6; }
+.out-res-list .is-unlock { color: #d97706; }

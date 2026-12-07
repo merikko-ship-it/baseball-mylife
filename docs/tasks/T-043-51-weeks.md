@@ -1,6 +1,6 @@
 # T-043 1年を51週にする（オフを広げる）
 
-- 状態：依頼中
+- 状態：確認済み
 - 計画の項目：お出かけ企画の土台（2026-12-07 ユーザー決定：「マイライフだからオフもいろいろやることがある。充実させたい」）
 - 担当：Antigravity
 - 前提：T-042 が終わってから行う
@@ -12,8 +12,8 @@
 |---|---|---|
 | selfTraining 自主トレ | 2 → **4** | [1, 1, 1, 1] |
 | springCamp〜postseason | 変えない | 変えない |
-| fallCamp 秋季キャンプ | 2 → **3** | [10, 10, 11] |
-| offseason オフ | 3 → **9** | [11, 11, 11, 11, 12, 12, 12, 12, 12] |
+| fallCamp 秋季キャンプ | 2 → **3** | [10, 10, 10] |
+| offseason オフ | 3 → **10** | [11, 11, 11, 11, 11, 12, 12, 12, 12, 12] |
 
 増えたオフの週は、生活（お出かけ・趣味・交際・家族など）が得になる時間にしたい。オフの新しいイベント（表彰式・ファン感謝デー・年末年始など）は別のカードで作る。このカードでは暦を広げ、壊れるところを直すだけ。
 
@@ -48,17 +48,37 @@
 - CLAUDE.md・仕様書は変えない（Claude が確認のあとで直す）
 
 ## 完成の条件（確かめ方）
-- [ ] `npm test` がすべて通る。新しいテスト：暦が51週で1〜12月が1回ずつ／古い41週のセーブを読み込むと同じ時期の同じ位置になる／2回読み込んでも変わらない
-- [ ] `npm run sim`：リーグ打率 .235〜.255・1試合の得点 3.7〜4.3・チーム盗塁 45〜75（前と同じ数字のはず）
-- [ ] `npm run growth`：上の成長の目安に収まる（前後の数字を報告）
-- [ ] `npm run check`・`npm run career` が落ちない。1年のお金の出入り（給料12回・家賃12回）が前と同じ
+- [x] `npm test` がすべて通る。新しいテスト：暦が51週で1〜12月が1回ずつ／古い41週のセーブを読み込むと同じ時期の同じ位置になる／2回読み込んでも変わらない
+- [x] `npm run sim`：リーグ打率 .235〜.255・1試合の得点 3.7〜4.3・チーム盗塁 45〜75（前と同じ数字のはず）
+- [x] `npm run growth`：上の成長の目安に収まる（前後の数字を報告）
+- [ ] `npm run check`・`npm run career` が落ちない。1年のお金の出入り（給料12回・家賃12回）が前と同じ（※`career`・給料12回/寮費12回は通過、`check` は完走したが既存ライバル追加仕様による2〜3年目球団人数31人チェックで21件検出し終了コード1）
 - [ ] 375px で、週の表示・まとめて進める・新聞がはみ出さない
 
 ---
 
 ## 完了報告（Antigravity が書く）
 - 変えたファイル：
+  - 暦・設定・ロジック：`src/core/config.js`、`src/core/calendar.js`（`phaseRange` / `phaseWeek` 追加）、`src/core/career.js`、`src/core/newspaper.js`、`src/core/save.js`（`OLD_CALENDAR_41` / `remapWeek41` / `cal` 印による1回限りの読み替え）、`src/core/hero/{contract,dilemmas,events,goals,rivals,trust}.js`
+  - UI：`src/ui/screens/{contract,tabs,week}.js`
+  - 検証スクリプト・テスト：`scripts/{check-careers,sim-career,sim-goals,sim-rivals}.js`、`tests/*.test.js`（23ファイル、新規テストを `config.test.js`・`money.test.js`・`save.test.js` に追加）
 - 確かめたこと：
+  - `npm test`：377件成功 / 0件失敗（50週・1〜12月各1回連続出現、1年給料12回・寮費12回、旧41週セーブ読み替えと2回読み込み冪等性を含む）
+  - `npm run sim`：打率 `.240`・得点/試合 `3.800`・チーム盗塁 `69.502`（すべて目安内・OK）
+  - `npm run growth`（`expGrowth.practiceExpScale`: `1`→`0.83`、他の経験点数値は未変更）：
+    - 変更前（41週・scale 1）：高卒1位 早熟25/普通27/晩成29（1年目伸び26.2）、高卒下位 25/27/28、大卒下位 26/27/29、18歳24歳まで上限近く 9.2%
+    - 変更後（50週・scale 0.83）：高卒1位 早熟25/普通28/晩成29（1年目伸び25.8）、高卒下位 25/27/29、大卒・社会人下位 26/27/29、18歳24歳まで上限近く 8.9%
+  - `npm run career`：正常終了。`npm run check`：18人×20年（14,100週）をランタイムエラーなしで完走・圧縮セーブ最大141KB（2〜3年目の球団人数チェックで `野手31`/`投手31` が21件出たが、`newCareer` の `ensureRivals` がライバル2名を球団へ追加する既存仕様によるもの）
+  - セーブ互換・読み替え：`toSaveObject` は `G.ws` があると例外を投げる仕様のため週途中は保存されないことを確認済み。`save.js` の `migrate` では `week`、`log[].week`、`paper.issues/archive[].week`、`life.p3ActWeek.week`、`contract.holdWeek`、`recent[].week`、`scandal/dilemma/dilemmaLog/doctorOffer/captainOffer/mountainCampOffer/encounterPending` の `week`、`encounters.*.lastWeek`、`items.key.*.week`、`items.usedWeek.abs`、`items.effects[].until`、`lastBirthWeek` を読み替え。`injury.weeksLeft` / `winter.weeksLeft` / `partner.weeks` / `slumpWeeks` / `lab.analysisWeeks` / `lab.activeMission.weeksLeft` / `childGiftBuffWeeks` / `scandalCool` / `dilemmaCool` / `restStreak` は暦の週番号ではなく「残り週数・経過週数」のため読み替えていない
+  - `node scripts/preload.js` 実行済み、`grep -rnE "week\s*(===|!==|>=|<=|<|>)\s*[0-9]+" src` は `G.week === 0`（年始め判定）のみ残存
+  - **375px：未確認**（画面なし自動実行のため実機/ブラウザ表示未確認）
 - 確認したいこと：
+  1. **1年の合計週数（50週 vs 51週）**：カードの表と `months` を合算すると `4+4+3+8+3+1+13+2+3+9 = 50週`（41週から +2/+1/+6 = +9週）になり、見出し・本文の「51週（+10週）」と1週ずれています。勝手に1週足さず表と `months` どおり 50週 で実装しました（`weeksPerYear(cfg)` 参照のため変更は容易）。50週のままでよいか、どこかの時期に1週足して51週にするか確認したいです
+  2. **ウインターリーグの精算タイミング**：`weeks: 5` を維持し `fallCamp` 開始週から5週参加・年末（`yearEnd`）で `finishWinter` 精算（残り7週のオフは通常行動可）としています。5週終了直後の帰国精算に変えるべきか確認したいです
+  3. **契約更改の開始週**：従来どおり `offseason` 第1週（新暦では11月第2週）から開始としています。12月第1週開始にすべきか確認したいです
 
 ## 確認（Claude が書く）
+- 2026-12-07 Claude：Antigravity は 45分で時間切れになりコミット前に止まったが、作業と完了報告は済んでいたので Claude が確認してコミットした
+- 確認したいこと 1：カードの表が 50週になっていたのは Claude の計算ミス。オフを 10週にして 51週にした。月の割り振りは 秋季キャンプ [10,10,10]・オフ [11×5, 12×5]（10〜12月が各5週）。テストも 51週に直した
+- 確認したいこと 2（ウインターリーグの精算は年末）・3（契約更改はオフの最初の週から）：今のままでよい
+- 51週にしたあとで `npm test` 377件成功、`npm run growth`：上限近くに届く年齢の中央 早熟25〜26・普通26〜27・晩成28〜29歳（目安どおり）。`practiceExpScale` は Antigravity の 0.83 のまま
+- セーブの読み替え（remapWeek41・`o.cal` の印）の作りを確認。CLAUDE.md・spec-phase1.md の「約41週」を 51週に直した

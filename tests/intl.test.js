@@ -1,4 +1,5 @@
 import { CONFIG } from "../src/core/config.js";
+import { phaseWeek } from "../src/core/calendar.js";
 import { Rng } from "../src/core/rng.js";
 import {
   newCareer, heroOf, startWeek, nextGame, finishWeek, advanceWeek, weekPlan,
@@ -32,11 +33,12 @@ function setHeroSuper(p) {
 
 function advanceToIntlWeek(G) {
   G.L.year = 2;
-  G.week = 7;
+  G.week = phaseWeek(CONFIG.intl.phaseId, CONFIG.intl.weekInPhase);
 }
 
 export const tests = {
-  "国際大会の開催年と週：2年目から4年ごと、3月のオープン戦第2週（週7）": () => {
+  "国際大会の開催年と週：2年目から4年ごと、3月のオープン戦第2週": () => {
+    const intlW = phaseWeek(CONFIG.intl.phaseId, CONFIG.intl.weekInPhase);
     equal(isIntlYear(1), false);
     equal(isIntlYear(2), true);
     equal(isIntlYear(3), false);
@@ -44,15 +46,15 @@ export const tests = {
     equal(isIntlYear(6), true);
     equal(isIntlYear(10), true);
 
-    equal(isIntlWeek(1, 7), false);
-    equal(isIntlWeek(2, 6), false);
-    equal(isIntlWeek(2, 7), true);
-    equal(isIntlWeek(2, 8), false);
-    equal(isIntlWeek(6, 7), true);
+    equal(isIntlWeek(1, intlW), false);
+    equal(isIntlWeek(2, intlW - 1), false);
+    equal(isIntlWeek(2, intlW), true);
+    equal(isIntlWeek(2, intlW + 1), false);
+    equal(isIntlWeek(6, intlW), true);
 
     const G = newCareer("intl-cal", HERO);
     G.L.year = 2;
-    G.week = 7;
+    G.week = intlW;
     const plan = weekPlan(G);
     equal(plan.intl, true);
     G.L.year = 3;
@@ -294,11 +296,12 @@ export const tests = {
     equal(ret.intl.records.length, 1);
 
     // まとめて進めるは国際大会週の手前で止まる
+    const intlW = phaseWeek(CONFIG.intl.phaseId, CONFIG.intl.weekInPhase);
     const G2 = newCareer("intl-batch", HERO);
     G2.L.year = 2;
-    G2.week = 5;
+    G2.week = intlW - 2;
     const b = runWeeks(G2, { action: "rest" }, 5);
-    equal(G2.week, 7);
+    equal(G2.week, intlW);
     ok(b.stop && b.stop.includes("国際大会"), `停止理由が違う: ${b.stop}`);
   },
 
@@ -316,7 +319,7 @@ export const tests = {
     ok(restored.L.players[restored.heroId].life.intl, "hero.life.intl が補完されていない");
 
     restored.L.year = 2;
-    restored.week = 7;
+    restored.week = phaseWeek(CONFIG.intl.phaseId, CONFIG.intl.weekInPhase);
     const sum = advanceWeek(restored, { action: "rest" });
     ok(sum.intl, "復元セーブで国際大会が進まない");
   },

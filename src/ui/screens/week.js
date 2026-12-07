@@ -12,7 +12,7 @@ import {
   createAwakenIntroOverlay,
   createInjuryFxOverlay,
 } from "../fx.js";
-import { CONFIG } from "../../core/config.js";
+import { CONFIG, weeksPerYear } from "../../core/config.js";
 import { weekLabel } from "../../core/calendar.js";
 import { heroOf, startWeek, nextGame, finishWeek, weekIsWatchable, chooseRetire } from "../../core/career.js";
 import { abilityName, formatExpText, rank, statusName, conditionName, team, teamShort, mascotName, mascotIcon, gameLine, batLine, shortLine, leagueName, f3, money, appeared, isPitchStats, actionIcon, titleIcon, itemIcon, CONDITION_ICON, STATUS_ICON, NEWS_ICON } from "../format.js";
@@ -716,7 +716,7 @@ export function yearEndScreen(app) {
         h("span", { class: "title-badge" }, titleIcon(name, 20, { teamId: p.teamId }), h("span", {}, name))))));
   }
   for (const n of y.news) {
-    const face = newsFace(G, p, n, y.year, 40);
+    const face = newsFace(G, p, n, y.year, weeksPerYear(CONFIG) - 1);
     const cls = (n.type === "danger" ? "banner red" : "banner") + " small" + (face ? " banner-avatar" : "");
     const msg = [`${NEWS_ICON[n.type] || "📣"} `, linkPlayerNames(n.text, G, { contextPlayers: [p] })];
     body.push(face

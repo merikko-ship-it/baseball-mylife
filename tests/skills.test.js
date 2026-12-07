@@ -2,7 +2,7 @@ import { Rng } from "../src/core/rng.js";
 import { CONFIG } from "../src/core/config.js";
 import { createLeague } from "../src/core/league/season.js";
 import { newMod, playGame } from "../src/core/league/game.js";
-import { monthForLeagueDay } from "../src/core/calendar.js";
+import { monthForLeagueDay, phaseWeek } from "../src/core/calendar.js";
 import { serialize, deserialize } from "../src/core/save.js";
 import { teamPlayers } from "../src/core/league/season.js";
 import {
@@ -1131,8 +1131,8 @@ export const tests = {
     ok(!meetingPending(G), "自主トレ中は未完了にならない");
     throwsErr(() => applyMeeting(G, ["tFreeSwing"]), "時期外でもエラーにならない");
 
-    // 春季キャンプ（week 2〜5）
-    G.week = 2;
+    // 春季キャンプ
+    G.week = phaseWeek("springCamp", 0);
     equal(meetingPhaseId(G), "springCamp");
     ok(canHoldMeeting(G), "春季キャンプ中は面談できる");
     ok(meetingPending(G), "春季キャンプ中は未完了になる");
@@ -1158,14 +1158,14 @@ export const tests = {
     equal(exclusivePartner("tFinesse"), "tPower");
 
     // オールスター・オフでも変更と解除ができる
-    G.week = 20;
+    G.week = phaseWeek("allStar", 0);
     equal(meetingPhaseId(G), "allStar");
     ok(canHoldMeeting(G) && !meetingPending(G));
     const r2 = applyMeeting(G, ["tWaitOut"]);
     ok(r2.changed);
     equal(tendencyList(p).map((x) => x.id).join(","), "tWaitOut");
 
-    G.week = 38;
+    G.week = phaseWeek("offseason", 0);
     equal(meetingPhaseId(G), "offseason");
     ok(canHoldMeeting(G) && !meetingPending(G));
     const r3 = applyMeeting(G, []);
@@ -1178,7 +1178,7 @@ export const tests = {
     const pitOpts = availableTendencies(pp);
     equal(pitOpts.length, 20);
     ok(pitOpts.every((d) => d.role === "p" || d.role === "both"));
-    Gp.week = 2;
+    Gp.week = phaseWeek("springCamp", 0);
     applyMeeting(Gp, ["tPower", "tLongLeash", "tSteady"]);
     equal(tendencyList(pp).map((x) => x.id).join(","), "tSteady,tPower,tLongLeash");
     throwsErr(() => applyMeeting(Gp, ["tFreeSwing"]), "投手が野手用を選べた");
@@ -1187,7 +1187,7 @@ export const tests = {
 
   "T-011：作戦の傾向はセーブ・復元でき、古いセーブ（tendencies 欄なし）も補われる": () => {
     const G = newCareer("t011-save", HERO);
-    G.week = 2;
+    G.week = phaseWeek("springCamp", 0);
     applyMeeting(G, ["tShortSwing", "tSafeRun"]);
     const restored = deserialize(serialize(G));
     const rp = heroOf(restored);

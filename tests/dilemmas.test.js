@@ -1,3 +1,4 @@
+import { CONFIG, weeksPerYear } from "../src/core/config.js";
 import { newCareer, heroOf, advanceWeek } from "../src/core/career.js";
 import { pendingDilemma, answerDilemma } from "../src/core/hero/dilemmas.js";
 import { pendingTodo } from "../src/core/batch.js";
@@ -6,7 +7,7 @@ import { ok, equal } from "./assert.js";
 const HERO = { name: "山田 太郎", pos: "遊撃手", hand: "右投右打", type: "power", draftClass: "col1" };
 
 /** 迷いが出るまで休養で進める */
-function untilDilemma(G, maxWeeks = 41 * 3) {
+function untilDilemma(G, maxWeeks = weeksPerYear() * 3) {
   for (let i = 0; i < maxWeeks; i++) {
     advanceWeek(G, { action: "rest" });
     const d = pendingDilemma(heroOf(G));

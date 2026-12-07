@@ -4,7 +4,8 @@
 //   node scripts/sim-career.js --role p          投手（第2弾）
 //   node scripts/sim-career.js --spend           お金を野球に効くもの（住まい・専属スタッフ・特注の道具）に使う（第2弾 2d）
 import { autoSpendExp } from "../src/core/hero/upgradeApply.js";
-import { CONFIG } from "../src/core/config.js";
+import { CONFIG, weeksPerYear } from "../src/core/config.js";
+import { weekInfo } from "../src/core/calendar.js";
 import { newCareer, advanceWeek, heroOf } from "../src/core/career.js";
 import { overall } from "../src/core/league/player.js";
 import { f3, innings } from "../src/core/league/stats.js";
@@ -74,12 +75,13 @@ function run(dc, i) {
   for (let y = 1; y <= YEARS; y++) {
     const weeksAt = { ikusei: 0, farm: 0, bench: 0, starter: 0, core: 0 };
     const labels = {};
-    for (let w = 0; w < 41; w++) {
+    for (let w = 0; w < weeksPerYear(); w++) {
       if (SPEND) spend(G, p);
       autoSpendExp(p); // フェーズ1：たまった経験点を使う
-      advanceWeek(G, choose(p, w, { specialPractice: w >= 2 && w <= 5 }));
+      const info = weekInfo(w);
+      advanceWeek(G, choose(p, w, info));
       const st = p.life.status;
-      if (w >= 9 && w <= 33) { weeksAt[st]++; const lb = statusLabel(p); labels[lb] = (labels[lb] || 0) + 1; } // 公式戦の週にどの立場だったか
+      if (info.games === "league" || info.games === "interleague" || info.games === "allStar") { weeksAt[st]++; const lb = statusLabel(p); labels[lb] = (labels[lb] || 0) + 1; } // 公式戦の週にどの立場だったか
       if (first[st] === undefined) first[st] = y;
     }
     const h = p.history[p.history.length - 1];

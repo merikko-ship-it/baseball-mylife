@@ -1,4 +1,4 @@
-import { CONFIG } from "../src/core/config.js";
+import { CONFIG, weeksPerYear } from "../src/core/config.js";
 import { newCareer, heroOf, advanceWeek, chooseRetire } from "../src/core/career.js";
 import { retirementCheck, honorTitle, canAskPosting } from "../src/core/hero/retire.js";
 import { blankBatting } from "../src/core/league/stats.js";
@@ -60,7 +60,7 @@ export const tests = {
 
   "引退すると通算成績と称号がまとまり、セーブにも残る": () => {
     const G = newCareer("ret5", HERO);
-    for (let i = 0; i < 41; i++) advanceWeek(G, { action: "rest" });
+    for (let i = 0; i < weeksPerYear(); i++) advanceWeek(G, { action: "rest" });
     const r = chooseRetire(G, "テスト", 23);
     ok(G.retired);
     equal(r.age, 23);

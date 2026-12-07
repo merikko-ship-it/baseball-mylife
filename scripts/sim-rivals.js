@@ -1,6 +1,7 @@
 // ライバル（第2弾 2b）の確かめ。主人公を自動プレイして、ライバルの育ち方・対決の数・タイトルを見る
 //   node scripts/sim-rivals.js --n 12 --years 10
-import { CONFIG } from "../src/core/config.js";
+import { CONFIG, weeksPerYear } from "../src/core/config.js";
+import { phaseWeek } from "../src/core/calendar.js";
 import { newCareer, advanceWeek, heroOf } from "../src/core/career.js";
 import { heroKeys } from "../src/core/hero/abilities.js";
 import { overall } from "../src/core/league/player.js";
@@ -18,10 +19,11 @@ for (const dc of CONFIG.draftClasses) {
     const p = heroOf(G);
     for (let y = 0; y < YEARS && !G.retired; y++) {
       let lastPA = p.life.rivals.list[0].h2h.pa;
-      for (let w = 0; w < 41 && !G.retired; w++) {
+      const evalWeek = phaseWeek("seasonSecond", -1);
+      for (let w = 0; w < weeksPerYear() && !G.retired; w++) {
         const L = p.life;
         const k = heroKeys(p).slice().sort((a, b) => p.ab[a] - p.ab[b])[0];
-        if (w === 33) {
+        if (w === evalWeek) {
           const R = byYear[y];
           R.hero.push(overall(p));
           for (const r of p.life.rivals.list) { const x = G.L.players[r.id]; if (x) { R[r.kind].push(overall(x)); if (r.kind === "duel" && x.level === "active") R.rivalActive++; } }

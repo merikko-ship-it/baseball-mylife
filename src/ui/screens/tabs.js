@@ -1,7 +1,7 @@
 // 下タブの画面：成績・できごと・設定
 import { h, button, card, meter, confirmDialog, alertDialog } from "../dom.js";
 import { playSfx, setSfxEnabled } from "../sfx.js";
-import { CONFIG } from "../../core/config.js";
+import { CONFIG, weeksPerYear } from "../../core/config.js";
 import { weekLabel } from "../../core/calendar.js";
 import { heroOf } from "../../core/career.js";
 import { standings, leaders, CATEGORIES } from "../../core/league/season.js";
@@ -265,7 +265,7 @@ export function statsScreen(app, params) {
 
 /** 号の日付を短く：今年なら「8月第1週」、前の年なら「2年目8月」 */
 function shortDate(G, x) {
-  const l = weekLabel(x.year, Math.min(x.week, 40));
+  const l = weekLabel(x.year, Math.min(x.week, weeksPerYear(CONFIG) - 1));
   const m = /^(\d+)年目 (\d+)月 第(\d+)週$/.exec(l);
   if (!m) return l;
   return x.year === G.L.year ? `${m[2]}月第${m[3]}週` : `${m[1]}年目${m[2]}月`;
@@ -291,7 +291,7 @@ function issueFront(G, x, fast = false) {
   const contextPlayers = paperContextPlayers(G);
   return [
     h("section", { class: "paper" },
-      h("div", { class: "paper-mast" }, h("span", { class: "paper-name" }, PAPER_NAME), h("span", { class: "paper-date" }, `${weekLabel(x.year, Math.min(x.week, 40))}${x.kind === "weekly" ? "・週末号" : ""}`)),
+      h("div", { class: "paper-mast" }, h("span", { class: "paper-name" }, PAPER_NAME), h("span", { class: "paper-date" }, `${weekLabel(x.year, Math.min(x.week, weeksPerYear(CONFIG) - 1))}${x.kind === "weekly" ? "・週末号" : ""}`)),
       // 見出しは空白で区切った語句ごとに改行する（「首位シ／トラス」のように名前の途中で切れないように）
       // いちばん長い語句が1行に収まるように、文字を小さくする（全角1文字＝1em として、紙面の幅から決める）
       (() => {
@@ -368,7 +368,7 @@ export function newsScreen(app, params) {
     const page = Math.min(params.page || 0, pages - 1);
     const contextPlayers = paperContextPlayers(G);
     body.push(card(null, log.length
-      ? log.slice(page * PER, page * PER + PER).map((n) => h("div", { class: "news-item" }, h("div", { class: "when" }, weekLabel(n.year, Math.min(n.week, 40))), `${NEWS_ICON[n.type] || ""} `, linkPlayerNames(n.text, G, { contextPlayers })))
+      ? log.slice(page * PER, page * PER + PER).map((n) => h("div", { class: "news-item" }, h("div", { class: "when" }, weekLabel(n.year, Math.min(n.week, weeksPerYear(CONFIG) - 1))), `${NEWS_ICON[n.type] || ""} `, linkPlayerNames(n.text, G, { contextPlayers })))
       : h("p", { class: "muted" }, "まだ何もありません")));
     if (pages > 1) body.push(h("div", { class: "btn-row" },
       button("← 新しい", () => go({ page: page - 1 }), "btn small secondary", { disabled: page === 0 }),

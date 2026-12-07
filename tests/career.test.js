@@ -1,15 +1,15 @@
 import { Rng } from "../src/core/rng.js";
-import { CONFIG } from "../src/core/config.js";
+import { CONFIG, weeksPerYear } from "../src/core/config.js";
 import { createLeague, teamPlayers } from "../src/core/league/season.js";
 import { buildLineup, DH } from "../src/core/league/lineup.js";
 import { playGame } from "../src/core/league/game.js";
 import { newCareer, heroOf, startWeek, nextGame, finishWeek, advanceWeek, weekPlan } from "../src/core/career.js";
 import { reviewStatus, weeklyTrust, blankLine } from "../src/core/hero/trust.js";
-import { weekInfo } from "../src/core/calendar.js";
+import { weekInfo, phaseWeek } from "../src/core/calendar.js";
 import { ok, equal } from "./assert.js";
 
 const HERO = { name: "山田 太郎", pos: "遊撃手", hand: "右投右打", type: "contact", draftClass: "col1" };
-const SEASON_WEEK = 12; // 公式戦 前半
+const SEASON_WEEK = phaseWeek("seasonFirst", 1); // 公式戦 前半
 
 function toWeek(G, week) {
   while (G.week < week) advanceWeek(G, { action: "rest" });
@@ -88,7 +88,7 @@ export const tests = {
     const p = heroOf(G);
     const age = p.age;
     let yearEnd = null;
-    for (let w = 0; w < 41; w++) {
+    for (let w = 0; w < weeksPerYear(); w++) {
       const s = advanceWeek(G, p.life.fatigue > 60 || p.life.injury ? { action: "rest" } : { action: "batting" });
       if (s.yearEnd) yearEnd = s;
     }
@@ -165,7 +165,7 @@ export const tests = {
     const p = heroOf(G);
     equal(p.life.status, "ikusei");
     ok(p.ikusei);
-    toWeek(G, 6);
+    toWeek(G, phaseWeek("exhibition", 0));
     equal(weekPlan(G).games, 0, "育成なのにオープン戦がある");
   },
 

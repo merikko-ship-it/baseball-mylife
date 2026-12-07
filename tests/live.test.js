@@ -1,5 +1,6 @@
 import { Rng } from "../src/core/rng.js";
 import { CONFIG } from "../src/core/config.js";
+import { phaseWeek } from "../src/core/calendar.js";
 import { newCareer, heroOf, startWeek, nextGame, beginGame, stepGame, finishWeek, advanceWeek, weekIsWatchable } from "../src/core/career.js";
 import { serialize, deserialize } from "../src/core/save.js";
 import { createLeague, teamPlayers } from "../src/core/league/season.js";
@@ -13,7 +14,7 @@ const HERO = { name: "山田 太郎", pos: "遊撃手", hand: "右投右打", ty
 function inSeason(seed) {
   const G = newCareer(seed, HERO);
   const p = heroOf(G);
-  while (G.week < 12) advanceWeek(G, { action: "rest" });
+  while (G.week < phaseWeek("seasonFirst", 1)) advanceWeek(G, { action: "rest" });
   p.life.status = "core"; p.level = "active"; p.life.injury = null; p.injured = false;
   return G;
 }

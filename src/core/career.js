@@ -3,7 +3,7 @@
 //        → finishWeek（信頼度・起用の見直し・週を進める）
 import { CONFIG, weeksPerYear } from "./config.js";
 import { Rng } from "./rng.js";
-import { weekInfo, leagueDaysForWeek } from "./calendar.js";
+import { weekInfo, leagueDaysForWeek, phaseWeek } from "./calendar.js";
 import {
   createLeague, playDayIter, weeklyRosterMoves, closeRegularSeason, startPostseason, playPostseasonGame,
   playAllStar, offseason, teamPlayers, summarize,
@@ -19,7 +19,7 @@ import { practiceWeek, finishHeroWeek, heroYearEnd, expectedGain, expectedExp, m
 import { matesCandidates } from "./hero/mates.js";
 import { initTrust, weeklyTrust, reviewStatus, recordWeek, blankLine, blankPitchLine, tallyPA, decidePitchRole } from "./hero/trust.js";
 import { ensureMentor, weeklyEvents, finishWinter, lastLesson } from "./hero/events.js";
-import { openContract, closeContract } from "./hero/contract.js";
+import { openContract, closeContract, contractStartWeek } from "./hero/contract.js";
 import { gameIssue, weeklyIssue, archiveSeason, milestonesCrossed, pitchMilestonesCrossed } from "./newspaper.js";
 import { addShard } from "./hero/upgrade.js";
 
@@ -270,7 +270,9 @@ export function startWeek(G, choice, cfg = CONFIG) {
   ensureMentor(G, cfg);
   ensureRivals(G, cfg); // 古いセーブでもここで2人を作る
   // ウインターリーグの話に答えないまま始まりの週が来たら、見送ったことにする
-  if (p.life.winterOffer && G.week >= cfg.events.winter.startWeek) p.life.winterOffer = false;
+  const W = cfg.events.winter;
+  const winterStart = W.startPhase ? phaseWeek(W.startPhase, W.startWeekInPhase ?? 0, cfg) : W.startWeek;
+  if (p.life.winterOffer && G.week >= winterStart) p.life.winterOffer = false;
   const resolved = choice && choice.mode === "mates" && !choice.mate && choice.mateId != null
     ? { ...choice, mate: G.L.players[choice.mateId] || null }
     : choice;
@@ -626,7 +628,7 @@ export function finishWeek(G, cfg = CONFIG) {
   const ev = weeklyEvents(G, rep, ws.perf, info, rng, cfg);
   news.push(...ev.news);
   // 契約更改の時期（次の週から交渉できる）
-  if (G.week === cfg.contract.week - 1) {
+  if (G.week === contractStartWeek(cfg) - 1) {
     const c = openContract(G, cfg);
     news.push({
       type: "contract",
@@ -642,7 +644,9 @@ export function finishWeek(G, cfg = CONFIG) {
   news.push(...weeklyDilemma(G, info, cfg)); // 迷うできごと（損得が両方ある選択）
   // 自主トレの終わり（海外の施設・大物の教え）と、秋季キャンプの終わり（来年の自主トレ先を選べるように）
   if (info.phase.id === "selfTraining" && info.weekInPhase === info.phase.weeks - 1) news.push(...finishCamp(G, rng, cfg));
-  if (G.week === cfg.life.camp.openWeek) news.push(...openCampChoice(G, cfg));
+  const campCfg = cfg.life.camp;
+  const campOpenWeek = campCfg.openPhase ? phaseWeek(campCfg.openPhase, campCfg.openWeekInPhase ?? -1, cfg) : campCfg.openWeek;
+  if (G.week === campOpenWeek) news.push(...openCampChoice(G, cfg));
   // ファン：出た試合の数で増える
   let activeG = 0, farmG = 0;
   for (const g of ws.games) { if (g.level === "active" || g.level === "post") activeG += g.heroLine ? g.heroLine.games || 0 : 0; else if (g.level === "farm") farmG += g.heroLine ? g.heroLine.games || 0 : 0; }
@@ -678,7 +682,7 @@ export function finishWeek(G, cfg = CONFIG) {
   G.week++;
   if (G.week >= weeksPerYear(cfg)) {
     summary.yearEnd = yearEnd(G, cfg);
-    for (const n of summary.yearEnd.news) G.log.push({ year: summary.yearEnd.year, week: 40, ...n });
+    for (const n of summary.yearEnd.news) G.log.push({ year: summary.yearEnd.year, week: weeksPerYear(cfg) - 1, ...n });
   }
   return summary;
 }

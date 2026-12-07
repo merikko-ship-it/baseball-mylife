@@ -1,6 +1,7 @@
 // 一気に伸びるイベント：コーチの一言、先輩（ベテラン）の指導、覚醒、ウインターリーグ
 // どれも伸びしろの上限は超えない（覚醒だけ例外で、上限そのものも上がる）
 import { CONFIG } from "../config.js";
+import { phaseWeek } from "../calendar.js";
 import { overall, clamp } from "../league/player.js";
 import { teamPlayers } from "../league/season.js";
 import { skillDef, grade, has, forRole, pickRivalTeam } from "../league/skills.js";
@@ -157,7 +158,8 @@ export function weeklyEvents(G, rep, perf, info, rng, cfg = CONFIG) {
       news.push({ type: "coach", text: `コーチ「${abilityName(k, cfg)}${t}」` });
     }
   }
-  if (!life.typeRevealed && L.year >= E.coach.revealYear && G.week >= E.coach.revealWeek) {
+  const revealWeek = E.coach.revealPhase ? phaseWeek(E.coach.revealPhase, E.coach.revealWeekInPhase ?? 0, cfg) : E.coach.revealWeek;
+  if (!life.typeRevealed && L.year >= E.coach.revealYear && G.week >= revealWeek) {
     life.typeRevealed = true;
     const T = {
       early: "君は若いうちにぐんと伸びるタイプだ。今のうちに鍛えておけ",
@@ -217,7 +219,8 @@ export function weeklyEvents(G, rep, perf, info, rng, cfg = CONFIG) {
 
   // ---- ウインターリーグの声がかかる ----
   const W = E.winter;
-  if (G.week === W.offerWeek && p.age <= W.maxAge && life.status !== "core" && life.status !== "ikusei" && rng.chance(W.offerChance)) {
+  const offerWeek = W.offerPhase ? phaseWeek(W.offerPhase, W.offerWeekInPhase ?? -1, cfg) : W.offerWeek;
+  if (G.week === offerWeek && p.age <= W.maxAge && life.status !== "core" && life.status !== "ikusei" && rng.chance(W.offerChance)) {
     life.winterOffer = true;
     news.push({ type: "winter", text: "球団から、海外のウインターリーグに行かないかと声がかかった" });
   }

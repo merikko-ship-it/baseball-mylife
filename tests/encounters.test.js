@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { CONFIG } from "../src/core/config.js";
 import { Rng } from "../src/core/rng.js";
-import { weekInfo } from "../src/core/calendar.js";
+import { weekInfo, phaseWeek } from "../src/core/calendar.js";
 import { newCareer, heroOf } from "../src/core/career.js";
 import {
   resolveEncounterProfile,
@@ -207,18 +207,21 @@ export const tests = {
     const Gg = newCareer(goodSeed, HERO);
     const pg = heroOf(Gg);
     pg.life.money = 300;
-    const wMeet = weeklyEncounters(Gg, weekInfo(10), Rng.fromSeed("m1"), CONFIG, { defs, year: 1, week: 10 });
+    const s0 = phaseWeek("seasonFirst", 0);
+    const s2 = phaseWeek("seasonFirst", 2);
+    const off0 = phaseWeek("offseason", 0);
+    const wMeet = weeklyEncounters(Gg, weekInfo(s0), Rng.fromSeed("m1"), CONFIG, { defs, year: 1, week: s0 });
     equal(wMeet.pending.stage, "meet");
     answerEncounter(Gg, "polite", Rng.fromSeed("a1"), CONFIG, defs);
     equal(pg.life.encounters.testBroker.met, true);
     equal(pg.life.encounters.testBroker.regard, 2);
 
-    const wChat = weeklyEncounters(Gg, weekInfo(12), Rng.fromSeed("c1"), CONFIG, { defs, year: 1, week: 12 });
+    const wChat = weeklyEncounters(Gg, weekInfo(s2), Rng.fromSeed("c1"), CONFIG, { defs, year: 1, week: s2 });
     equal(wChat.pending.stage, "chat");
     answerEncounter(Gg, "talk", Rng.fromSeed("a2"), CONFIG, defs);
     equal(pg.life.encounters.testBroker.chats, 1);
 
-    const wMain = weeklyEncounters(Gg, weekInfo(38), Rng.fromSeed("o1"), CONFIG, { defs, year: 1, week: 38 });
+    const wMain = weeklyEncounters(Gg, weekInfo(off0), Rng.fromSeed("o1"), CONFIG, { defs, year: 1, week: off0 });
     equal(wMain.pending.stage, "main");
     const rGood = answerEncounter(Gg, "accept", Rng.fromSeed("a3"), CONFIG, defs);
     equal(rGood.outcome.kind, "goodSuccess");
@@ -229,12 +232,12 @@ export const tests = {
     const Gb1 = newCareer(badSeed, HERO);
     const pb1 = heroOf(Gb1);
     pb1.life.money = 300;
-    weeklyEncounters(Gb1, weekInfo(10), Rng.fromSeed("bm1"), CONFIG, { defs, year: 1, week: 10 });
+    weeklyEncounters(Gb1, weekInfo(s0), Rng.fromSeed("bm1"), CONFIG, { defs, year: 1, week: s0 });
     answerEncounter(Gb1, "polite", Rng.fromSeed("ba1"), CONFIG, defs);
-    weeklyEncounters(Gb1, weekInfo(12), Rng.fromSeed("bc1"), CONFIG, { defs, year: 1, week: 12 });
+    weeklyEncounters(Gb1, weekInfo(s2), Rng.fromSeed("bc1"), CONFIG, { defs, year: 1, week: s2 });
     answerEncounter(Gb1, "talk", Rng.fromSeed("ba2"), CONFIG, defs);
     const mBefore = pb1.life.money;
-    weeklyEncounters(Gb1, weekInfo(38), Rng.fromSeed("bo1"), CONFIG, { defs, year: 1, week: 38 });
+    weeklyEncounters(Gb1, weekInfo(off0), Rng.fromSeed("bo1"), CONFIG, { defs, year: 1, week: off0 });
     const rBad = answerEncounter(Gb1, "accept", Rng.fromSeed("ba3"), CONFIG, defs);
     equal(rBad.outcome.kind, "badResult");
     equal(pb1.life.money, mBefore - 150);
@@ -243,12 +246,12 @@ export const tests = {
     const Gb2 = newCareer(badSeed, HERO);
     const pb2 = heroOf(Gb2);
     pb2.life.money = 300;
-    weeklyEncounters(Gb2, weekInfo(10), Rng.fromSeed("bm2"), CONFIG, { defs, year: 1, week: 10 });
+    weeklyEncounters(Gb2, weekInfo(s0), Rng.fromSeed("bm2"), CONFIG, { defs, year: 1, week: s0 });
     answerEncounter(Gb2, "blunt", Rng.fromSeed("ba4"), CONFIG, defs);
-    weeklyEncounters(Gb2, weekInfo(12), Rng.fromSeed("bc2"), CONFIG, { defs, year: 1, week: 12 });
+    weeklyEncounters(Gb2, weekInfo(s2), Rng.fromSeed("bc2"), CONFIG, { defs, year: 1, week: s2 });
     answerEncounter(Gb2, "short", Rng.fromSeed("ba5"), CONFIG, defs);
     const mSafe = pb2.life.money;
-    weeklyEncounters(Gb2, weekInfo(38), Rng.fromSeed("bo2"), CONFIG, { defs, year: 1, week: 38 });
+    weeklyEncounters(Gb2, weekInfo(off0), Rng.fromSeed("bo2"), CONFIG, { defs, year: 1, week: off0 });
     const rDec = answerEncounter(Gb2, "decline", Rng.fromSeed("ba6"), CONFIG, defs);
     equal(rDec.outcome.kind, "declined");
     equal(rDec.outcome.avoidedLoss, true);
@@ -295,8 +298,14 @@ export const tests = {
     const G = newCareer("enc-limit", HERO);
     const p = heroOf(G);
 
+    const w0 = phaseWeek("seasonFirst", 0);
+    const w1 = phaseWeek("seasonFirst", 1);
+    const w2 = phaseWeek("seasonFirst", 2);
+    const w3 = phaseWeek("seasonFirst", 3);
+    const w4 = phaseWeek("seasonFirst", 4);
+
     // 1人目と出会う
-    const r1 = weeklyEncounters(G, weekInfo(10), Rng.fromSeed("l1"), CONFIG, { defs, year: 1, week: 10 });
+    const r1 = weeklyEncounters(G, weekInfo(w0), Rng.fromSeed("l1"), CONFIG, { defs, year: 1, week: w0 });
     equal(r1.pending.id, "char1");
     answerEncounter(G, "polite", Rng.fromSeed("la1"), CONFIG, defs);
     equal(activeEncounterCount(p), 1);
@@ -304,31 +313,32 @@ export const tests = {
 
     // 2人目と出会う（char1 は chats:0 なので同じ週番号でなければ meet チェックに進み、char2 と出会う）
     // char1 の chat を先に済ませてから char2 と出会う
-    weeklyEncounters(G, weekInfo(11), Rng.fromSeed("l1c"), CONFIG, { defs, year: 1, week: 11 });
+    weeklyEncounters(G, weekInfo(w1), Rng.fromSeed("l1c"), CONFIG, { defs, year: 1, week: w1 });
     answerEncounter(G, "talk", Rng.fromSeed("la1c"), CONFIG, defs);
 
-    const r2 = weeklyEncounters(G, weekInfo(12), Rng.fromSeed("l2"), CONFIG, { defs, year: 1, week: 12 });
+    const r2 = weeklyEncounters(G, weekInfo(w2), Rng.fromSeed("l2"), CONFIG, { defs, year: 1, week: w2 });
     equal(r2.pending.id, "char2");
     answerEncounter(G, "polite", Rng.fromSeed("la2"), CONFIG, defs);
     equal(activeEncounterCount(p), 2);
     equal(newEncountersInYear(p, 1), 2);
 
     // char2 の chat を済ませる
-    weeklyEncounters(G, weekInfo(13), Rng.fromSeed("l2c"), CONFIG, { defs, year: 1, week: 13 });
+    weeklyEncounters(G, weekInfo(w3), Rng.fromSeed("l2c"), CONFIG, { defs, year: 1, week: w3 });
     answerEncounter(G, "talk", Rng.fromSeed("la2c"), CONFIG, defs);
 
     // 3人目は同時進行2人上限＆年2人上限のため始まらない
-    const r3 = weeklyEncounters(G, weekInfo(14), Rng.fromSeed("l3"), CONFIG, { defs, year: 1, week: 14 });
+    const r3 = weeklyEncounters(G, weekInfo(w4), Rng.fromSeed("l3"), CONFIG, { defs, year: 1, week: w4 });
     equal(r3.pending, null);
     equal(activeEncounterCount(p), 2);
 
     // オフで1人目を完了（done: true）にする
-    weeklyEncounters(G, weekInfo(38), Rng.fromSeed("l1m"), CONFIG, { defs, year: 1, week: 38 });
+    const off0d = phaseWeek("offseason", 0);
+    weeklyEncounters(G, weekInfo(off0d), Rng.fromSeed("l1m"), CONFIG, { defs, year: 1, week: off0d });
     answerEncounter(G, "decline", Rng.fromSeed("la1m"), CONFIG, defs);
     equal(activeEncounterCount(p), 1);
 
     // 翌年（year: 2）なら年上限もリセットされ、同時進行1人なので3人目と出会える
-    const rNext = weeklyEncounters(G, weekInfo(10), Rng.fromSeed("l3-y2"), CONFIG, { defs, year: 2, week: 10 });
+    const rNext = weeklyEncounters(G, weekInfo(w0), Rng.fromSeed("l3-y2"), CONFIG, { defs, year: 2, week: w0 });
     equal(rNext.pending.id, "char3");
 
     // 期限切れ処理で encounterPending が安全に消える

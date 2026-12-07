@@ -3,7 +3,7 @@
 //   node scripts/check-careers.js              各区分3人 × 20年
 //   node scripts/check-careers.js --n 1 --years 5
 import { autoSpendExp } from "../src/core/hero/upgradeApply.js";
-import { CONFIG } from "../src/core/config.js";
+import { CONFIG, weeksPerYear } from "../src/core/config.js";
 import { Rng } from "../src/core/rng.js";
 import { newCareer, heroOf, startWeek, nextGame, beginGame, stepGame, finishWeek, weekIsWatchable, chooseRetire } from "../src/core/career.js";
 import { serialize, deserialize, compress } from "../src/core/save.js";
@@ -84,7 +84,7 @@ for (const dc of CONFIG.draftClasses.filter((d) => !ONLY || d.id === ONLY)) {
     careers++;
     try {
       for (let y = 0; y < YEARS; y++) {
-        for (let w = 0; w < 41; w++) {
+        for (let w = 0; w < weeksPerYear(); w++) {
           const where = `${dc.name}#${i} ${G.L.year}年目${G.week}週`;
           if (heroOf(G).life.winterOffer && rng.chance(0.5)) acceptWinter(G, rng.shuffle(CONFIG.ability.keys).slice(0, 2));
           autoSpendExp(heroOf(G)); // フェーズ1：たまった経験点を使う

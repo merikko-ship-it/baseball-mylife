@@ -1,7 +1,7 @@
 // 監督からの課題（第2弾 2e E2）：公式戦の前半・後半のはじめに1つ出て、その期間の終わりに判定する。DOM は使わない。
 //   課題は立場と能力で決まる（その能力なら、がんばれば届くくらい）。数値は config の goals
 //   進み具合は、課題が出たときの成績からの差で数える
-import { CONFIG } from "../config.js";
+import { CONFIG, weeksPerYear } from "../config.js";
 import { weekInfo } from "../calendar.js";
 import { overall } from "../league/player.js";
 import { f3 } from "../league/stats.js";
@@ -131,7 +131,7 @@ export function goalWeeksLeft(G, cfg = CONFIG) {
   if (!g) return 0;
   const endId = g.half === "first" ? "interleague" : "seasonSecond";
   let n = 0;
-  for (let w = G.week; w < 41; w++) { const i = weekInfo(w, cfg); n++; if (i.phase.id === endId && i.weekInPhase === i.phase.weeks - 1) return n; }
+  for (let w = G.week; w < weeksPerYear(cfg); w++) { const i = weekInfo(w, cfg); n++; if (i.phase.id === endId && i.weekInPhase === i.phase.weeks - 1) return n; }
   return n;
 }
 const heroGoal = (G) => G.L.players[G.heroId].life.goal || null;

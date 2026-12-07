@@ -1,6 +1,6 @@
 // 契約更改：評価点の内訳と提示額、サイン（1年・複数年）・増額を求める・粘る
 import { h, button, card } from "../dom.js";
-import { CONFIG } from "../../core/config.js";
+import { CONFIG, weeksPerYear } from "../../core/config.js";
 import { weekLabel } from "../../core/calendar.js";
 import { heroOf } from "../../core/career.js";
 import { signContract, askRaise, holdContract, refreshOldOffer, multiYearOptions } from "../../core/hero/contract.js";
@@ -37,7 +37,7 @@ export function contractScreen(app) {
   if (!c) return { title: "契約更改", body: [card(null, h("p", {}, "今は契約更改の時期ではありません")), button("もどる", () => app.go("home"), "btn secondary")] };
   refreshOldOffer(G); // 前の計算式のまま開いていた交渉は出し直す
   const W = CONFIG.contract;
-  const lastWeek = G.week >= 40;
+  const lastWeek = G.week >= weeksPerYear(CONFIG) - 1;
   const pct = c.before ? Math.round(((c.offer - c.before) / c.before) * 100) : 0;
   const fast = app.S.settings.speed === "fast";
   const pres = presidentOf(p.teamId);

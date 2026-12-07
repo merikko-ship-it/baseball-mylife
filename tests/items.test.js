@@ -1,6 +1,6 @@
-import { CONFIG } from "../src/core/config.js";
+import { CONFIG, weeksPerYear } from "../src/core/config.js";
 import { Rng } from "../src/core/rng.js";
-import { weekInfo } from "../src/core/calendar.js";
+import { weekInfo, phaseWeek } from "../src/core/calendar.js";
 import { newCareer, heroOf, startWeek, finishWeek, advanceWeek } from "../src/core/career.js";
 import { serialize, deserialize } from "../src/core/save.js";
 import { expectedGain, practiceWeek, finishHeroWeek } from "../src/core/hero/week.js";
@@ -50,7 +50,7 @@ export const tests = {
     equal(hasKeyItem(p, "legendNote"), true, "items.key.legendNote に入っていない");
     ok(!("legendNote" in p.life), "古い legendNote プロパティが残っている");
 
-    p.life.mountainCampOffer = { pending: true, year: 1, week: 38, plan: { reward: "ability", key: "power", name: "パワー" } };
+    p.life.mountainCampOffer = { pending: true, year: 1, week: phaseWeek("offseason", 0), plan: { reward: "ability", key: "power", name: "パワー" } };
     answerMountainCamp(loaded, { choice: "accept", useNote: true }, Rng.fromSeed("legacy-use"));
     equal(hasLegendNote(p), false, "特訓使用後にノートが消えていない");
     equal(hasKeyItem(p, "legendNote"), false);
@@ -108,7 +108,7 @@ export const tests = {
     ok(p.life.motivation > pHigh.life.motivation, `代表の金メダルでやる気低下が緩やかになっていない: plain=${pHigh.life.motivation}, medal=${p.life.motivation}`);
 
     // 日本一のリング：ポストシーズン優勝で1つ目だけ付与、伸び ×1.02
-    G.week = 35; // postseason 2週目
+    G.week = phaseWeek("postseason", -1); // postseason 2週目
     startWeek(G, { action: "rest" });
     G.L.phase = "postseason";
     G.L.post = {
@@ -266,10 +266,11 @@ export const tests = {
     ph.life.fans = 5000;
     let hits = 0;
     const rngBefore = Ghigh.rng.getState();
+    const W = weeksPerYear();
     for (let w = 0; w < 1000; w++) {
       // 上限5個で止まらないよう毎回空にして確率を測る
       ph.life.items.bag = {};
-      const res = weeklyFanGift(Ghigh, null, CONFIG, { year: 1 + Math.floor(w / 41), week: w % 41 });
+      const res = weeklyFanGift(Ghigh, null, CONFIG, { year: 1 + Math.floor(w / W), week: w % W });
       if (res.length) {
         hits++;
         ok(["drink", "protein"].includes(res[0].itemId));
@@ -361,7 +362,7 @@ export const tests = {
       },
     }];
     p.life.encounters = { craftsman: { met: true, metYear: 1, chats: 1, regard: 3, done: false } };
-    p.life.encounterPending = { id: "craftsman", stage: "main", year: 1, week: 38 };
+    p.life.encounterPending = { id: "craftsman", stage: "main", year: 1, week: phaseWeek("offseason", 0) };
 
     const res = answerEncounter(G, "ok", Rng.fromSeed("enc-rew"), CONFIG, defs);
     equal(hasKeyItem(p, "championRing"), true, "出会いイベントのごほうびが渡っていない");

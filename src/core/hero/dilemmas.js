@@ -79,7 +79,8 @@ const KINDS = {
     ok(G, info, cfg) {
       const p = hero(G), life = p.life, C = D(cfg).trade, L = G.L;
       const st = life.status;
-      return (info.games === "league" || info.games === "interleague") && G.week <= C.lastWeek && (st === "farm" || st === "bench")
+      const phaseOk = Array.isArray(C.phases) ? C.phases.includes(info.phase.id) : ((info.games === "league" || info.games === "interleague") && G.week <= C.lastWeek);
+      return phaseOk && (st === "farm" || st === "bench")
         && p.age >= C.minAge && L.year - p.joinedYear >= C.minYears && (life.trust < C.maxTrust || L.year - p.joinedYear >= C.stuckYears)
         && (life.lastTradeOffer == null || L.year - life.lastTradeOffer >= C.everyYears);
     },

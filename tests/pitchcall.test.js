@@ -1,5 +1,6 @@
 import { Rng } from "../src/core/rng.js";
 import { CONFIG } from "../src/core/config.js";
+import { phaseWeek } from "../src/core/calendar.js";
 import { newCareer, heroOf, startWeek, beginGame, stepGame, pitchOnce, advanceWeek, finishWeek } from "../src/core/career.js";
 import { newCount, throwPitch, pinchInput, randomChoice, applyPlan, stayChance, isPinch, pitchMenu } from "../src/core/hero/pitchcall.js";
 import { newMod } from "../src/core/league/game.js";
@@ -11,7 +12,7 @@ const HERO = { role: "p", name: "試験 投手", hand: "右投右打", type: "st
 function inSeason(seed) {
   const G = newCareer(seed, HERO);
   const p = heroOf(G);
-  while (G.week < 12) advanceWeek(G, { action: "rest" });
+  while (G.week < phaseWeek("seasonFirst", 1)) advanceWeek(G, { action: "rest" });
   Object.assign(p.life, { status: "core", pitchRole: "sp", trust: 70, injury: null, fatigue: 0 });
   p.level = "active"; p.injured = false;
   return G;

@@ -1,7 +1,8 @@
 // セーブデータの形。DOM は使わない（Node でも動く）。
 // 端末内の保存（localStorage）は src/ui/storage.js が受け持つ
 import { Rng } from "./rng.js";
-import { CONFIG } from "./config.js";
+import { CONFIG, weeksPerYear } from "./config.js";
+import { phaseWeek } from "./calendar.js";
 import { overall } from "./league/player.js";
 import { avg, era, f3 } from "./league/stats.js";
 import { statusLabel } from "./hero/trust.js";
@@ -13,15 +14,123 @@ import { ensureAllCaptains } from "./hero/captain.js";
 import { normalizeForte } from "./hero/abilities.js";
 import { ensurePartnerPrefs } from "./hero/family.js";
 import { ensurePhase3 } from "./hero/hobbyCraftLab.js";
+import { absWeekOf } from "./hero/items.js";
 
 export const SAVE_VERSION = 1;
 const EXPORT_PREFIX = "YML1."; // 書き出した文字列の頭につける目印
+
+// 旧41週の暦（古いセーブを新しい暦の同じ時期・同じ位置へ読み替えるために保持）
+const OLD_CALENDAR_41 = [
+  ["selfTraining", 2],
+  ["springCamp", 4],
+  ["exhibition", 3],
+  ["seasonFirst", 8],
+  ["interleague", 3],
+  ["allStar", 1],
+  ["seasonSecond", 13],
+  ["postseason", 2],
+  ["fallCamp", 2],
+  ["offseason", 3],
+];
+
+/** 旧41週の週番号を、現在の暦の同じ時期・同じ位置の週番号へ読み替える */
+export function remapWeek41(oldWeek, cfg = CONFIG) {
+  if (!Number.isFinite(oldWeek)) return oldWeek;
+  let w = Math.max(0, Math.min(40, Math.floor(oldWeek)));
+  for (const [phaseId, len] of OLD_CALENDAR_41) {
+    if (w < len) return phaseWeek(phaseId, w, cfg);
+    w -= len;
+  }
+  return phaseWeek("offseason", -1, cfg);
+}
+
+function remapCalendarFields(o, cfg = CONFIG) {
+  const mapW = (w) => remapWeek41(w, cfg);
+  if (typeof o.week === "number") o.week = mapW(o.week);
+  if (Array.isArray(o.log)) {
+    for (const n of o.log) if (n && typeof n.week === "number") n.week = mapW(n.week);
+  }
+  if (o.paper) {
+    if (Array.isArray(o.paper.issues)) {
+      for (const x of o.paper.issues) if (x && typeof x.week === "number") x.week = mapW(x.week);
+    }
+    if (Array.isArray(o.paper.archive)) {
+      for (const x of o.paper.archive) if (x && typeof x.week === "number") x.week = mapW(x.week);
+    }
+  }
+  const hero = o.L && o.L.players && o.L.players[o.heroId];
+  const life = hero && hero.life;
+  if (!life) return;
+
+  if (life.p3ActWeek && typeof life.p3ActWeek.week === "number") {
+    life.p3ActWeek.week = mapW(life.p3ActWeek.week);
+  }
+  if (life.contract && typeof life.contract.holdWeek === "number") {
+    life.contract.holdWeek = mapW(life.contract.holdWeek);
+  }
+  if (Array.isArray(life.recent)) {
+    for (const r of life.recent) if (r && typeof r.week === "number") r.week = mapW(r.week);
+  }
+  if (life.scandal && typeof life.scandal.week === "number") {
+    life.scandal.week = mapW(life.scandal.week);
+  }
+  if (life.dilemma && typeof life.dilemma.week === "number") {
+    life.dilemma.week = mapW(life.dilemma.week);
+  }
+  if (Array.isArray(life.dilemmaLog)) {
+    for (const d of life.dilemmaLog) if (d && typeof d.week === "number") d.week = mapW(d.week);
+  }
+  if (life.doctorOffer && typeof life.doctorOffer.week === "number") {
+    life.doctorOffer.week = mapW(life.doctorOffer.week);
+  }
+  if (life.captainOffer && typeof life.captainOffer.week === "number") {
+    life.captainOffer.week = mapW(life.captainOffer.week);
+  }
+  if (life.mountainCampOffer && typeof life.mountainCampOffer.week === "number") {
+    life.mountainCampOffer.week = mapW(life.mountainCampOffer.week);
+  }
+  if (life.encounterPending && typeof life.encounterPending.week === "number") {
+    life.encounterPending.week = mapW(life.encounterPending.week);
+  }
+  if (life.encounters && typeof life.encounters === "object") {
+    for (const st of Object.values(life.encounters)) {
+      if (st && typeof st.lastWeek === "number") st.lastWeek = mapW(st.lastWeek);
+    }
+  }
+  if (life.items && typeof life.items === "object") {
+    if (life.items.key && typeof life.items.key === "object") {
+      for (const meta of Object.values(life.items.key)) {
+        if (meta && typeof meta.week === "number") meta.week = mapW(meta.week);
+      }
+    }
+    if (life.items.usedWeek && typeof life.items.usedWeek.abs === "number") {
+      const oldAbs = life.items.usedWeek.abs;
+      const oldYear = Math.floor(oldAbs / 41) + 1;
+      const oldW = ((oldAbs % 41) + 41) % 41;
+      life.items.usedWeek.abs = absWeekOf(oldYear, mapW(oldW), cfg);
+    }
+    if (Array.isArray(life.items.effects) && o.L && typeof o.L.year === "number" && typeof o.week === "number") {
+      const curAbs = absWeekOf(o.L.year, o.week, cfg);
+      for (const ef of life.items.effects) {
+        if (ef && typeof ef.until === "number" && typeof ef.left === "number" && curAbs != null) {
+          ef.until = curAbs + Math.max(1, ef.left) - 1;
+        }
+      }
+    }
+  }
+  if (typeof life.lastBirthWeek === "number") {
+    const yr = Math.floor(life.lastBirthWeek / 100);
+    const wk = life.lastBirthWeek % 100;
+    life.lastBirthWeek = yr * 100 + mapW(wk);
+  }
+}
 
 /** 選手生活をセーブ用のただのオブジェクトにする（週の途中ではセーブしない） */
 export function toSaveObject(G) {
   if (G.ws) throw new Error("週の途中はセーブできない");
   return {
     v: SAVE_VERSION,
+    cal: weeksPerYear(CONFIG),
     seed: G.seed,
     rng: G.rng.getState(),
     L: G.L,
@@ -91,6 +200,12 @@ function migrate(o) {
   if (o.L && Array.isArray(o.L.teams)) ensureAllCaptains(o.L, CONFIG);
   // 第2弾 2f T-032：国際大会の履歴を補完
   if (o.L && !Array.isArray(o.L.intlHistory)) o.L.intlHistory = [];
+  // T-043：41週時代のセーブを新しい暦へ読み替える（1回限り）
+  const calNow = weeksPerYear(CONFIG);
+  if (!o.cal || o.cal === 41) {
+    if (calNow !== 41) remapCalendarFields(o, CONFIG);
+    o.cal = calNow;
+  }
   return o;
 }
 

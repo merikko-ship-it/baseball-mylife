@@ -1,4 +1,4 @@
-import { CONFIG } from "../src/core/config.js";
+import { CONFIG, weeksPerYear } from "../src/core/config.js";
 import { Rng } from "../src/core/rng.js";
 import { newCareer, heroOf, advanceWeek } from "../src/core/career.js";
 import { availableActions } from "../src/core/hero/week.js";
@@ -21,7 +21,7 @@ export const tests = {
     for (let s = 0; s < 6; s++) {
       const G = newCareer(`fam-meet-${s}`, HERO);
       const p = heroOf(G);
-      for (let w = 0; w < 41; w++) {
+      for (let w = 0; w < weeksPerYear(); w++) {
         advanceWeek(G, { action: "rest" });
         if (p.life.meetOffer) {
           seenOffers.push(p.life.meetOffer);

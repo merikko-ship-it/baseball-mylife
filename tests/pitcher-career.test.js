@@ -3,8 +3,8 @@ import { CONFIG } from "../src/core/config.js";
 import { newCareer, heroOf, advanceWeek, pitchMode, startWeek, finishWeek } from "../src/core/career.js";
 import { createLeague, playFullSeason } from "../src/core/league/season.js";
 import { statusLabel, decidePitchRole, reviewStatus, blankPitchLine, recordWeek } from "../src/core/hero/trust.js";
-import { openContract, setRoleWish } from "../src/core/hero/contract.js";
-import { weekInfo } from "../src/core/calendar.js";
+import { openContract, setRoleWish, contractStartWeek } from "../src/core/hero/contract.js";
+import { weekInfo, phaseWeek } from "../src/core/calendar.js";
 import { ok, equal } from "./assert.js";
 
 const HERO = { role: "p", name: "試験 投手", hand: "右投右打", type: "stamina", draftClass: "corpHigh" };
@@ -50,7 +50,8 @@ export const tests = {
     const p = heroOf(G);
     const starts = [], apps = [];
     let pitchedFatigue = false;
-    for (let w = 0; w < 36; w++) {
+    const simWeeks = phaseWeek("fallCamp", 0);
+    for (let w = 0; w < simWeeks; w++) {
       startWeek(G, { action: p.life.injury || p.life.fatigue > 55 ? "rest" : "roadwork" });
       const s = finishWeek(G);
       const l = s.perf.active;
@@ -94,7 +95,7 @@ export const tests = {
     p.ab.stamina = 80;
     p.life.trust = 40;
     equal(decidePitchRole(p), "sp");
-    while (G.week < CONFIG.contract.week) advanceWeek(G, { action: "rest" });
+    while (G.week < contractStartWeek()) advanceWeek(G, { action: "rest" });
     if (!p.life.contract) openContract(G);
     setRoleWish(G, "rp");
     p.life.trust = 40;

@@ -4,6 +4,7 @@
 //   6 決勝打 / 7 ケガ・二軍降格 / 8 記録達成 / 9 球団やリーグの話題
 // 文章はすべて本作オリジナル。セーブが膨らまないよう、紙面は必要な分だけ残す
 import { CONFIG } from "./config.js";
+import { weekInfo } from "./calendar.js";
 import { standings, leaders } from "./league/season.js";
 import { avg, f3, era } from "./league/stats.js";
 import { familyName } from "./names.js";
@@ -211,7 +212,13 @@ export function weeklyIssue(G, sum) {
   let pr = 9, head, sub, body, art;
   const st = sum.status;
   const news = sum.news || [];
-  const champ = L.post && L.post.done && L.post.champion !== null && sum.week >= 35 ? L.post.champion : null;
+  const wInfo = weekInfo(sum.week);
+  const phId = wInfo.phase.id;
+  const isPostEnd = phId === "postseason" && wInfo.weekInPhase === wInfo.phase.weeks - 1;
+  const afterPost = isPostEnd || phId === "fallCamp" || phId === "offseason";
+  const inRegular = phId === "seasonFirst" || phId === "interleague" || phId === "allStar" || phId === "seasonSecond";
+  const beforeSeason = phId === "selfTraining" || phId === "springCamp" || phId === "exhibition";
+  const champ = L.post && L.post.done && L.post.champion !== null && afterPost ? L.post.champion : null;
   const title = news.find((n) => n.type === "title");
   const intlNews = news.find((n) => n.type === "intl" && n.main) || news.find((n) => n.type === "intl");
   const intl = sum.intl || null;
@@ -223,7 +230,7 @@ export function weeklyIssue(G, sum) {
   const up = st && CONFIG.statuses.findIndex((x) => x.id === st.to) > CONFIG.statuses.findIndex((x) => x.id === st.from);
 
   // 他球団が日本一でも、主人公が今季の表彰を受けていれば、そちらを1面に（オフの間ずっと1面に残るので）
-  const myTitles = champ !== null && champ !== p.teamId && sum.week === 35 ? p.titles.filter((t) => t.year === L.year).map((t) => t.name) : [];
+  const myTitles = champ !== null && champ !== p.teamId && isPostEnd ? p.titles.filter((t) => t.year === L.year).map((t) => t.name) : [];
   const trade = sum.paperTrade;
   if (trade) {
     pr = 3;
@@ -237,7 +244,7 @@ export function weeklyIssue(G, sum) {
     sub = `日本一は${teamShort(champ)}`;
     body = [`今季の表彰で、${nm}は${myTitles.join("・")}に輝いた。`, `日本シリーズは${teamShort(champ)}が制した。${my}は来季の巻き返しを誓う。`];
     art = compactArt({ kind: "scene", id: "allStar", poseId: "suit", teamId: p.teamId });
-  } else if (champ !== null && sum.week === 35) {
+  } else if (champ !== null && isPostEnd) {
     pr = 1;
     head = champ === p.teamId ? `${my}、歓喜の日本一！` : `${teamShort(champ)}が日本一`;
     sub = champ === p.teamId ? `${nm}も歓喜の輪に` : `${my}の挑戦は来季へ`;
@@ -327,14 +334,14 @@ export function weeklyIssue(G, sum) {
     const sd = standings(L, lg);
     const rank = sd.findIndex((x) => x.teamId === p.teamId) + 1;
     const top = sd[0];
-    if (sum.week >= 9 && sum.week <= 33) {
+    if (inRegular) {
       head = rank === 1 ? `${my} 首位をがっちりキープ` : `${my}は${rank}位 首位${teamShort(top.teamId)}を追う`;
       sub = `${CONFIG.leagues[lg].name} ${top.rec.w}勝${top.rec.l}敗の${teamShort(top.teamId)}が首位`;
       body = [`${CONFIG.leagues[lg].name}は${teamShort(top.teamId)}が首位に立つ。`, rank === 1 ? `${my}は${sd[1] ? teamShort(sd[1].teamId) + "に" + sd[1].gb.toFixed(1) + "差" : ""}をつけている。` : `${my}は${sd[rank - 1].gb.toFixed(1)}ゲーム差の${rank}位。`];
     } else {
-      head = sum.week < 9 ? `${my} 開幕へ着々` : `${my} 来季へ始動`;
-      sub = sum.week < 9 ? "キャンプ・オープン戦で競争" : "オフも汗を流す";
-      body = [`${my}の選手たちが${sum.week < 9 ? "開幕に向けて" : "来季に向けて"}汗を流している。`, `${nm}も「やることをやるだけ」と練習に打ち込んだ。`];
+      head = beforeSeason ? `${my} 開幕へ着々` : `${my} 来季へ始動`;
+      sub = beforeSeason ? "キャンプ・オープン戦で競争" : "オフも汗を流す";
+      body = [`${my}の選手たちが${beforeSeason ? "開幕に向けて" : "来季に向けて"}汗を流している。`, `${nm}も「やることをやるだけ」と練習に打ち込んだ。`];
     }
     if (news.some((n) => n.type === "allStar")) {
       art = compactArt({ kind: "scene", id: "allStar", teamId: p.teamId, actor: "heroMascotWave" });
@@ -343,7 +350,7 @@ export function weeklyIssue(G, sum) {
     } else if (news.some((n) => n.type === "family" && String(n.text || "").includes("生まれた"))) {
       art = compactArt({ kind: "scene", id: "nursery", teamId: p.teamId });
     } else {
-      art = compactArt({ kind: "mascot", id: sum.week >= 9 && sum.week <= 33 ? "allStar" : "farmField", teamId: p.teamId });
+      art = compactArt({ kind: "mascot", id: inRegular ? "allStar" : "farmField", teamId: p.teamId });
     }
   }
 

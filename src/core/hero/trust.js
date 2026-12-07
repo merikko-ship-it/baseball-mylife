@@ -2,6 +2,7 @@
 // 立場：育成 → 二軍 → 一軍ベンチ → スタメン（6〜9番） → 主力（1〜5番）
 // 投手（第2弾）は同じ id で：二軍 → 一軍の中継ぎ（敗戦処理）→ 先発ローテ／勝ちパターン → エース／守護神
 import { CONFIG } from "../config.js";
+import { phaseWeek } from "../calendar.js";
 import { clamp, overall } from "../league/player.js";
 import { buildLineup, positionValue, DH } from "../league/lineup.js";
 import { teamPlayers } from "../league/season.js";
@@ -258,8 +259,9 @@ export function reviewStatus(L, p, ctx, cfg = CONFIG) {
   if (!to && !life.injury) {
     if (from === "ikusei") {
       const I = cfg.ikusei;
+      const deadlineWeek = I.deadlinePhase ? phaseWeek(I.deadlinePhase, I.deadlineWeekInPhase ?? 0, cfg) : I.deadlineWeek;
       const ikuseiGood = farmRecent.pa >= 10 && lineOps(farmRecent) >= lg + I.farmOps;
-      if (ctx.week <= I.deadlineWeek && ctx.inSeason && overall(p) >= I.minOverall && life.trust >= I.minTrust && ikuseiGood) {
+      if (ctx.week <= deadlineWeek && ctx.inSeason && overall(p) >= I.minOverall && life.trust >= I.minTrust && ikuseiGood) {
         to = "farm"; reason = "支配下登録！";
       }
     } else if (from === "farm") {
@@ -364,7 +366,8 @@ function reviewPitcher(L, p, ctx, cfg) {
   if (!to && !life.injury) {
     if (from === "ikusei") {
       const I = cfg.ikusei;
-      if (ctx.week <= I.deadlineWeek && ctx.inSeason && overall(p) >= I.minOverall && life.trust >= I.minTrust && fr !== null && fr <= lg) {
+      const deadlineWeek = I.deadlinePhase ? phaseWeek(I.deadlinePhase, I.deadlineWeekInPhase ?? 0, cfg) : I.deadlineWeek;
+      if (ctx.week <= deadlineWeek && ctx.inSeason && overall(p) >= I.minOverall && life.trust >= I.minTrust && fr !== null && fr <= lg) {
         to = "farm"; reason = "支配下登録！";
       }
     } else if (from === "farm") {

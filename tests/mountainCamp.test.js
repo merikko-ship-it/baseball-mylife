@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
-import { CONFIG } from "../src/core/config.js";
+import { CONFIG, weeksPerYear } from "../src/core/config.js";
 import { Rng } from "../src/core/rng.js";
-import { weekInfo } from "../src/core/calendar.js";
+import { weekInfo, phaseWeek } from "../src/core/calendar.js";
 import { newCareer, heroOf, advanceWeek, startWeek, finishWeek } from "../src/core/career.js";
 import { serialize, deserialize } from "../src/core/save.js";
 import { finishWinter, lastLesson } from "../src/core/hero/events.js";
@@ -129,43 +129,46 @@ export const tests = {
   "発生条件：未出会いでは誘われず、シーズン中に出会い（約40%）、出会った年のオフに必ず誘い・翌年以降は35%": () => {
     const G0 = newCareer("mcamp-phase", HERO);
     const p0 = heroOf(G0);
+    const off0 = phaseWeek("offseason", 0);
+    const off1 = phaseWeek("offseason", 1);
+    const offLast = weeksPerYear() - 1;
     // 未出会いの人にはオフでも誘いが来ない
-    for (const w of [38, 39]) {
+    for (const w of [off0, off1]) {
       equal(maybeOfferMountainCamp(G0, weekInfo(w), Rng.fromSeed(`unmet-${w}`), CONFIG, { year: 1, week: w }), null);
     }
 
     // 出会い済みにして以降のブロック条件を確認
     p0.life.encounters = { oldMaster: { met: true, metYear: 1, chats: 0, regard: 0, lastYear: 1, lastChatYear: null, done: false } };
-    // オフ以外（週0〜37）では誘いが出ない
-    for (let w = 0; w < 38; w++) {
+    // オフ以外では誘いが出ない
+    for (let w = 0; w < off0; w++) {
       equal(maybeOfferMountainCamp(G0, weekInfo(w), Rng.fromSeed(`hit-${w}`), CONFIG, { year: 1, week: w }), null);
     }
-    // オフ最終週（week 40）では出ない
-    equal(maybeOfferMountainCamp(G0, weekInfo(40), Rng.fromSeed("w40"), CONFIG, { year: 1, week: 40 }), null);
+    // オフ最終週では出ない
+    equal(maybeOfferMountainCamp(G0, weekInfo(offLast), Rng.fromSeed("w40"), CONFIG, { year: 1, week: offLast }), null);
 
     // ウインターリーグ中は出ない
     p0.life.winter = { weeksLeft: 2, keys: ["contact", "power"], score: 3 };
-    equal(maybeOfferMountainCamp(G0, weekInfo(38), Rng.fromSeed("win-block"), CONFIG, { year: 1, week: 38 }), null);
+    equal(maybeOfferMountainCamp(G0, weekInfo(off0), Rng.fromSeed("win-block"), CONFIG, { year: 1, week: off0 }), null);
     p0.life.winter = null;
 
     // ケガ中は出ない
     p0.life.injury = { id: "minor", name: "軽傷", weeksLeft: 1, weeks: 1 };
-    equal(maybeOfferMountainCamp(G0, weekInfo(38), Rng.fromSeed("inj-block"), CONFIG, { year: 1, week: 38 }), null);
+    equal(maybeOfferMountainCamp(G0, weekInfo(off0), Rng.fromSeed("inj-block"), CONFIG, { year: 1, week: off0 }), null);
     p0.life.injury = null;
 
-    // 出会った年（metYear === year）はオフ2週で必ず誘いが来る
+    // 出会った年（metYear === year）はオフ最初の2週で必ず誘いが来る
     for (let i = 0; i < 30; i++) {
       const Gm = newCareer(`mcamp-met-year-${i}`, HERO);
       const pm = heroOf(Gm);
       pm.life.encounters = { oldMaster: { met: true, metYear: 1, chats: 0, regard: 2, lastYear: 1, lastChatYear: null, done: false } };
       let got = false;
-      for (const w of [38, 39]) {
+      for (const w of [off0, off1]) {
         const off = maybeOfferMountainCamp(Gm, weekInfo(w), Rng.fromSeed(`my-${i}-${w}`), CONFIG, { year: 1, week: w });
         if (off) {
           got = true;
           ok(off.plan && off.plan.reward, "誘いの時点で修行の中身が決まっていない");
           // 同じ年に2回目は起きない
-          equal(maybeOfferMountainCamp(Gm, weekInfo(39), Rng.fromSeed(`my2-${i}`), CONFIG, { year: 1, week: 39 }), null);
+          equal(maybeOfferMountainCamp(Gm, weekInfo(off1), Rng.fromSeed(`my2-${i}`), CONFIG, { year: 1, week: off1 }), null);
           break;
         }
       }
@@ -180,7 +183,7 @@ export const tests = {
       const p = heroOf(G);
       p.life.encounters = { oldMaster: { met: true, metYear: 1, chats: 2, regard: 4, lastYear: 1, lastChatYear: 1, done: true } };
       let got = false;
-      for (const w of [38, 39]) {
+      for (const w of [off0, off1]) {
         const off = maybeOfferMountainCamp(G, weekInfo(w), Rng.fromSeed(`rep-${i}-${w}`), CONFIG, { year: 2, week: w });
         if (off) { got = true; break; }
       }
@@ -198,7 +201,7 @@ export const tests = {
       const p = heroOf(G);
       let met = false;
       let offered = false;
-      for (let w = 0; w < 41; w++) {
+      for (let w = 0; w < weeksPerYear(); w++) {
         const res = weeklyEncounters(G, weekInfo(w), null, CONFIG, { defs, year: 1, week: w });
         if (res.pending && res.pending.id === "oldMaster") {
           const cid = res.pending.stage === "meet" ? "polite" : res.pending.chatIndex === 1 ? "eager" : "listen";
@@ -223,15 +226,15 @@ export const tests = {
     answerEncounter(Gy2, "listen", null, CONFIG, defs);
     equal(py2.life.encounters.oldMaster.chats, 1);
     // 2年目に会話があったので、2年目のオフは必ず誘いが来る
-    const offY2 = maybeOfferMountainCamp(Gy2, weekInfo(39), Rng.fromSeed("y2-off"), CONFIG, { year: 2, week: 39 });
+    const offY2 = maybeOfferMountainCamp(Gy2, weekInfo(off1), Rng.fromSeed("y2-off"), CONFIG, { year: 2, week: off1 });
     ok(offY2, "仲良くなる会話があった年のオフに誘いが来ない");
 
     // 未回答で次の週に進むと期限切れになる
     const Gexp = newCareer("mcamp-exp", HERO);
-    while (Gexp.week < 38) advanceWeek(Gexp, { action: "rest" });
+    while (Gexp.week < off0) advanceWeek(Gexp, { action: "rest" });
     const pExp = heroOf(Gexp);
     pExp.life.mountainCampYear = 1;
-    pExp.life.mountainCampOffer = { pending: true, year: 1, week: 37 };
+    pExp.life.mountainCampOffer = { pending: true, year: 1, week: off0 - 1 };
     startWeek(Gexp, { action: "rest" });
     const sExp = finishWeek(Gexp);
     equal(pendingMountainCamp(pExp), null);
@@ -466,8 +469,9 @@ export const tests = {
     assertNoForbiddenWords(r.news[0].text);
 
     // まとめて進める：他の「やること」を片づけた状態で誘いが出れば pendingTodo が返り、batch で止まる
+    const off0 = phaseWeek("offseason", 0);
     const Gb = newCareer("mcamp-batch", HERO);
-    while (Gb.week < 38) advanceWeek(Gb, { action: "rest" });
+    while (Gb.week < off0) advanceWeek(Gb, { action: "rest" });
     const pb = heroOf(Gb);
     pb.life.contract = null;
     pb.life.campChoice = false;
@@ -475,13 +479,13 @@ export const tests = {
     pb.life.scandal = null;
     pb.life.winterOffer = false;
     pb.life.meetOffer = null;
-    pb.life.mountainCampOffer = { pending: true, year: 1, week: 38 };
+    pb.life.mountainCampOffer = { pending: true, year: 1, week: off0 };
     equal(pendingTodo(Gb), "秘境の特訓の誘い");
     // runWeeks の途中で誘いが出るシードを探して、止まることを確かめる
     let stopped = false;
     for (let i = 0; i < 40; i++) {
       const Gt = newCareer(`mcamp-stop-${i}`, HERO);
-      while (Gt.week < 38) advanceWeek(Gt, { action: "rest" });
+      while (Gt.week < off0) advanceWeek(Gt, { action: "rest" });
       const pt = heroOf(Gt);
       pt.life.contract = null;
       pt.life.campChoice = false;
@@ -512,11 +516,12 @@ export const tests = {
     equal(pendingMountainCamp(p), null);
 
     // ノート所持と誘い中状態の往復も保存される
+    const off0 = phaseWeek("offseason", 0);
     p.life.legendNote = true;
-    p.life.mountainCampOffer = { pending: true, year: 1, week: 38 };
+    p.life.mountainCampOffer = { pending: true, year: 1, week: off0 };
     const loaded2 = deserialize(serialize(loaded));
     equal(hasLegendNote(heroOf(loaded2)), true);
-    equal(pendingMountainCamp(heroOf(loaded2)).week, 38);
+    equal(pendingMountainCamp(heroOf(loaded2)).week, off0);
   },
 
   "挿絵(mountainCamp)・顔(oldMaster)・小物(legendNote)・リール演出が破綻なく動作する": () => {
@@ -546,7 +551,7 @@ export const tests = {
 
     const G = newCareer("mcamp-pick", HERO);
     const p = heroOf(G);
-    const picked = pickWeekScene(G, { year: 1, week: 38, rep: { action: "rest" }, news: [{ type: "mountainCamp", action: "success", text: "成功" }] }, p);
+    const picked = pickWeekScene(G, { year: 1, week: phaseWeek("offseason", 0), rep: { action: "rest" }, news: [{ type: "mountainCamp", action: "success", text: "成功" }] }, p);
     equal(picked.sceneOpts.sceneId, "mountainCamp");
     equal(picked.sceneOpts.variant, "success");
 

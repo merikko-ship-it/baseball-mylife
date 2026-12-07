@@ -1,7 +1,7 @@
 import { Rng } from "../src/core/rng.js";
-import { CONFIG } from "../src/core/config.js";
+import { CONFIG, weeksPerYear } from "../src/core/config.js";
 import { newCareer, heroOf, advanceWeek } from "../src/core/career.js";
-import { evaluate, offerFor, salaryValue, signContract, askRaise, holdContract, closeContract, contractPending, refreshOldOffer, multiYearOptions, openContract } from "../src/core/hero/contract.js";
+import { evaluate, offerFor, salaryValue, signContract, askRaise, holdContract, closeContract, contractPending, refreshOldOffer, multiYearOptions, openContract, contractStartWeek } from "../src/core/hero/contract.js";
 import { isBigContract } from "../src/core/hero/president.js";
 import { retireNow } from "../src/core/hero/retire.js";
 import { moveTeam } from "../src/core/hero/dilemmas.js";
@@ -15,13 +15,18 @@ const HERO = { name: "山田 太郎", pos: "遊撃手", hand: "右投右打", ty
 const rest = (G, n) => { for (let i = 0; i < n; i++) advanceWeek(G, { action: "rest" }); };
 
 export const tests = {
-  "お金：月の変わり目に給料が入り、寮費が出る": () => {
+  "お金：月の変わり目に給料が入り、1年で給料12回・寮費12回出る": () => {
     const G = newCareer("pay", HERO);
     const p = heroOf(G);
     const m0 = p.life.money;
-    let paid = 0;
-    for (let i = 0; i < 6; i++) { const s = advanceWeek(G, { action: "rest" }); paid += s.money.filter((x) => x.amount > 0).length; }
-    ok(paid >= 2, `6週で給料が${paid}回`);
+    let paid = 0, rent = 0;
+    for (let i = 0; i < weeksPerYear(); i++) {
+      const s = advanceWeek(G, { action: "rest" });
+      paid += s.money.filter((x) => x.amount > 0).length;
+      rent += s.money.filter((x) => x.text === "寮費").length;
+    }
+    equal(paid, 12, `1年の給料が12回でない: ${paid}`);
+    equal(rent, 12, `1年の寮費が12回でない: ${rent}`);
     ok(p.life.money > m0 - CONFIG.money.equipmentPerYear, "給料が入っていない");
   },
 
@@ -89,8 +94,8 @@ export const tests = {
   "契約更改：増額は1回だけ、保留は2回まで、サインした年俸は翌年から": () => {
     const G = newCareer("contract", HERO);
     const p = heroOf(G);
-    rest(G, CONFIG.contract.week);
-    ok(p.life.contract, "12月になっても契約更改が始まらない");
+    rest(G, contractStartWeek());
+    ok(p.life.contract, "オフになっても契約更改が始まらない");
     ok(contractPending(G));
     askRaise(G, Rng.fromSeed("ask"));
     let threw = false;
@@ -108,7 +113,7 @@ export const tests = {
     const salaryNow = p.life.salary;
     signContract(G);
     equal(p.life.salary, salaryNow, "サインした週に年俸が変わった");
-    rest(G, 41 - G.week);
+    rest(G, weeksPerYear() - G.week);
     equal(G.week, 0);
     equal(p.life.salary, offer);
     equal(p.life.contract, null);
@@ -117,7 +122,7 @@ export const tests = {
   "粘る：提示額が目安より低いと1回目40%・2回目30%詰まり、目安を超えない（育成上限あり）": () => {
     const G = newCareer("hold-close", HERO);
     const p = heroOf(G);
-    G.week = CONFIG.contract.week;
+    G.week = contractStartWeek();
     p.life.contract = { year: G.L.year, score: 55, parts: [], before: 1000, offer: 4000, rate: 3, value: 8000, holds: 0, asked: false, done: false };
     const r1 = holdContract(G, Rng.fromSeed("hc1"));
     equal(r1.before, 4000);
@@ -134,7 +139,7 @@ export const tests = {
     // 育成選手は ikusei.maxSalary が上限
     const Gi = newCareer("hold-ikusei", { ...HERO, draftClass: "ikusei" });
     const pi = heroOf(Gi);
-    Gi.week = CONFIG.contract.week;
+    Gi.week = contractStartWeek();
     pi.life.contract = { year: Gi.L.year, score: 30, parts: [], before: 300, offer: 420, rate: 0.4, value: 2400, holds: 0, asked: false, done: false };
     const ri = holdContract(Gi, Rng.fromSeed("hci"));
     equal(ri.offer, CONFIG.ikusei.maxSalary);
@@ -143,7 +148,7 @@ export const tests = {
   "粘る：提示額が目安以上なら額は変わらず over 扱い": () => {
     const G = newCareer("hold-over", HERO);
     const p = heroOf(G);
-    G.week = CONFIG.contract.week;
+    G.week = contractStartWeek();
     p.life.contract = { year: G.L.year, score: 30, parts: [], before: 5000, offer: 3750, rate: -0.25, value: 2400, holds: 0, asked: false, done: false };
     const r1 = holdContract(G, Rng.fromSeed("ho1"));
     equal(r1.offer, 3750);
@@ -158,7 +163,7 @@ export const tests = {
       let presses = 0;
       const rng = Rng.fromSeed(`press-${opts.tag}`);
       for (let i = 0; i < trials; i++) {
-        G.week = CONFIG.contract.week;
+        G.week = contractStartWeek();
         G.paper = { seq: 0, issues: [], archive: [] };
         p.life.image = 50;
         p.life.trust = 50;
@@ -199,7 +204,7 @@ export const tests = {
       let okCnt = 0, failCnt = 0, trustDropCnt = 0;
       const rng = Rng.fromSeed(`ask-${tag}`);
       for (let i = 0; i < trials; i++) {
-        G.week = CONFIG.contract.week;
+        G.week = contractStartWeek();
         p.life.trust = 50;
         p.life.contract = { year: G.L.year, score: 50, parts: [], before: offer, offer, rate: 0, value, holds: 0, asked: false, done: false };
         const r = askRaise(G, rng);
@@ -241,7 +246,7 @@ export const tests = {
 
     // 粘ったあとでも増額を求められる
     const G4 = newCareer("ask-after-hold", HERO);
-    G4.week = CONFIG.contract.week;
+    G4.week = contractStartWeek();
     heroOf(G4).life.contract = { year: 1, score: 60, parts: [], before: 4000, offer: 5000, rate: 0.25, value: 10000, holds: 0, asked: false, done: false };
     holdContract(G4, Rng.fromSeed("h"));
     G4.week++;
@@ -261,7 +266,7 @@ export const tests = {
     p.life.contract = { year: 1, score: 29.9, parts: [], before: 1000, offer: 1200, value: 2400, holds: 0, asked: false, done: false };
     equal(multiYearOptions(p, p.life.contract).length, 0);
 
-    rest(G, CONFIG.contract.week);
+    rest(G, contractStartWeek());
     p.life.contract = { year: G.L.year, score: 55, parts: [], before: 3000, offer: 5500, value: 8000, holds: 0, asked: false, done: false };
     const opts = multiYearOptions(p, p.life.contract);
     equal(opts.length, 2);
@@ -278,11 +283,11 @@ export const tests = {
     equal(paperMulti.pr, 4);
 
     // 1年目オフを越えると年俸7600（契約1年目）。2年目オフは交渉なし（locked, 残り1年）で不振でも年俸固定
-    rest(G, 41 - G.week);
+    rest(G, weeksPerYear() - G.week);
     equal(p.life.salary, 7600);
     equal(p.life.multiYear.left, 2);
     p.history.push({ year: G.L.year, age: p.age, teamId: p.teamId, s: { ...blankBatting(), g: 0, pa: 0 } });
-    rest(G, CONFIG.contract.week);
+    rest(G, contractStartWeek());
     ok(p.life.contract.locked, "2年目のオフに交渉画面になっている");
     equal(p.life.contract.multiYear.left, 1);
     equal(p.life.contract.offer, 7600);
@@ -294,10 +299,10 @@ export const tests = {
     ok(threwHold, "複数年契約中に粘れてしまった");
 
     // 2年目オフを越えると契約2年目の年俸も7600（left=1）。3年目オフで契約終了し通常の契約更改に戻る
-    rest(G, 41 - G.week);
+    rest(G, weeksPerYear() - G.week);
     equal(p.life.salary, 7600);
     equal(p.life.multiYear.left, 1);
-    rest(G, CONFIG.contract.week);
+    rest(G, contractStartWeek());
     equal(p.life.multiYear, null);
     ok(!p.life.contract.locked, "2年契約終了後に通常更改へ戻らない");
 
@@ -306,20 +311,20 @@ export const tests = {
     p.life.contract.value = 10000;
     signContract(G, 3);
     equal(p.life.multiYear.left, 3);
-    rest(G, 41 - G.week); // 1年目の年俸9000（left=3）
+    rest(G, weeksPerYear() - G.week); // 1年目の年俸9000（left=3）
     equal(p.life.salary, 9000);
     p.history.push({ year: G.L.year, age: p.age, teamId: p.teamId, s: { ...blankBatting(), g: 143, pa: 620, ab: 520, h: 190, d: 35, hr: 45, bb: 90 } });
-    rest(G, CONFIG.contract.week);
+    rest(G, contractStartWeek());
     ok(p.life.contract.locked && p.life.contract.multiYear.left === 2);
     equal(p.life.contract.offer, 9000);
-    rest(G, 41 - G.week); // 2年目の年俸9000（left=2）
+    rest(G, weeksPerYear() - G.week); // 2年目の年俸9000（left=2）
     equal(p.life.salary, 9000);
-    rest(G, CONFIG.contract.week);
+    rest(G, contractStartWeek());
     ok(p.life.contract.locked && p.life.contract.multiYear.left === 1);
-    rest(G, 41 - G.week); // 3年目の年俸9000（left=1）
+    rest(G, weeksPerYear() - G.week); // 3年目の年俸9000（left=1）
     equal(p.life.salary, 9000);
     equal(p.life.multiYear.left, 1);
-    rest(G, CONFIG.contract.week); // 3年終了後のオフ -> 通常更改へ戻る
+    rest(G, contractStartWeek()); // 3年終了後のオフ -> 通常更改へ戻る
     equal(p.life.multiYear, null);
     ok(!p.life.contract.locked, "3年契約終了後に通常更改へ戻らない");
 
@@ -343,7 +348,7 @@ export const tests = {
   "古いセーブ（holds だけあり value や multiYear がない）で落ちずに動く": () => {
     const G = newCareer("old-save-contract", HERO);
     const p = heroOf(G);
-    G.week = CONFIG.contract.week;
+    G.week = contractStartWeek();
     p.life.contract = { year: G.L.year, score: 50, parts: [], before: 1200, offer: 1500, rate: 0.25, holds: 1, asked: false, done: false };
     const raw = JSON.parse(serialize(G));
     delete raw.L.players[raw.heroId].life.multiYear;
@@ -363,7 +368,7 @@ export const tests = {
   "契約更改：答えないまま年を越すと提示額でサイン": () => {
     const G = newCareer("contract2", HERO);
     const p = heroOf(G);
-    rest(G, 41);
+    rest(G, weeksPerYear());
     ok(p.life.salary > 0);
     const out = closeContract(p);
     equal(out.length, 0, "年越し後に契約が残っている");
@@ -372,9 +377,10 @@ export const tests = {
   "新聞：毎週末の号が出て、一軍の試合に出た日にも号が出る。年を越すと節目の号だけ残る": () => {
     const G = newCareer("paper", { ...HERO, draftClass: "corpHigh" });
     const p = heroOf(G);
-    for (let w = 0; w < 40; w++) advanceWeek(G, p.life.fatigue > 60 || p.life.injury ? { action: "rest" } : { action: "batting" });
+    const W = weeksPerYear() - 1;
+    for (let w = 0; w < W; w++) advanceWeek(G, p.life.fatigue > 60 || p.life.injury ? { action: "rest" } : { action: "batting" });
     const iss = G.paper.issues;
-    equal(iss.filter((x) => x.kind === "weekly").length, 40);
+    equal(iss.filter((x) => x.kind === "weekly").length, W);
     ok(iss.some((x) => x.kind === "game"), "試合の号がない");
     for (const x of iss) ok(x.head && x.sub && x.body.length >= 2 && !/undefined|NaN|null/.test(x.head + x.sub + x.body.join("")), `号 ${x.id}: ${x.head}`);
     const big = iss.filter((x) => x.pr <= 5).length;

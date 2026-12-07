@@ -1,6 +1,6 @@
 // 監督からの課題（第2弾 2e E2）の達成率。主人公を自動プレイして、課題の種類ごとに何割達成したかを見る
 //   node scripts/sim-goals.js --n 20 --years 6
-import { CONFIG } from "../src/core/config.js";
+import { CONFIG, weeksPerYear } from "../src/core/config.js";
 import { newCareer, advanceWeek, heroOf } from "../src/core/career.js";
 import { heroKeys } from "../src/core/hero/abilities.js";
 
@@ -13,7 +13,7 @@ for (const dc of CONFIG.draftClasses) {
   for (let i = 0; i < N; i++) {
     const G = newCareer(`goals-${dc.id}-${i}`, { name: "試験", pos: CONFIG.positions[i % 8], hand: "右投右打", type: CONFIG.heroTypes[i % 4].id, draftClass: dc.id, age: dc.ages[i % dc.ages.length] });
     const p = heroOf(G);
-    for (let w = 0; w < 41 * YEARS && !G.retired; w++) {
+    for (let w = 0; w < weeksPerYear() * YEARS && !G.retired; w++) {
       const L = p.life;
       const k = heroKeys(p).slice().sort((a, b) => p.ab[a] - p.ab[b])[0];
       advanceWeek(G, L.injury || L.fatigue >= 65 ? { action: "rest" } : { action: ACT[k], extra: L.fatigue <= 25 });

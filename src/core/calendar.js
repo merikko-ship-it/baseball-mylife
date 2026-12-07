@@ -1,4 +1,4 @@
-// 1年の暦：1ターン＝1週、約41週。週の番号は 0 から
+// 1年の暦：1ターン＝1週（週数は CONFIG.calendar で決まる）。週の番号は 0 から
 import { CONFIG, weeksPerYear } from "./config.js";
 
 /** 週の番号から、その週の時期と中身を返す */
@@ -21,6 +21,24 @@ export function weekInfo(week, cfg = CONFIG) {
     w -= ph.weeks;
   }
   throw new Error(`週の番号が範囲外: ${week}（1年は${weeksPerYear(cfg)}週）`);
+}
+
+/** 時期 id から、その時期の開始週・終了週（排他）・週数を返す（見つからなければ null） */
+export function phaseRange(phaseId, cfg = CONFIG) {
+  let start = 0;
+  for (const ph of cfg.calendar) {
+    if (ph.id === phaseId) return { start, end: start + ph.weeks, weeks: ph.weeks };
+    start += ph.weeks;
+  }
+  return null;
+}
+
+/** 時期 id と時期内の位置（負なら末尾から、-1 が最終週）から暦の週番号を返す */
+export function phaseWeek(phaseId, weekInPhase = 0, cfg = CONFIG) {
+  const r = phaseRange(phaseId, cfg);
+  if (!r) throw new Error(`時期が見つからない: ${phaseId}`);
+  const idx = weekInPhase < 0 ? r.weeks + weekInPhase : weekInPhase;
+  return r.start + Math.max(0, Math.min(r.weeks - 1, idx));
 }
 
 /** 公式戦（前半・交流戦・後半）の週の一覧 */

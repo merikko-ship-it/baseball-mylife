@@ -10,7 +10,7 @@ import { playWeek, expectedGain } from "../src/core/hero/week.js";
 import { finishWinter, weeklyEvents, eventRaise } from "../src/core/hero/events.js";
 import { answerMountainCamp } from "../src/core/hero/mountainCamp.js";
 import { decidePitchRole, blankLine } from "../src/core/hero/trust.js";
-import { weekInfo } from "../src/core/calendar.js";
+import { weekInfo, phaseWeek } from "../src/core/calendar.js";
 import { newCareer, heroOf } from "../src/core/career.js";
 import { serialize, deserialize } from "../src/core/save.js";
 import { ok, equal, deepEqual } from "./assert.js";
@@ -142,7 +142,7 @@ export const tests = {
     for (const m of [mc0, mc1]) {
       for (const k of CONFIG.ability.keys) m.ab[k] = 90;
       m.ab.power = 40; m.pot.power = 95;
-      m.life.mountainCampOffer = { pending: true, year: 1, week: 39 };
+      m.life.mountainCampOffer = { pending: true, year: 1, week: phaseWeek("offseason", 1) };
     }
     const mr0 = answerMountainCamp(mc0, { choice: "accept" }, Rng.fromSeed("mc-ok"));
     const mr1 = answerMountainCamp(mc1, { choice: "accept" }, Rng.fromSeed("mc-ok"));

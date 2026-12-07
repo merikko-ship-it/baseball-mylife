@@ -4,6 +4,7 @@
 //   - タイトル争いの相手（kind "title"）：主人公と同じ役割。別のリーグ → 数字を比べる。交流戦・日本シリーズで顔を合わせる
 //   記録は主人公の life.rivals に置く（セーブに自然に入る）
 import { CONFIG } from "../config.js";
+import { phaseWeek } from "../calendar.js";
 import { Rng } from "../rng.js";
 import { createPlayer, overall, clamp } from "../league/player.js";
 import { CATEGORIES } from "../league/season.js";
@@ -269,7 +270,8 @@ export function weeklyRivals(G, info, cfg = CONFIG) {
   }
 
   // タイトル争いの最終盤
-  if (G.week === C.raceWeek && tp && hero.level === "active" && (hero.role === "p" ? hero.s.out >= 90 : hero.s.pa >= 150)) {
+  const raceWeek = C.racePhase ? phaseWeek(C.racePhase, C.raceWeekInPhase ?? -3, cfg) : C.raceWeek;
+  if (G.week === raceWeek && tp && hero.level === "active" && (hero.role === "p" ? hero.s.out >= 90 : hero.s.pa >= 150)) {
     news.push({ type: "rival", text: `タイトル争いは最終盤。${catName(title.cat)}：自分 ${catValue(title.cat, hero.s)} ／ ${title.name} ${catValue(title.cat, tp.s)}` });
   }
 

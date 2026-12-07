@@ -104,7 +104,7 @@ export const CONFIG = {
   // ---- 1年の暦（1ターン＝1週） ----
   // growth は練習の伸びの倍率。months は時期が何か月にもまたがるときの、週ごとの月
   calendar: [
-    { id: "selfTraining", name: "自主トレ", month: 1, weeks: 2, growth: 1.0, games: false },
+    { id: "selfTraining", name: "自主トレ", month: 1, weeks: 4, growth: 1.0, games: false, months: [1, 1, 1, 1] },
     { id: "springCamp", name: "春季キャンプ", month: 2, weeks: 4, growth: 1.3, games: false, specialPractice: true },
     { id: "exhibition", name: "オープン戦", month: 3, weeks: 3, growth: 1.0, games: "exhibition" },
     { id: "seasonFirst", name: "公式戦 前半", month: 4, weeks: 8, growth: 0.6, games: "league", months: [4, 4, 4, 4, 5, 5, 5, 5] },
@@ -112,8 +112,8 @@ export const CONFIG = {
     { id: "allStar", name: "オールスター", month: 7, weeks: 1, growth: 1.0, games: "allStar" },
     { id: "seasonSecond", name: "公式戦 後半", month: 7, weeks: 13, growth: 0.6, games: "league", months: [7, 7, 7, 8, 8, 8, 8, 8, 9, 9, 9, 9, 9] },
     { id: "postseason", name: "ポストシーズン", month: 10, weeks: 2, growth: 1.0, games: "postseason" },
-    { id: "fallCamp", name: "秋季キャンプ", month: 11, weeks: 2, growth: 1.3, games: false },
-    { id: "offseason", name: "オフ", month: 12, weeks: 3, growth: 1.0, games: false },
+    { id: "fallCamp", name: "秋季キャンプ", month: 10, weeks: 3, growth: 1.3, games: false, months: [10, 10, 10] },
+    { id: "offseason", name: "オフ", month: 11, weeks: 10, growth: 0.5, games: false, months: [11, 11, 11, 11, 11, 12, 12, 12, 12, 12] },
   ],
 
   // ---- 週の行動 ----
@@ -460,7 +460,7 @@ export const CONFIG = {
     },
   },
   bench: { pinchChance: 0.35, pinchFromInning: 7 }, // 一軍ベンチの代打：1試合で出番がある確率
-  ikusei: { deadlineWeek: 24, minOverall: 50, minTrust: 0, farmOps: 0, releaseYears: 3, minSalary: 300, maxSalary: 450 }, // 育成のうちは年俸450万まで（支配下登録で最低500万に）
+  ikusei: { deadlinePhase: "seasonSecond", deadlineWeekInPhase: 3, minOverall: 50, minTrust: 0, farmOps: 0, releaseYears: 3, minSalary: 300, maxSalary: 450 }, // 育成のうちは年俸450万まで（支配下登録で最低500万に）
   minSalary: 500, // 支配下の最低年俸（万円）
   // お金（万円）：年俸は月割りで毎月入る。寮費は毎月、用具代は年のはじめに
   money: { dormPerMonth: 5, equipmentPerYear: 30 },
@@ -507,7 +507,7 @@ export const CONFIG = {
     //   growthMul：自主トレの練習の伸び、injuryMul：ケガのしやすさ、keyGain：選んだ能力が自主トレの終わりに伸びる
     //   star：リーグの大物から声がかかった年だけ。lessonChance で先輩の指導と同じ「教え」（能力か特殊能力）
     camp: {
-      openWeek: 37, // この週の終わりに選べるようになる
+      openPhase: "fallCamp", openWeekInPhase: -1, // この週の終わりに選べるようになる
       places: [
         { id: "home", name: "地元で自主トレ", price: 0, growthMul: 1 },
         { id: "island", name: "暖かい島で合宿", price: 300, growthMul: 1.15, injuryMul: 0.8 },
@@ -645,7 +645,7 @@ export const CONFIG = {
     maxPerWeek: { motivation: 12, gauge: 20 },
     kStreak: 3, // ライバルに○打席連続三振で新聞
     injury: { chance: 0.004, weeks: [2, 8] }, // 公式戦の週に一軍のライバルがケガをする確率
-    raceWeek: 31, // タイトル争いの最終盤の知らせ（後半戦の残り3週）
+    racePhase: "seasonSecond", raceWeekInPhase: -3, // タイトル争いの最終盤の知らせ（後半戦の残り3週）
   },
 
   // ---- 迷うできごと（第2弾 2e E3）：損得が両方ある選択。年に3〜4回。答えないまま週を越すと「無難なほう」 ----
@@ -654,7 +654,7 @@ export const CONFIG = {
     cooldown: 4, // 出たあと、次まであける週
     weights: { hideInjury: 3, trade: 4, advice: 2, interview: 1, junior: 2, cm: 2 }, // 出せる種類が重なったときの出やすさ
     hideInjury: { fatigue: 55, injureChance: 0.35, trust: 3, motivation: 5, honestFatigue: -20, honestTrust: -2 }, // ケガを隠して出るか
-    trade: { maxTrust: 55, stuckYears: 3, minAge: 22, minYears: 1, lastWeek: 19, newTrust: 55, motivation: 10, stayTrust: 3, everyYears: 2 }, // トレードの打診（公式戦の前半まで）
+    trade: { maxTrust: 55, stuckYears: 3, minAge: 22, minYears: 1, phases: ["seasonFirst", "interleague"], newTrust: 55, motivation: 10, stayTrust: 3, everyYears: 2 }, // トレードの打診（公式戦の前半まで）
     advice: { goodChance: 0.6, good: 3, potUp: 2, bad: -2, coachTrust: 3, mentorAffinity: 25, mentorMental: 1 }, // コーチと先輩の意見が割れた（キャンプ）
     interview: { minFans: 5000, fansRate: 0.08, fansMin: 2000, image: 3, motivation: 3, practice: 0.8, practiceTrust: 1 }, // 密着取材か練習か
     junior: { minAge: 28, motivation: 6, trust: 2, image: 2, fatigue: 8, practice: 0.8 }, // 若手の面倒を見るか
@@ -663,7 +663,7 @@ export const CONFIG = {
 
   // ---- 契約更改（12月のオフ） ----
   contract: {
-    week: 38, // この週から交渉できる（最後の週までに決まらなければ、その場でサイン）
+    phase: "offseason", weekInPhase: 0, // この週から交渉できる（最後の週までに決まらなければ、その場でサイン）
     // 評価点（0〜100）
     score: {
       gamesWeight: 40, // 一軍の出場試合 ÷ 143 × これ
@@ -960,10 +960,10 @@ export const CONFIG = {
   // ---- 一気に伸びるイベント ----
   events: {
     // コーチの一言（練習した週にこの確率）
-    coach: { chance: 0.07, revealYear: 2, revealWeek: 38 },
-    // ウインターリーグ：offerWeek の週末に声がかかり、startWeek から weeks 週。手ごたえ（スロットの値）の合計で能力が伸びる
+    coach: { chance: 0.07, revealYear: 2, revealPhase: "offseason", revealWeekInPhase: 0 },
+    // ウインターリーグ：offerPhase/offerWeekInPhase の週末に声がかかり、startPhase/startWeekInPhase から weeks 週。手ごたえの合計で能力が伸びる
     winter: {
-      maxAge: 24, offerWeek: 35, offerChance: 0.6, startWeek: 36, weeks: 5,
+      maxAge: 24, offerPhase: "postseason", offerWeekInPhase: -1, offerChance: 0.6, startPhase: "fallCamp", startWeekInPhase: 0, weeks: 5,
       gain: { base: 3, perPoint: 0.25, center: 9, min: 2, max: 5 }, // 2026-12-03 強すぎたので半分ほどに // 1能力の伸び = base + (合計 − center) × perPoint
       poorScore: 7, poorTrust: -3, // 合計がこれ未満なら信頼度が下がる
       carryFatigue: 45, // 翌年の春に残る疲れ（これ以上）
@@ -1382,7 +1382,7 @@ export const CONFIG = {
       stamina:  { str: 18, mnt: 12 },
       breaking: { brk: 22, tec: 8 },
     },
-    practiceExpScale: 1,
+    practiceExpScale: 0.83,
     // 試合に出た分の経験点（1試合あたり）。疲労が少ないほど満額（matchFatigueMul）
     matchBaseExp: {
       f: { str: 0.1, agi: 0.1, tec: 0.1, mnt: 0.1 },

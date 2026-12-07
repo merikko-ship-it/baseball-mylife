@@ -1,6 +1,7 @@
 // 契約更改（12月のオフ）：その年の評価点から年俸の提示額を決め、3択で交渉する
 // 金額はすべてゲーム内の設定（実在のルールには合わせない）
 import { CONFIG } from "../config.js";
+import { phaseWeek } from "../calendar.js";
 import { clamp } from "../league/player.js";
 import { ops, era } from "../league/stats.js";
 import { fansScore, fansText, addImage } from "./life.js";
@@ -129,7 +130,13 @@ export function multiYearOptions(p, c, cfg = CONFIG) {
   });
 }
 
-/** 契約更改を始める（12月の最初の週の前に呼ぶ） */
+/** 契約更改が始まる週の番号 */
+export function contractStartWeek(cfg = CONFIG) {
+  const C = cfg.contract;
+  return C.phase ? phaseWeek(C.phase, C.weekInPhase ?? 0, cfg) : C.week;
+}
+
+/** 契約更改を始める（オフの最初の週の前に呼ぶ） */
 export function openContract(G, cfg = CONFIG) {
   const L = G.L, p = L.players[G.heroId];
   const last = p.history && p.history.length ? p.history[p.history.length - 1] : null;

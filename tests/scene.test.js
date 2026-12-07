@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { CONFIG } from "../src/core/config.js";
-import { weekInfo } from "../src/core/calendar.js";
+import { weekInfo, phaseWeek } from "../src/core/calendar.js";
 import { weeksPerYear } from "../src/core/config.js";
 import {
   sceneTime,
@@ -375,14 +375,16 @@ export const tests = {
     equal(demote.sceneOpts.sceneId, "farmField");
 
     // 行動系（遊び・ギャンブル・野球教室・治療院）
-    const play = pickWeekScene(G, { year: 1, week: 2, rep: { action: "play" }, news: [], perf: {} }, p);
+    const off0 = phaseWeek("offseason", 0);
+    const off1 = phaseWeek("offseason", 1);
+    const play = pickWeekScene(G, { year: 1, week: phaseWeek("springCamp", 0), rep: { action: "play" }, news: [], perf: {} }, p);
     ok(play.sceneOpts.sceneId === "themePark" || play.sceneOpts.sceneId === "onsen");
-    const gamble = pickWeekScene(G, { year: 1, week: 2, rep: { action: "gamble" }, news: [], perf: {} }, p);
+    const gamble = pickWeekScene(G, { year: 1, week: phaseWeek("springCamp", 0), rep: { action: "gamble" }, news: [], perf: {} }, p);
     equal(gamble.sceneOpts.sceneId, "raceTrack");
     ok(gamble.sceneOpts.variant === "horse" || gamble.sceneOpts.variant === "boat");
-    const clinic = pickWeekScene(G, { year: 1, week: 39, rep: { action: "clinic" }, news: [], perf: {} }, p);
+    const clinic = pickWeekScene(G, { year: 1, week: off1, rep: { action: "clinic" }, news: [], perf: {} }, p);
     equal(clinic.sceneOpts.sceneId, "baseballClinic");
-    const care = pickWeekScene(G, { year: 1, week: 39, rep: { action: "care" }, news: [], perf: {} }, p);
+    const care = pickWeekScene(G, { year: 1, week: off1, rep: { action: "care" }, news: [], perf: {} }, p);
     equal(care.sceneOpts.sceneId, "clinic");
   },
 
@@ -454,38 +456,40 @@ export const tests = {
     const p = { ...SAMPLE_HERO };
 
     // オールスターにマスコット wave が入る
-    const as = pickWeekScene(G, { year: 1, week: 20, rep: { action: "batting" }, news: [{ type: "allStar", text: "選ばれた" }], perf: {} }, p);
+    const as = pickWeekScene(G, { year: 1, week: phaseWeek("allStar", 0), rep: { action: "batting" }, news: [{ type: "allStar", text: "選ばれた" }], perf: {} }, p);
     equal(as.sceneOpts.sceneId, "allStar");
     equal(as.sceneOpts.people[1].kind, "mascot");
     equal(as.sceneOpts.people[1].opts.pose, "wave");
 
-    // リーグ優勝（postseason 1週目 = week 34）と日本一（2週目 = week 35）
-    const lgChamp = pickWeekScene(G, { year: 1, week: 34, rep: { action: "batting" }, news: [], perf: {} }, p);
+    // リーグ優勝（postseason 1週目）と日本一（2週目）
+    const lgChamp = pickWeekScene(G, { year: 1, week: phaseWeek("postseason", 0), rep: { action: "batting" }, news: [], perf: {} }, p);
     equal(lgChamp.sceneOpts.sceneId, "allStar");
     equal(lgChamp.sceneOpts.mascot.pose, "cheer");
     equal(lgChamp.sceneOpts.mascot.pos, "corner-br");
 
-    const jpChamp = pickWeekScene(G, { year: 1, week: 35, rep: { action: "batting" }, news: [], perf: {} }, p);
+    const jpChamp = pickWeekScene(G, { year: 1, week: phaseWeek("postseason", 1), rep: { action: "batting" }, news: [], perf: {} }, p);
     equal(jpChamp.sceneOpts.sceneId, "allStar");
     equal(jpChamp.sceneOpts.mascot.pose, "cheer");
     equal(jpChamp.sceneOpts.mascot.pos, "corner-br");
 
     // オフのファン関わりできごと
-    const offNews = pickWeekScene(G, { year: 1, week: 39, rep: { action: "rest" }, news: [{ type: "fans", text: "ファンが増えた" }], perf: {} }, p);
+    const off0 = phaseWeek("offseason", 0);
+    const off1 = phaseWeek("offseason", 1);
+    const offNews = pickWeekScene(G, { year: 1, week: off1, rep: { action: "rest" }, news: [{ type: "fans", text: "ファンが増えた" }], perf: {} }, p);
     equal(offNews.target, "news");
     equal(offNews.sceneOpts.sceneId, "fanDay");
     equal(offNews.sceneOpts.people[1].kind, "mascot");
     equal(offNews.sceneOpts.people[1].opts.pose, "cheer");
 
-    // オフ最初の週（week 38）で他のできごとがなければファン感謝デー
-    const offFirst = pickWeekScene(G, { year: 1, week: 38, rep: { action: "rest" }, news: [], perf: {} }, p);
+    // オフ最初の週で他のできごとがなければファン感謝デー
+    const offFirst = pickWeekScene(G, { year: 1, week: off0, rep: { action: "rest" }, news: [], perf: {} }, p);
     equal(offFirst.target, "fanDay");
     equal(offFirst.sceneOpts.sceneId, "fanDay");
     equal(offFirst.sceneOpts.people[1].kind, "mascot");
     equal(offFirst.sceneOpts.people[1].opts.pose, "cheer");
 
-    // オフ2週目（week 39）で何もなければ null
-    equal(pickWeekScene(G, { year: 1, week: 39, rep: { action: "rest" }, news: [], perf: {} }, p), null);
+    // オフ2週目で何もなければ null
+    equal(pickWeekScene(G, { year: 1, week: off1, rep: { action: "rest" }, news: [], perf: {} }, p), null);
   },
 
   "デートの場面背景：テーマパークと温泉・小旅行で専用シーン、他はproposal": () => {

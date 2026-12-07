@@ -1,11 +1,11 @@
 import { Rng } from "../src/core/rng.js";
-import { CONFIG } from "../src/core/config.js";
+import { CONFIG, weeksPerYear } from "../src/core/config.js";
 import { newCareer, heroOf, advanceWeek, startWeek, finishWeek } from "../src/core/career.js";
 import { ensureMentor, weeklyEvents, acceptWinter, declineWinter, finishWinter, lastLesson } from "../src/core/hero/events.js";
 import { availableActions } from "../src/core/hero/week.js";
 import { blankLine } from "../src/core/hero/trust.js";
 import { capOf } from "../src/core/hero/slot.js";
-import { weekInfo } from "../src/core/calendar.js";
+import { weekInfo, phaseWeek } from "../src/core/calendar.js";
 import { ok, equal } from "./assert.js";
 
 const HERO = { name: "山田 太郎", pos: "中堅手", hand: "右投右打", type: "speed", draftClass: "hs1" };
@@ -69,7 +69,8 @@ export const tests = {
   "ウインターリーグ：参加中は現地の試合だけ、オフの最後に2つの能力が伸び、春に疲れが残る": () => {
     const G = newCareer("winter", HERO);
     const p = heroOf(G);
-    while (G.week < 36) advanceWeek(G, { action: "rest" });
+    const wStart = phaseWeek("fallCamp", 0);
+    while (G.week < wStart) advanceWeek(G, { action: "rest" });
     p.life.winterOffer = true;
     let threw = false;
     try { acceptWinter(G, ["power"]); } catch { threw = true; }
@@ -77,12 +78,21 @@ export const tests = {
     const keys = ["power", "speed"];
     acceptWinter(G, keys);
     const before = keys.map((k) => p.ab[k]);
-    for (let w = 0; w < CONFIG.events.winter.weeks; w++) {
+    let wCount = 0;
+    let gotYearEnd = false;
+    while (G.L.year === 1) {
       const acts = availableActions(p, G.week).filter((x) => x.ok).map((x) => x.action.id);
-      ok(acts.length === 1 && (acts[0] === "winter" || acts[0] === "rest"), `選べる行動 ${acts}`);
+      if (wCount < CONFIG.events.winter.weeks) {
+        ok(acts.length === 1 && (acts[0] === "winter" || acts[0] === "rest"), `選べる行動 ${acts}`);
+      }
+      wCount++;
       const s = advanceWeek(G, { action: acts[0] });
-      if (s.yearEnd) ok(s.yearEnd.news.some((n) => n.type === "winter"), "帰国のお知らせがない");
+      if (s.yearEnd) {
+        gotYearEnd = true;
+        ok(s.yearEnd.news.some((n) => n.type === "winter"), "帰国のお知らせがない");
+      }
     }
+    ok(gotYearEnd, "年の終わりが来ていない");
     equal(G.week, 0, "年が変わっていない");
     equal(p.life.winter, null);
     ok(keys.every((k, i) => p.ab[k] >= before[i]), "能力が下がった");
@@ -95,7 +105,7 @@ export const tests = {
     p.life.winterOffer = true;
     declineWinter(G);
     equal(p.life.winterOffer, false);
-    while (G.week < 36) advanceWeek(G, { action: "rest" });
+    while (G.week < phaseWeek("fallCamp", 0)) advanceWeek(G, { action: "rest" });
     p.life.winterOffer = true;
     startWeek(G, { action: "rest" });
     equal(p.life.winterOffer, false);
@@ -129,7 +139,7 @@ export const tests = {
   "2年目のオフに、コーチが成長の型を教えてくれる": () => {
     const G = newCareer("reveal", HERO);
     let found = null;
-    for (let w = 0; w < 41 * 2 && !found; w++) {
+    for (let w = 0; w < weeksPerYear() * 2 && !found; w++) {
       const s = advanceWeek(G, { action: "rest" });
       found = s.news.find((n) => n.type === "coach" && n.text.includes("成長の型"));
     }
