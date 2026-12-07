@@ -425,7 +425,8 @@ export function homeScreen(app) {
   const itemBtn = bagTotal > 0
     ? button(`🎒 持ち物を使う（${bagTotal}）`, () => openItemUseSheet(app), "btn small secondary item-bag-btn")
     : null;
-  body.push(h("section", { class: "card" }, abilityGrid(p), skillRow(p), tendencyRow(p), h("div", { class: "upgrade-row" }, itemBtn, upBtn)));
+  const p3Btn = button("🎣 趣味・工房・研究所", () => app.go("phase3", { back: "home" }), "btn small secondary p3-entry-btn");
+  body.push(h("section", { class: "card" }, abilityGrid(p), skillRow(p), tendencyRow(p), h("div", { class: "upgrade-row" }, itemBtn, upBtn), h("div", { class: "upgrade-row p3-entry-row" }, p3Btn)));
 
   // 監督からの課題（公式戦の前半・後半）
   const goal = life.goal;

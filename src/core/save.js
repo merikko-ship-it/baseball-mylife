@@ -12,6 +12,7 @@ import { lookFromSeed, normalizeLook } from "./look.js";
 import { ensureAllCaptains } from "./hero/captain.js";
 import { normalizeForte } from "./hero/abilities.js";
 import { ensurePartnerPrefs } from "./hero/family.js";
+import { ensurePhase3 } from "./hero/hobbyCraftLab.js";
 
 export const SAVE_VERSION = 1;
 const EXPORT_PREFIX = "YML1."; // 書き出した文字列の頭につける目印
@@ -48,6 +49,10 @@ function migrate(o) {
   for (const p of Object.values(o.L.players || {})) ensurePitches(p);
   // 第2弾 2d：生活とお金（ファン数・イメージ・住まいなど）／第2弾 2g：slotLog → practiceLog 引き継ぎ
   if (o.L.players && o.L.players[o.heroId]) ensureLife(o.L.players[o.heroId]);  // ensureLife の中で ensureExp（経験点・かけら）も補う
+  if (o.L.players && o.L.players[o.heroId]) {
+    const p3Rng = Rng.fromSeed(`p3-${o.heroId}`);
+    ensurePhase3(o.L.players[o.heroId], CONFIG, () => p3Rng.next());
+  }
   // 第2弾 N9 T-011：作戦の傾向が欠けている古いセーブを補う
   if (o.L.players && o.L.players[o.heroId] && (!o.L.players[o.heroId].tendencies || typeof o.L.players[o.heroId].tendencies !== "object")) {
     o.L.players[o.heroId].tendencies = {};

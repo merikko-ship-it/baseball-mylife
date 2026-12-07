@@ -1,9 +1,30 @@
 // src/core/hero/upgrade.js
 // 経験点・極意のかけら・能力強化の純粋ロジック（DOM不使用）
+import { CONFIG } from "../config.js";
 
 const GRADES = ["G", "F", "E", "D", "C", "B", "A"];
 const SHARD_KINDS = ["hobby", "bond", "town", "glory", "rainbow"];
 const EXP_KEYS = ["str", "agi", "brk", "tec", "mnt"];
+
+function labAnalysisMul(hero, expKey, cfg) {
+  const lab = hero.life?.lab;
+  if (!lab || lab.analysisWeeks <= 0 || lab.analysisKey !== expKey) return 1;
+  return 1 + (cfg?.lifeSystems?.lab?.analysisMul ?? 0.35);
+}
+
+function craftExpMul(hero, cfg) {
+  const workshops = cfg?.lifeSystems?.craft?.workshops;
+  const gearMap = hero.life?.craft?.gear;
+  if (!workshops || !gearMap) return 0;
+  let expMul = 0;
+  for (const ws of workshops) {
+    const g = gearMap[ws.id];
+    if (!g || g.tier <= 0) continue;
+    const raw = ws.bonuses?.[g.tier];
+    if (raw?.expMul) expMul += raw.expMul * (g.isGenuine ? 1 : 0.5);
+  }
+  return expMul;
+}
 
 /** 既存セーブ互換：足りないフィールドを冪等に補完 */
 export function ensureExp(hero) {
@@ -31,14 +52,15 @@ export function ensureExp(hero) {
 }
 
 /** 経験点・かけら付与ヘルパー */
-export function addExp(hero, delta = {}, mul = 1) {
+export function addExp(hero, delta = {}, mul = 1, cfg = CONFIG) {
   const life = ensureExp(hero);
   const perm = 1 + (life.expBoostPermanent || 0);
   const gift = life.childGiftBuffWeeks > 0 ? 3 : 1;
-  const totalMul = mul * perm * gift;
+  const craftMul = 1 + craftExpMul(hero, cfg);
+  const baseMul = mul * perm * gift * craftMul;
   const gained = {};
   for (const k of EXP_KEYS) {
-    const v = Math.round((delta[k] || 0) * totalMul);
+    const v = Math.round((delta[k] || 0) * baseMul * labAnalysisMul(hero, k, cfg));
     if (v > 0) {
       life.exp[k] += v;
       gained[k] = v;

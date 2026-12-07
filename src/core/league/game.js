@@ -16,6 +16,7 @@ import {
 } from "./skills.js";
 import { choosePitch } from "./atbat.js";
 import { pitchEffect } from "./pitches.js";
+import { getCraftGearBonus } from "../hero/hobbyCraftLab.js";
 
 /** 補正なし（hooks がないときに使い回す） */
 const NO_PITCH = Object.freeze({ k: 1, hit: 1, hr: 1 });
@@ -305,6 +306,24 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
       if (!c.hero && pitForm) {
         if (mod === NO_MOD) mod = newMod();
         mod.pitcher += pitForm;
+      }
+      // 職人の工房の装備補正（主人公が試合に出たときだけ。p.ab には足さない）
+      if (bt.hero && cfg?.lifeSystems?.craft) {
+        const gb = getCraftGearBonus(bt, cfg).abBonus;
+        if (gb.contact || gb.power || gb.speed) {
+          if (mod === NO_MOD) mod = newMod();
+          mod.contact += gb.contact || 0;
+          mod.power += gb.power || 0;
+          mod.speed += gb.speed || 0;
+        }
+      }
+      if (c.hero && cfg?.lifeSystems?.craft) {
+        const gb = getCraftGearBonus(c, cfg).abBonus;
+        const pitBonus = ((gb.control || 0) + (gb.velocity || 0)) / 2;
+        if (pitBonus) {
+          if (mod === NO_MOD) mod = newMod();
+          mod.pitcher += pitBonus;
+        }
       }
       // 記号 X：自動の打ち方・自動の作戦（打撃の指示モードでは使わない）
       const manualBatter = !!(ctx && ctx.input && !ctx.input.plan && !ctx.input.pinch);

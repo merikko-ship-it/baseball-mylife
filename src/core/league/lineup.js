@@ -2,12 +2,14 @@
 import { CONFIG } from "../config.js";
 import { battingRating, fieldingRating, pitchingRating, positionFit, positionWeightOf, overall, OUTFIELD, OUTFIELD_ANY } from "./player.js";
 import { teamDefBonus, closerRoleBonus, starterEvalMul, pinchHitEvalMul, pinchRunBonus, defSubBonus } from "./skills.js";
+import { getCraftGearBonus } from "../hero/hobbyCraftLab.js";
 
 export const DH = "指名打者";
 
 /** 守備位置 pos を p が守るときの実際の守備力 */
 export function effectiveFielding(p, pos, cfg = CONFIG) {
-  return fieldingRating(p) * positionFit(p.pos, pos, cfg);
+  const craftFielding = p.hero && cfg?.lifeSystems?.craft ? (getCraftGearBonus(p, cfg).abBonus.fielding || 0) : 0;
+  return (fieldingRating(p) + craftFielding) * positionFit(p.pos, pos, cfg);
 }
 
 /** 守備位置 pos で使うときの価値（打力＋守備の大事さに応じた守備力）。スタメン選びと主人公の比較に使う */

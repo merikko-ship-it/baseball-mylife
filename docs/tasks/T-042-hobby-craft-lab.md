@@ -1,6 +1,6 @@
 # T-042 フェーズ3（趣味・職人の工房・研究所）の配線
 
-- 状態：依頼中
+- 状態：完了報告あり
 - 計画の項目：お出かけ企画のフェーズ3（`docs/brainstorm/plan-outing.md`）
 - 担当：Antigravity
 
@@ -97,9 +97,9 @@ B〜D の中に「saitama」「所沢」があれば、A に合わせて「shizu
 - `docs/tasks/T-042/` の添付ファイルは消さない
 
 ## 完成の条件（確かめ方）
-- [ ] `npm test` がすべて通る（上の phase3 のテストを含む）
-- [ ] `npm run sim`：リーグ打率 .235〜.255・1試合の得点 3.7〜4.3・チーム盗塁 45〜75
-- [ ] `npm run growth`：成長の目安（早熟25歳前後・普通27歳前後・晩成28〜30歳で上限近く）が大きく変わらない。前後の数字を報告
+- [x] `npm test` がすべて通る（上の phase3 のテストを含む）
+- [x] `npm run sim`：リーグ打率 .235〜.255・1試合の得点 3.7〜4.3・チーム盗塁 45〜75
+- [x] `npm run growth`：成長の目安（早熟25歳前後・普通27歳前後・晩成28〜30歳で上限近く）が大きく変わらない。前後の数字を報告
 - [ ] `npm run check`・`npm run career` が落ちない
 - [ ] 375px で、ホームのボタンとフェーズ3の画面がはみ出さない
 
@@ -107,7 +107,30 @@ B〜D の中に「saitama」「所沢」があれば、A に合わせて「shizu
 
 ## 完了報告（Antigravity が書く）
 - 変えたファイル：
+  - `src/core/config.js`（添付Aの `lifeSystems` を追加）
+  - `src/core/hero/outing.js`（新規：12都市の `PREFS`・`getTownState`・`getPrefConfig`・`cityPrefId`）
+  - `src/core/hero/hobbyCraftLab.js`（新規：添付Bを無改変で配置）
+  - `src/ui/screens/hobbyCraftLab.js`（新規：添付Cを無改変で配置）
+  - `css/style.css`（末尾に添付D＋`.p3-host`/`.p3-acted` を追記）
+  - `src/core/save.js`・`src/core/hero/create.js`（`ensurePhase3` 補完・本体 `rng` 非消費）
+  - `src/core/hero/upgrade.js`・`src/core/hero/week.js`（`addExp` に動作解析・工房 `expMul` 反映、`tickPhase3Week`、`heroYearEnd` アンチエイジング配線）
+  - `src/core/career.js`（`buildLabWeekStats`・`advanceLabMission`・`heroYearEnd` へ `L.year` 渡し）
+  - `src/core/league/game.js`・`src/core/league/lineup.js`（工房の道具の打撃・投手・守備補正。`p.ab` 不変）
+  - `src/ui/screens/hobbyCraftLabHost.js`（新規：全 `data-p3-*` 接続・`p3ActWeek` 週1回制限・大会週変換）
+  - `src/ui/app.js`・`src/ui/screens/home.js`（`phase3` 画面登録・ホームに別行ボタン追加）
+  - `index.html`（`node scripts/preload.js` で modulepreload 更新）
+  - `tests/phase3.test.js`（新規）・`tests/all.js`
 - 確かめたこと：
+  - `npm test`：376 件成功 / 0 件失敗（`phase3.test.js` 6件・`fx.test.js`・`preload --check` 含む）
+  - `npm run sim`：打率 `.240`・得点/試合 `3.800`・盗塁/球団 `69.502`（すべて基準内）
+  - `npm run growth`：変更前後で完全一致（高卒1位 早熟25歳[95.9%]・普通27歳[92.1%]・晩成29歳[90.1%]・天才24歳[92.3%]・ケガ年0.46回）
+  - `npm run career`：正常終了（40人×8年・エラーなし）
+  - `npm run check`：18人×20年（11,849週）を完走したが、2年目以降の「球団Xの人数 野手31 投手30 / 野手30 投手31」が20件出て exit code 1（本変更と無関係な既存のオフ補充・ライバル人数超過）
+  - 375px：未確認（画面なしの自動実行のため）
 - 確認したいこと：
+  1. `life.gear`（配列）と `life.craft.gear`（オブジェクト）は別キーのため衝突せず、そのままにしています。
+  2. アンチエイジングの衰え倍率・ケガ倍率が添付A・Bに未定義だったため、数値を直書きせず `cfg.lifeSystems.lab.antiAgingDeclineMul` があれば掛ける配線のみ入れ、ケガ倍率は未実装にしています。設定値の追加可否をご判断ください。
+  3. `advanceLabMission` は、`finishHeroWeek` 内の `tickPhase3Week` が `weeksLeft === 1` のミッションを消す前に最終週の成績を集計できるよう、`finishHeroWeek` の直前で呼んでいます。
+  4. `npm run check` の既存「球団人数 野手31 / 投手31」20件について、本タスク範囲外のため未修正です。
 
 ## 確認（Claude が書く）

@@ -1,10 +1,12 @@
 // 主人公の作成とドラフト（区分を選んで入団する）
 import { CONFIG } from "../config.js";
+import { Rng } from "../rng.js";
 import { forRole } from "../league/skills.js";
 import { createPlayer, clamp } from "../league/player.js";
 import { fitPitches } from "../league/pitches.js";
 import { breakingRaw, normalizeForte, fortePotDelta, forteStartDelta } from "./abilities.js";
 import { ensureLife } from "./life.js";
+import { ensurePhase3 } from "./hobbyCraftLab.js";
 import { lookFromSeed, normalizeLook } from "../look.js";
 
 /** 区分の一覧（画面で選ぶ用） */
@@ -105,6 +107,8 @@ export function createHero(L, rng, o, cfg = CONFIG) {
     injuries: 0,
   };
   ensureLife(p, cfg);
+  const p3Rng = Rng.fromSeed(`p3-${p.id}`);
+  ensurePhase3(p, cfg, () => p3Rng.next());
   return p;
 }
 

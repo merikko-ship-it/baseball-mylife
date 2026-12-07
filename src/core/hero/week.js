@@ -12,6 +12,7 @@ import { partnerOf, isMarried, dateOptions, goOnDate, familyRestBonus, familyKee
 import { goGamble } from "./scandal.js";
 import { mateBestKey, mateMatch, addMateAffinity, tryTeachSkill, isMateRival, applyRivalPracticeGain } from "./mates.js";
 import { itemGrowthMul, itemInjuryMul, itemMotivationDropMul, tickItemEffects } from "./items.js";
+import { tickPhase3Week } from "./hobbyCraftLab.js";
 
 export function actionById(id, cfg = CONFIG) {
   const a = cfg.actions.find((x) => x.id === id);
@@ -214,7 +215,7 @@ export function practiceWeek(p, rng, o, cfg = CONFIG) {
       for (const ek in ex) expDelta[ek] = (expDelta[ek] || 0) + ex[ek];
       rep.gainFrac[k] = p.ab[k] >= cfg.ability.max - 1e-9 ? 0 : Math.max(0, p.ab[k] - Math.floor(p.ab[k] + 1e-9));
     }
-    rep.exp = grantExp(p, expDelta);
+    rep.exp = grantExp(p, expDelta, cfg);
     rep.equiv = equiv; // 前の仕組みなら伸びた分（見込み。テスト・ライバル用）
     if (keys.includes("breaking") && o.pitch) life.pitchFocus = o.pitch; // 変化球を強化したとき、この球種を磨く
     // 投手の変化球の練習：どの球種を磨いたか
@@ -322,6 +323,7 @@ export function finishHeroWeek(p, rng, rep, games, cfg = CONFIG) {
 
   // 子どもの「手づくりのお守り」（経験点3倍）の残り週
   if (life.childGiftBuffWeeks > 0) life.childGiftBuffWeeks--;
+  tickPhase3Week(p);
 
   // ---- 体調とやる気 ----
   updateCondition(p, rng, a, cfg);
@@ -371,7 +373,7 @@ function updateCondition(p, rng, a, cfg) {
 }
 
 /** 年の終わり：年齢を1つ足し、衰えの年齢を過ぎていれば能力が下がる。返り値は下がった量 */
-export function heroYearEnd(p, rng, cfg = CONFIG) {
+export function heroYearEnd(p, rng, cfg = CONFIG, year = null) {
   p.age++;
   const D = cfg.decline;
   const start = D.start[p.gtype] + (p.longevity || 0); // 選手生命が長い区分は衰えが遅い
@@ -381,6 +383,9 @@ export function heroYearEnd(p, rng, cfg = CONFIG) {
       let d = D.base[0] + rng.next() * (D.base[1] - D.base[0]) + (p.age - start) * D.perYear;
       if (p.gtype === "genius") d *= D.geniusMul;
       d *= lifeDeclineMul(p, cfg); // 専属トレーナー
+      if (year != null && p.life?.lab?.antiAgingYear === year && typeof cfg.lifeSystems?.lab?.antiAgingDeclineMul === "number") {
+        d *= cfg.lifeSystems.lab.antiAgingDeclineMul;
+      }
       loss[k] = addAbility(p, k, -d, cfg);
       // フェーズ1：衰えた分は伸びしろ（本当の上限）も下がる。ためた経験点ですぐ買い戻せないように（2026-12-07）
       if (loss[k] < 0 && p.pot && typeof p.pot[k] === "number") p.pot[k] = Math.max(cfg.ability.min, p.pot[k] + loss[k]);
@@ -416,7 +421,7 @@ export function practiceExp(p, k, value, mul, cfg = CONFIG) {
 }
 
 /** 小数の経験点を端数を持ち越しながら加える（返り値は実際に入った整数の分） */
-function grantExp(p, delta) {
+function grantExp(p, delta, cfg = CONFIG) {
   const life = ensureExp(p);
   const carry = life.expCarry || (life.expCarry = {});
   const whole = {};
@@ -425,7 +430,7 @@ function grantExp(p, delta) {
     whole[k] = Math.floor(x + 1e-9);
     carry[k] = x - whole[k];
   }
-  return addExp(p, whole);
+  return addExp(p, whole, 1, cfg);
 }
 
 /** 試合に出た分の経験点 */
@@ -437,7 +442,7 @@ function matchExp(p, games, cfg) {
   const row = EG.matchFatigueMul.find((r) => f <= r.maxFatigue) || EG.matchFatigueMul[EG.matchFatigueMul.length - 1];
   const delta = {};
   for (const [k, v] of Object.entries(base)) delta[k] = v * games * row.mul;
-  return grantExp(p, delta);
+  return grantExp(p, delta, cfg);
 }
 
 /** 練習の累計回数の節目で栄光のかけら（生涯で1回ずつ） */

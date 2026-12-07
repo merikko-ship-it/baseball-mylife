@@ -42,6 +42,7 @@ import { isIntlWeek, intlStageLabel, createIntlTournament, playIntlSingleGameIte
 import { ensureRivals, noteDuel, rivalSide, trackRivalStarts, weeklyRivals, rivalsYearEnd, rivalsAfterOff } from "./hero/rivals.js";
 import { monthlyCosts, checkRent, renewStaff, weeklyFans, yearEndFans, yearEndLife, openCampChoice, settleCamp, finishCamp, socialAward } from "./hero/life.js";
 import { giveKeyItem, weeklyFanGift } from "./hero/items.js";
+import { advanceLabMission } from "./hero/hobbyCraftLab.js";
 
 const EXHIBITION_GAMES = 4; // オープン戦の週の試合数
 
@@ -232,6 +233,14 @@ function tallyDecision(p, line, res) {
 function newPerf(p) {
   const b = p && p.role === "p" ? blankPitchLine : blankLine;
   return { active: b(), farm: b(), ex: b(), post: b(), allStar: b(), intl: b() };
+}
+
+/** 今週の active + post + intl の成績から科学ラボミッション用の weekStats を作る */
+export function buildLabWeekStats(p, perf) {
+  const parts = [perf?.active, perf?.post, perf?.intl].filter(Boolean);
+  const sum = (k) => parts.reduce((s, x) => s + (x[k] || 0), 0);
+  if (p.role === "p") return { hits: 0, hr: 0, so: sum("so"), wins: sum("w") };
+  return { hits: sum("h"), hr: sum("hr"), wins: 0 };
 }
 
 // ---------------------------------------------------------------- 週の流れ
@@ -585,6 +594,8 @@ export function finishWeek(G, cfg = CONFIG) {
   const mcampExpired = expireMountainCampOffer(p);
   const encExpired = expireEncounterPending(p, cfg);
   ws.rep.pitchFatigue = ws.pitchFatigue || 0;
+  // tickPhase3Week で weeksLeft が 0 になり消える前に、今週の試合結果をミッションへ加算する
+  const labMissionRes = advanceLabMission(p, buildLabWeekStats(p, ws.perf), cfg);
   const rep = finishHeroWeek(p, rng, ws.rep, ws.gamesPlayed, cfg);
   const trust = weeklyTrust(p, ws.perf, rep, info, cfg, L);
   recordWeek(p, L, G.week, ws.perf);
@@ -592,6 +603,9 @@ export function finishWeek(G, cfg = CONFIG) {
   const status = reviewStatus(L, p, { week: G.week, info, perf: ws.perf, inSeason }, cfg);
   const news = ws.news.slice();
   news.push(...docExpired, ...capExpired, ...mcampExpired, ...encExpired);
+  if (labMissionRes?.completed) {
+    news.push({ type: "skill", text: `科学ラボの研究完了！極意特能「${labMissionRes.skillName}」を習得し、栄光のかけら（大）を獲得！` });
+  }
   let intlSummaryData = null;
   if (ws.intl && !ws.intl.finalized) {
     const intlRes = finalizeIntlTournament(G, ws.intl, cfg);
@@ -715,7 +729,7 @@ function yearEnd(G, cfg) {
     heroTitles: p.titles.filter((t) => t.year === L.year).map((t) => t.name),
     standings: L.history[0] && L.history[0].year === L.year ? L.history[0].standings : null,
     news: [...closeContract(p), ...expireMountainCampOffer(p), ...expireEncounterPending(p, cfg), ...finishWinter(p, cfg), ...nextPitchRole(p, cfg)], // 契約更改の締めと、ウインターリーグの成果（衰えより先に）
-    decline: heroYearEnd(p, G.rng, cfg),
+    decline: heroYearEnd(p, G.rng, cfg, L.year),
     retire, seasonAge, posting,
   };
   if (retire && retire.type !== "offer") {
