@@ -13,12 +13,27 @@ import { contractIssue } from "../newspaper.js";
  * その年の評価点（0〜100）と内訳
  * @param season その年の一軍成績（p.history の最後の s）
  */
-export function evaluate(p, L, season, cfg = CONFIG, farm = null) {
+export function evaluate(p, L, season, cfg = CONFIG, farm = null, season2 = null, farm2 = null) {
   const S = cfg.contract.score;
   const parts = [];
   const add = (text, value) => { if (value) parts.push({ text, value: Math.round(value * 10) / 10 }); };
   if (p.role === "p") pitchParts(add, season, farm, S.pitch);
   else batParts(add, season, farm, S);
+  if (p.twoWay) {
+    const histRec = p.history?.find((x) => x.year === L.year);
+    const s2 = season2 ?? histRec?.s2 ?? p.twoWayStats?.s ?? null;
+    const f2 = farm2 ?? histRec?.fs2 ?? p.twoWayStats?.fs ?? null;
+    const subActive = p.role === "p" ? (s2 && s2.pa > 0) : (s2 && s2.g > 0);
+    const subFarm = !!(f2 && f2.g > 0);
+    if (subActive || subFarm) {
+      const subParts = [];
+      const addSub = (text, value) => { if (value) subParts.push({ text, value: Math.round(value * 10) / 10 }); };
+      if (p.role === "p") batParts(addSub, s2, f2, S);
+      else pitchParts(addSub, s2, f2, S.pitch);
+      const subTotal = subParts.reduce((a, b) => a + b.value, 0);
+      if (subTotal > 0) parts.push(...subParts);
+    }
+  }
   const titles = p.titles.filter((t) => t.year === L.year).map((t) => t.name);
 
   for (const t of titles) {
@@ -141,7 +156,10 @@ export function openContract(G, cfg = CONFIG) {
   const L = G.L, p = L.players[G.heroId];
   const last = p.history && p.history.length ? p.history[p.history.length - 1] : null;
   const season = last && last.year === L.year ? last.s : null;
-  const ev = evaluate(p, L, season, cfg, last && last.year === L.year ? last.fs : null);
+  const farm = last && last.year === L.year ? last.fs : null;
+  const season2 = last && last.year === L.year ? (last.s2 || null) : null;
+  const farm2 = last && last.year === L.year ? (last.fs2 || null) : null;
+  const ev = evaluate(p, L, season, cfg, farm, season2, farm2);
   const o = offerFor(p.life.salary, ev.score, p.ikusei, cfg);
   const my = p.life.multiYear;
   if (my && my.left > 1) {

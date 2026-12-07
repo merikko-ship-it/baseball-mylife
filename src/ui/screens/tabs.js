@@ -5,7 +5,7 @@ import { CONFIG, weeksPerYear } from "../../core/config.js";
 import { weekLabel } from "../../core/calendar.js";
 import { heroOf } from "../../core/career.js";
 import { standings, leaders, CATEGORIES } from "../../core/league/season.js";
-import { addStats, blankBatting, blankPitching } from "../../core/league/stats.js";
+import { addStats, blankBatting, blankPitching, batStatsOf, pitStatsOf } from "../../core/league/stats.js";
 import { validateRosterPack, applyRosterPack, clearRosterPack, getActiveRoster, rosterSummary } from "../../core/roster.js";
 import { saveCustomRoster, deleteCustomRoster } from "../storage.js";
 import { team, teamShort, mascotName, mascotIcon, leagueName, avg, obp, ops, f3, eraText, statusName, abilityName, NEWS_ICON, titleIcon, itemIcon } from "../format.js";
@@ -81,6 +81,33 @@ function myStats(G) {
         itemIcon("captain", 20, { teamId: p.teamId, ariaLabel: "キャプテン", decorative: false }),
         h("span", {}, Number.isFinite(cap) ? `キャプテン在任中（${cap}年目〜）` : "キャプテン在任中"))));
   }
+  if (p.twoWay) {
+    const batS = batStatsOf(p, "s") || blankBatting();
+    const batFs = batStatsOf(p, "fs") || blankBatting();
+    const batPs = batStatsOf(p, "ps") || blankBatting();
+    const pitS = pitStatsOf(p, "s") || blankPitching();
+    const pitFs = pitStatsOf(p, "fs") || blankPitching();
+    const pitPs = pitStatsOf(p, "ps") || blankPitching();
+    const histBat = (p.history || []).reduce((a, x) => addStats(a, pit ? (x.s2 || blankBatting()) : x.s), blankBatting());
+    const histPit = (p.history || []).reduce((a, x) => addStats(a, pit ? x.s : (x.s2 || blankPitching())), blankPitching());
+    const totalBat = addStats(structuredClone(histBat), batS);
+    const totalPit = addStats(structuredClone(histPit), pitS);
+    const whip = pitS.out ? ((pitS.h + pitS.bb) * 3 / pitS.out).toFixed(2) : "—";
+    out.push(card("今季（打撃）", batTable([["一軍", batS], ["二軍", batFs], ...(batPs.pa ? [["ポストシーズン", batPs]] : []), ["一軍通算", totalBat, true]]),
+      batS.pa ? h("p", { class: "muted small", style: "margin-top:8px" }, `今季の一軍　出塁率 ${f3(obp(batS))}　四球 ${batS.bb}　三振 ${batS.so}　失策 ${batS.e}`) : null));
+    out.push(card("今季（投手）", pitTable([["一軍", pitS], ["二軍", pitFs], ...(pitPs.g ? [["ポストシーズン", pitPs]] : []), ["一軍通算", totalPit, true]]),
+      pitS.g ? h("p", { class: "muted small", style: "margin-top:8px" }, `今季の一軍　先発 ${pitS.gs}　投球回 ${Math.floor(pitS.out / 3)}${pitS.out % 3 ? ` ${pitS.out % 3}/3` : ""}　被安打 ${pitS.h}　被本塁打 ${pitS.hr}　与四球 ${pitS.bb}　WHIP ${whip}`) : null));
+    if (p.titles.length) {
+      out.push(card(h("span", { class: "icon-label" }, itemIcon("award-mvp", 20, { teamId: p.teamId }), h("span", {}, "獲得タイトル")), titleBadgeList(p.titles, p.teamId)));
+    }
+    const twIntl = intlCareerCard(p, G.L);
+    if (twIntl) out.push(twIntl);
+    const msB = milestoneCard(totalBat, false, p.teamId);
+    if (msB) out.push(msB);
+    const msP = milestoneCard(totalPit, true, p.teamId);
+    if (msP) out.push(msP);
+    return out;
+  }
   const career = (p.history || []).reduce((a, x) => addStats(a, x.s), pit ? blankPitching() : blankBatting());
   const total = addStats(structuredClone(career), p.s); // 今季の分も足す（年度別は年の終わりに増える）
   if (pit) {
@@ -135,6 +162,7 @@ function intlCareerCard(p, L) {
 /** 自分 › 年度別：一軍の全シーズン（新しい順）。いちばん上に通算 */
 function yearlyStats(G) {
   const p = heroOf(G);
+  const out = [];
   const hist = (p.history || []).slice().reverse().map((x) => [`${x.year}年目`, x.s]);
   const pit = p.role === "p";
   const cap = p.captain || p.life?.captain;
@@ -144,8 +172,18 @@ function yearlyStats(G) {
         itemIcon("captain", 20, { teamId: p.teamId, ariaLabel: "キャプテン", decorative: false }),
         h("span", {}, Number.isFinite(cap) ? `キャプテン在任中（${cap}年目〜）` : "キャプテン在任中"))));
   }
+  if (p.twoWay || (p.history || []).some((x) => x.s2)) {
+    const batRows = (p.history || []).slice().reverse().filter((x) => !pit || x.s2).map((x) => [`${x.year}年目`, pit ? x.s2 : x.s]);
+    const pitRows = (p.history || []).slice().reverse().filter((x) => pit || x.s2).map((x) => [`${x.year}年目`, pit ? x.s : x.s2]);
+    const careerBat = (p.history || []).reduce((a, x) => addStats(a, pit ? (x.s2 || blankBatting()) : x.s), blankBatting());
+    const careerPit = (p.history || []).reduce((a, x) => addStats(a, pit ? x.s : (x.s2 || blankPitching())), blankPitching());
+    out.push(card("年度別（一軍・打撃）", batRows.length ? batTable([["通算", careerBat, true], ...batRows]) : h("p", { class: "muted" }, "1年目が終わると、ここに残ります")));
+    out.push(card("年度別（一軍・投手）", pitRows.length ? pitTable([["通算", careerPit, true], ...pitRows]) : h("p", { class: "muted" }, "1年目が終わると、ここに残ります")));
+    return out;
+  }
   const career = (p.history || []).reduce((a, x) => addStats(a, x.s), pit ? blankPitching() : blankBatting());
-  return [card("年度別（一軍）", hist.length ? (pit ? pitTable : batTable)([["通算", career, true], ...hist]) : h("p", { class: "muted" }, "1年目が終わると、ここに残ります"))];
+  out.push(card("年度別（一軍）", hist.length ? (pit ? pitTable : batTable)([["通算", career, true], ...hist]) : h("p", { class: "muted" }, "1年目が終わると、ここに残ります")));
+  return out;
 }
 
 function standingsView(G, rec = "rec", onPickTeam = null) {
@@ -384,6 +422,7 @@ export function settingsScreen(app) {
   const st = app.S.settings;
   const p = G ? heroOf(G) : null;
   const isPitcher = p && p.role === "p";
+  const hasPitch = p && (p.role === "p" || p.twoWay);
   const roster = getActiveRoster();
   const sum = rosterSummary(roster);
   const fileInput = h("input", {
@@ -416,7 +455,11 @@ export function settingsScreen(app) {
           seg([["auto", "おまかせ"], ["live", "実況"], ["direct", "指示"]], st.gameMode, (v) => {
             app.updateSettings({ gameMode: v }); app.refresh();
           })),
-        h("p", { class: "muted small", style: "margin:2px 0 6px" }, (isPitcher ? {
+        h("p", { class: "muted small", style: "margin:2px 0 6px" }, (p && p.twoWay ? {
+          auto: "試合は結果だけ。1週間分をまとめて見ます",
+          live: "主人公の打席と登板ごとに実況します。降板のときは「もう1イニング」を頼めます",
+          direct: "打席の指示と、登板時の配球・コース・勝負の方針を決めます。ピンチは1球ずつ",
+        } : isPitcher ? {
           auto: "試合は結果だけ。1週間分をまとめて見ます",
           live: "主人公が投げる打者ごとに実況します。降板のときは「もう1イニング」を頼めます",
           direct: "打者ごとに配球・コース・勝負の方針を決めます。ピンチ（得点圏に走者）は1球ずつ",
@@ -425,7 +468,7 @@ export function settingsScreen(app) {
           live: "主人公の打席ごとに、カウントの流れと結果を実況します",
           direct: "主人公の打席の前に、狙い球・コース・打ち方・作戦を指示します",
         })[st.gameMode]),
-        isPitcher ? h("div", { class: "setting-row" }, h("span", {}, "⚠️ ピンチ"),
+        hasPitch ? h("div", { class: "setting-row" }, h("span", {}, "⚠️ ピンチ"),
           seg([["each", "1球ずつ"], ["auto", "おまかせ"]], st.pinchAuto ? "auto" : "each", (v) => { app.updateSettings({ pinchAuto: v === "auto" }); app.refresh(); })) : null,
         h("div", { class: "setting-row" }, h("span", {}, "⏩ 演出の速さ"),
           seg([["normal", "ふつう"], ["fast", "速い"]], st.speed, (v) => { app.updateSettings({ speed: v }); app.refresh(); })),

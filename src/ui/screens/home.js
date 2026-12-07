@@ -7,6 +7,7 @@ import { heroOf, weekPlan, expectedExp, matesCandidates, mateMatchForAction } fr
 import { availableActions, needsConfirm, isPractice } from "../../core/hero/week.js";
 import { shouldRemindExport } from "../storage.js";
 import { abilityName, formatExpText, abil, rank, statusName, conditionName, team, teamShort, mascotIcon, money, fatigueWord, batLine, shortLine, ACTION_ICON, ACTION_SHORT, CONDITION_ICON, STATUS_ICON, actionIcon, itemIcon, forteBadge } from "../format.js";
+import { batStatsOf, pitStatsOf } from "../../core/league/stats.js";
 import { previewIntlSelection } from "../../core/hero/intl.js";
 import { avatar, numberOf } from "../avatar.js";
 import { personFace } from "../people.js";
@@ -479,12 +480,18 @@ export function homeScreen(app) {
   // 公式戦の間は、主人公がいない側（一軍か二軍）のマスを「タイトル争いの差」に替える（1画面に収めるため）
   const inSeason = ["league", "interleague", "allStar", "postseason"].includes(info.games);
   const race = inSeason ? raceCell(app, G) : null;
+  const subS = p.twoWay ? (p.role === "p" ? batStatsOf(p, "s") : pitStatsOf(p, "s")) : null;
+  const subFs = p.twoWay ? (p.role === "p" ? batStatsOf(p, "fs") : pitStatsOf(p, "fs")) : null;
+  const statCell = (label, primary, sub) => h("div", {},
+    h("span", { class: "muted small" }, label),
+    h("div", {}, shortLine(primary)),
+    sub && sub.g > 0 ? h("div", { class: "muted small" }, shortLine(sub)) : null);
   body.push(h("section", { class: "card info-grid" },
     goal ? h("div", { class: "goal-line" + (pr.done ? " done" : "") },
       h("span", {}, `🎯 ${goal.half === "first" ? "前半" : "後半"}：${goal.text.replace(/（.+?）/, "").replace("以上", "").replace("以下", "")}`),
       h("span", { class: "small" }, `${pr.done ? "✅ " : "今 "}${pr.text.replace(/（.+?）/, "")}・あと${goalWeeksLeft(G)}週`)) : null,
-    race && p.level !== "active" ? race : h("div", {}, h("span", { class: "muted small" }, "⚾ 一軍"), h("div", {}, shortLine(p.s))),
-    race && p.level === "active" ? race : h("div", {}, h("span", { class: "muted small" }, "🏟️ 二軍"), h("div", {}, shortLine(p.fs))),
+    race && p.level !== "active" ? race : statCell("⚾ 一軍", p.s, subS),
+    race && p.level === "active" ? race : statCell("🏟️ 二軍", p.fs, subFs),
     h("div", {}, h("span", { class: "muted small" }, "💴 年俸"), h("div", {}, money(life.salary))),
     // 貯金のところを押すと「お金と暮らし」（住まい・スタッフ・道具・車）
     h("button", { class: "grid-link", type: "button", onclick: () => app.go("money") }, h("span", { class: "small link" }, "🏠 貯金・暮らし ›"), h("div", {}, money(life.money)))));

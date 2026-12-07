@@ -20,7 +20,7 @@ import { heroOf, beginGame, stepGame, nextGame, pitchOnce } from "../../core/car
 import { intlTeamsMap, intlStageLabel } from "../../core/hero/intl.js";
 import { pinchInput, ZONE_NAME } from "../../core/hero/pitchcall.js";
 import { runnersText } from "../../core/league/atbat.js";
-import { teamShort, gameLine, pitchLine } from "../format.js";
+import { teamShort, gameLine, pitchLine, dualGameLine } from "../format.js";
 import { sceneView } from "../scene.js";
 import { linescore, finishFlow } from "./week.js";
 import { peekName, linkPlayerNames, findPlayerById } from "../peek.js";
@@ -161,7 +161,8 @@ function advance(app, input) {
     lv.info = e.info;
     lv.lines = e.lines;
     lv.clash = null;
-    lv.log.push(`${e.info.inning}回 ${EV_SHORT[e.info.after.ev] || e.info.after.ev}`);
+    const rolePrefix = heroOf(G).twoWay ? (e.info.pitching ? "投:" : "打:") : "";
+    lv.log.push(`${e.info.inning}回 ${rolePrefix}${EV_SHORT[e.info.after.ev] || e.info.after.ev}`);
     playAtBatSfx(e.info.after.ev);
     const moment = detectBigMoment(e.info, {
       clinchGame: !!lv.clinchGame,
@@ -173,8 +174,11 @@ function advance(app, input) {
   } else {
     lv.clash = null;
     app.S.flow.played.push(e.out);
-    // 投手の主人公が投げなかった試合は、止まらずに次の試合へ
-    if (heroOf(G).role === "p" && !(e.out.heroLine && e.out.heroLine.g) && G.ws.gamesLeft > 0) { startGame(app); return; }
+    // 投手の主人公が投げなかった試合は、止まらずに次の試合へ（二刀流で打席に立った試合は止まる）
+    const pEnd = heroOf(G);
+    const pitchedAny = !!(e.out.heroLine && e.out.heroLine.g);
+    const battedAny = !!(pEnd.twoWay && e.out.heroSubLine && e.out.heroSubLine.pa);
+    if (pEnd.role === "p" && !pitchedAny && !battedAny && G.ws.gamesLeft > 0) { startGame(app); return; }
     lv.phase = "end";
     lv.out = e.out;
     const r = e.out && e.out.result;
@@ -295,7 +299,7 @@ export function liveScreen(app) {
         intlScene,
         h("h2", {}, `試合終了　${res}　${mine}-${theirs}　vs ${teamShort(r.home === myId ? r.away : r.home)}`),
         linescore(r),
-        h("p", { class: "small", style: "margin:6px 0 0" }, "⚾ ", peekName(p.id, p.name), `：${p.role === "p" ? pitchLine(out.heroLine) : gameLine(out.heroLine)}`));
+        h("p", { class: "small", style: "margin:6px 0 0" }, "⚾ ", peekName(p.id, p.name), `：${p.twoWay ? dualGameLine(out.heroLine, out.heroSubLine) : (p.role === "p" ? pitchLine(out.heroLine) : gameLine(out.heroLine))}`));
       body.push(endCard);
     }
     if (endCard && lv.bigMoment && !lv.bigMoment.shown) {

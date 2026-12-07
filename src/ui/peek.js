@@ -7,7 +7,7 @@ import { avatar } from "./avatar.js";
 import { pitchChart, formatVelocity } from "./pitchView.js";
 import { skillList, tendencyList } from "../core/league/skills.js";
 import { skillChip, tendencyChip } from "./skillview.js";
-import { addStats, blankBatting, blankPitching } from "../core/league/stats.js";
+import { addStats, blankBatting, blankPitching, batStatsOf, pitStatsOf } from "../core/league/stats.js";
 import { fitPitches } from "../core/league/pitches.js";
 import { teamDepthChart, pitcherRoleOf } from "../core/league/lineup.js";
 import { statusLabel } from "../core/hero/trust.js";
@@ -87,12 +87,15 @@ export function findPlayerIdByName(L, name, teamId = null) {
 }
 
 /** 一軍通算成績（シーズン中は今季分を足し、オフの加算済みフェーズでは二重に足さない） */
-export function careerStatsOf(L, p) {
-  const pit = p?.role === "p";
+export function careerStatsOf(L, p, roleOverride = null) {
+  const pit = roleOverride ? roleOverride === "p" : p?.role === "p";
   const blank = pit ? blankPitching : blankBatting;
-  const base = p?.c ? structuredClone(p.c) : blank();
-  if (!p?.s) return base;
-  if (L?.phase === "regular") return addStats(base, p.s);
+  const getter = pit ? pitStatsOf : batStatsOf;
+  const c = roleOverride ? getter(p, "c") : p?.c;
+  const s = roleOverride ? getter(p, "s") : p?.s;
+  const base = c ? structuredClone(c) : blank();
+  if (!s) return base;
+  if (L?.phase === "regular") return addStats(base, s);
   return base;
 }
 
@@ -169,6 +172,41 @@ export function linkPlayerNames(text, G, opts = {}) {
 }
 
 function peekAbilityGrid(p) {
+  if (p.twoWay) {
+    const fGrid = h("div", { class: "abilities" }, CONFIG.ability.keys.map((k) => {
+      const r = rank(p.ab[k]);
+      return h("div", { class: "ability" },
+        h("span", { class: "name-wrap" }, h("span", { class: "name" }, abilityName(k)), forteBadge(p, k)),
+        h("span", { class: `rank rank-${r}` }, r),
+        h("span", { class: "num" }, abil(p.ab[k])));
+    }));
+    const pKeys = ["velocity", "control", "stamina"];
+    const pGrid = h("div", { class: "abilities abilities-pitcher" }, pKeys.map((k) => {
+      const nameWrap = h("span", { class: "name-wrap" }, h("span", { class: "name" }, GRID_NAME[k] || abilityName(k)), forteBadge(p, k));
+      if (k === "velocity") {
+        return h("div", { class: "ability" },
+          nameWrap,
+          h("span", { class: "num kmh" }, formatVelocity(p.ab[k])));
+      }
+      const r = rank(p.ab[k]);
+      return h("div", { class: "ability" },
+        nameWrap,
+        h("span", { class: `rank rank-${r}` }, r),
+        h("span", { class: "num" }, abil(p.ab[k])));
+    }));
+    const pForChart = Array.isArray(p.pitches) ? p : fitPitches({ ...p, pitches: undefined });
+    const brRank = rank(p.ab.breaking);
+    return [
+      fGrid,
+      h("div", { class: "pitch-chart-section" }, pGrid),
+      h("div", { class: "pitch-chart-section" },
+        h("div", { class: "peek-sec-title", style: "margin-bottom:4px" },
+          h("span", {}, "変化球"),
+          h("span", { class: `rank rank-mini rank-${brRank}` }, brRank),
+          forteBadge(p, "breaking")),
+        pitchChart(pForChart)),
+    ];
+  }
   if (p.role === "p") {
     const keys = ["velocity", "control", "stamina", "mental"];
     const grid = h("div", { class: "abilities abilities-pitcher" }, keys.map((k) => {
@@ -205,13 +243,13 @@ function peekAbilityGrid(p) {
   }));
 }
 
-function peekStatsTable(p, L) {
-  const pit = p.role === "p";
+function peekSingleStatsTable(p, L, pit) {
   const blank = pit ? blankPitching : blankBatting;
-  const s = p.s || blank();
-  const fs = p.fs || blank();
-  const ps = p.ps || blank();
-  const total = careerStatsOf(L, p);
+  const getter = pit ? pitStatsOf : batStatsOf;
+  const s = (p.twoWay ? getter(p, "s") : p.s) || blank();
+  const fs = (p.twoWay ? getter(p, "fs") : p.fs) || blank();
+  const ps = (p.twoWay ? getter(p, "ps") : p.ps) || blank();
+  const total = careerStatsOf(L, p, p.twoWay ? (pit ? "p" : "f") : null);
   const rows = [
     ["一軍", s],
     ["二軍", fs],
@@ -247,6 +285,18 @@ function peekStatsTable(p, L) {
       h("td", {}, r.pa ? f3(ops(r)) : "—"))))));
 }
 
+function peekStatsTable(p, L) {
+  if (p.twoWay) {
+    return [
+      h("div", { class: "muted small", style: "margin:4px 0 2px" }, "打撃"),
+      peekSingleStatsTable(p, L, false),
+      h("div", { class: "muted small", style: "margin:8px 0 2px" }, "投手"),
+      peekSingleStatsTable(p, L, true),
+    ];
+  }
+  return peekSingleStatsTable(p, L, p.role === "p");
+}
+
 function summarizeTitles(titles) {
   if (!Array.isArray(titles) || !titles.length) return "";
   const m = {};
@@ -262,7 +312,9 @@ export function renderPlayerCardContent(G, p) {
   const L = G?.L;
   const isInjured = !!(p.injured || p.life?.injury);
   let posText = p.pos || (p.role === "p" ? "投手" : "");
-  if (p.role === "p") {
+  if (p.twoWay) {
+    posText = `${p.pos}／${p.role === "p" ? (p.subPos || CONFIG.outfieldPos || "外野手") : "投手"}`;
+  } else if (p.role === "p") {
     const depth = L?.teams?.[p.teamId] && p.level === "active" ? teamDepthChart(L, p.teamId, { level: "active" }) : null;
     posText = `投手（${pitcherRoleOf(p, depth)}）`;
   }

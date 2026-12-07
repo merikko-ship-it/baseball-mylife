@@ -8,6 +8,7 @@
 import { CONFIG } from "../config.js";
 import { clamp, pitchingRating, battingRating } from "./player.js";
 import { buildLineup, effectiveFielding, recalcDefense, pickAutoPinchHitter, pickAutoPinchRunner, pickAutoDefSub } from "./lineup.js";
+import { ensureBatStats, ensurePitStats } from "./stats.js";
 import {
   applyBatterSkills, applyPitcherSkills, stealAdjust, runningAdjust, extraBaseOutRate, sacFlyMul, doublePlayMul,
   advanceOnOutMul, buntAdjust, errorMul, has, starterBattersLimit, relieverBattersLimit, shouldHoldFifth,
@@ -63,7 +64,11 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
     // 投手の主人公の起用 spec.heroPitch = { p, mode }：
     //   start 先発 / closer 抑え / setup 8回のリード（同点）/ middle 6〜7回の接戦 / mopup 大差の試合 / out 投げない
     const hp = spec.heroPitch || null;
-    const L = buildLineup(hp ? spec.players.filter((x) => x !== hp.p) : spec.players, spec.rot || 0, cfg, spec.force || null);
+    const L = hp && hp.p.role === "p"
+      ? (spec.force && spec.force.id === hp.p.id
+        ? buildLineup(spec.players, spec.rot || 0, cfg, spec.force, { excludePitcherId: hp.p.id })
+        : buildLineup(spec.players.filter((x) => x !== hp.p), spec.rot || 0, cfg, spec.force || null))
+      : buildLineup(spec.players, spec.rot || 0, cfg, spec.force || null);
     if (hp && hp.mode === "start") L.starter = hp.p;
     if (hp && hp.mode === "closer") { if (L.closer) L.relievers.unshift(L.closer); L.closer = hp.p; }
     // 先発の指定（ライバルの投手を主人公の球団との試合に）と、休ませたい投手（中○日に足りない）
@@ -98,15 +103,16 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
   const A = mkSide(away), H = mkSide(home);
   const sides = [A, H];
   const score = [0, 0];
-  const st = (p) => (key ? p[key] : null);
+  const bst = (p) => (key ? (p.role === "p" ? (p.twoWay ? ensureBatStats(p, key) : null) : p[key]) : null);
+  const pst = (p) => (key ? (p.role === "p" ? p[key] : (p.twoWay ? ensurePitStats(p, key) : null)) : null);
 
-  const sp = (S) => st(S.starter);
+  const sp = (S) => pst(S.starter);
   if (key) {
     for (const S of sides) {
       sp(S).g++; sp(S).gs++;
       S.startOuts = sp(S).out;
       for (const x of S.L.lineup) {
-        const s = st(x.p);
+        const s = bst(x.p);
         s.g++;
         s.pos[x.pos] = (s.pos[x.pos] || 0) + 1;
       }
@@ -121,7 +127,7 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
     F.entryInning = inning;
     F.enteredMidInning = !!(entryOpts && entryOpts.midInning);
     F.enteredWithRunners = !!(entryOpts && entryOpts.runnersOnEntry);
-    if (key) st(np).g++;
+    if (key) pst(np).g++;
     if (!F.firstRelief) F.firstRelief = np;
     F.entry[np.id] = score[F === H ? 1 : 0] - score[F === H ? 0 : 1];
   };
@@ -160,7 +166,7 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
         F.bench.splice(F.bench.indexOf(ds.sub), 1);
         F.L.lineup[ds.slotIndex] = { p: ds.sub, pos: ds.pos };
         recalcDefense(F.L, cfg);
-        if (key) { const s = st(ds.sub); s.g++; s.pos[ds.pos] = (s.pos[ds.pos] || 0) + 1; }
+        if (key) { const s = bst(ds.sub); s.g++; s.pos[ds.pos] = (s.pos[ds.pos] || 0) + 1; }
       }
     }
 
@@ -215,7 +221,7 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
         }
       }
       c = F.cur;
-      const ps = st(c);
+      const ps = pst(c);
 
       // 次の打者（一軍ベンチの代打はここで入れ替える）
       const curSlotIdx = B.bi % B.L.lineup.length;
@@ -225,7 +231,7 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
         heroPinchUsed = true;
         B.L.lineup[P2.slot] = { p: P2.p, pos: "代打", pinchHit: true };
         recalcDefense(B.L, cfg);
-        if (key) st(P2.p).g++;
+        if (key) bst(P2.p).g++;
       }
       // 記号 Y（自動代打）：主人公の代打が出ていないとき、架空ベンチから代打を出す
       if (!heroPinchUsed && B.bench.length) {
@@ -235,7 +241,7 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
           B.bench.splice(B.bench.indexOf(ph), 1);
           B.L.lineup[curSlotIdx] = { p: ph, pos: B.L.lineup[curSlotIdx].pos, pinchHit: true };
           recalcDefense(B.L, cfg);
-          if (key) st(ph).g++;
+          if (key) bst(ph).g++;
         }
       }
       // 記号 Y（自動代走）：終盤の接戦でベンチから俊足の代走を出す
@@ -253,7 +259,7 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
               B.L.lineup[rIdx] = { p: pr, pos: B.L.lineup[rIdx].pos };
               recalcDefense(B.L, cfg);
             }
-            if (key) st(pr).g++;
+            if (key) bst(pr).g++;
             break;
           }
         }
@@ -378,10 +384,10 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
         const runner = bases[0];
         if (rng.chance(stealSuccess(spd, ST.second, F.L.catcherArm, 60, runner, c))) {
           bases[1] = bases[0]; bases[0] = null;
-          if (key) st(bases[1]).sb++;
+          if (key) bst(bases[1]).sb++;
           pre.push({ type: "steal", base: 2, ok: true, runner });
         } else {
-          if (key) st(bases[0]).cs++;
+          if (key) bst(bases[0]).cs++;
           bases[0] = null; outs++;
           if (ps) ps.out++;
           pre.push({ type: "steal", base: 2, ok: false, runner });
@@ -391,10 +397,10 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
         const runner = bases[1];
         if (rng.chance(stealSuccess(spd, ST.third, F.L.catcherArm, 70, runner, c))) {
           bases[2] = bases[1]; bases[1] = null;
-          if (key) st(bases[2]).sb++;
+          if (key) bst(bases[2]).sb++;
           pre.push({ type: "steal", base: 3, ok: true, runner });
         } else {
-          if (key) st(bases[1]).cs++;
+          if (key) bst(bases[1]).cs++;
           bases[1] = null; outs++;
           if (ps) ps.out++;
           pre.push({ type: "steal", base: 3, ok: false, runner });
@@ -406,10 +412,10 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
             const runner = bases[0];
             if (rng.chance(stealSuccess(spd, s2, F.L.catcherArm, 60, runner, c))) {
               bases[1] = bases[0]; bases[0] = null;
-              if (key) st(bases[1]).sb++;
+              if (key) bst(bases[1]).sb++;
               pre.push({ type: "steal", base: 2, ok: true, runner });
             } else {
-              if (key) st(bases[0]).cs++;
+              if (key) bst(bases[0]).cs++;
               bases[0] = null; outs++;
               if (ps) ps.out++;
               pre.push({ type: "steal", base: 2, ok: false, runner });
@@ -421,10 +427,10 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
             const runner = bases[1];
             if (rng.chance(stealSuccess(spd, s3, F.L.catcherArm, 70, runner, c))) {
               bases[2] = bases[1]; bases[1] = null;
-              if (key) st(bases[2]).sb++;
+              if (key) bst(bases[2]).sb++;
               pre.push({ type: "steal", base: 3, ok: true, runner });
             } else {
-              if (key) st(bases[1]).cs++;
+              if (key) bst(bases[1]).cs++;
               bases[1] = null; outs++;
               if (ps) ps.out++;
               pre.push({ type: "steal", base: 3, ok: false, runner });
@@ -445,7 +451,7 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
       let seen = seenMatchups.get(c);
       if (!seen) { seen = new Set(); seenMatchups.set(c, seen); }
       seen.add(bt);
-      const bs = st(bt);
+      const bs = bst(bt);
       if (bs) bs.pa++;
 
       const tired = Math.max(0, F.bf - P.fatigue.freeBatters - c.ab.stamina * P.fatigue.perStamina) * P.fatigue.perBatter;
@@ -514,7 +520,7 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
               if (rng.chance(clamp(ER.base + (ef - P.avg) * ER.perFielding, ER.min, ER.max) * errorMul(fielder, cfg, { pitcher: c, bases }))) {
                 ev = "ROE";
                 F.e++;
-                if (key) st(fielder).e++;
+                if (key) bst(fielder).e++;
               }
             }
           }
@@ -536,11 +542,11 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
           if (hitAndRun && outs < 3) {
             const runner = bases[0];
             if (rng.chance(stealSuccess(runner.ab.speed, ST.second, F.L.catcherArm, 60, runner, c))) {
-              if (!bases[1]) { bases[1] = runner; bases[0] = null; if (key) st(runner).sb++; pre.push({ type: "steal", base: 2, ok: true, runner, hitAndRun: true }); }
+              if (!bases[1]) { bases[1] = runner; bases[0] = null; if (key) bst(runner).sb++; pre.push({ type: "steal", base: 2, ok: true, runner, hitAndRun: true }); }
             } else {
               bases[0] = null; outs++;
               if (ps) ps.out++;
-              if (key) st(runner).cs++;
+              if (key) bst(runner).cs++;
               pre.push({ type: "steal", base: 2, ok: false, runner, hitAndRun: true });
             }
           }
@@ -665,7 +671,7 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
         F.inningRa += scored.length;
         F.justAllowedRun = true;
         if (key) {
-          for (const x of scored) st(x).r++;
+          for (const x of scored) bst(x).r++;
           if (ev !== "ROE" && ev !== "BUNT_FAIL") bs.rbi += scored.length;
           ps.r += scored.length;
           if (!unearned) ps.er += scored.length;
@@ -709,16 +715,16 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
     const W = score[1] > score[0] ? H : A, Lz = W === H ? A : H;
     let wp = W.winCand || W.starter;
     // 先発が5回（15アウト）未満で降りたら、勝ちは最初の救援投手に
-    if (wp === W.starter && W.used.length > 1 && key && st(W.starter).out - W.startOuts < 15) wp = W.firstRelief || W.starter;
+    if (wp === W.starter && W.used.length > 1 && key && pst(W.starter).out - W.startOuts < 15) wp = W.firstRelief || W.starter;
     const lp = Lz.loseCand || Lz.starter;
     const fin = W.cur;
     let sv = null;
     if (fin !== wp && fin === W.L.closer && W.entry[fin.id] !== undefined && W.entry[fin.id] >= PI.closerLeadMin && W.entry[fin.id] <= PI.closerLeadMax) sv = fin;
     res.win = wp; res.lose = lp; res.save = sv;
     if (key) {
-      st(wp).w++;
-      st(lp).l++;
-      if (sv) st(sv).sv++;
+      pst(wp).w++;
+      pst(lp).l++;
+      if (sv) pst(sv).sv++;
     }
   }
   // ホールドとセーブ失敗：リード1〜3点（closerLeadMin〜Max）で出た救援投手が、
@@ -729,8 +735,8 @@ export function* gameIter(rng, home, away, opts = {}, cfg = CONFIG) {
     for (const x of S.used) {
       const e = S.entry[x.id];
       if (x === S.starter || e === undefined || e < PI.closerLeadMin || e > PI.closerLeadMax) continue;
-      if (S.exit[x.id] <= 0) { res.blown.push(x); if (key) st(x).bs = (st(x).bs || 0) + 1; }
-      else if (x !== res.win && x !== res.save) { res.holds.push(x); if (key) st(x).hld = (st(x).hld || 0) + 1; }
+      if (S.exit[x.id] <= 0) { res.blown.push(x); if (key) pst(x).bs = (pst(x).bs || 0) + 1; }
+      else if (x !== res.win && x !== res.save) { res.holds.push(x); if (key) pst(x).hld = (pst(x).hld || 0) + 1; }
     }
   }
   return res;

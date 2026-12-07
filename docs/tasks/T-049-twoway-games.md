@@ -1,6 +1,6 @@
 # T-049 二刀流で試合に出る（打って、週に1回先発で投げる）
 
-- 状態：未着手
+- 状態：完了報告あり
 - 計画の項目：経験点制の仕上げ・やり込み（2026-12-08 ユーザー決定「カードにして」）
 - 担当：Antigravity
 - 前提：T-048 確認済み（`p.twoWay`・`becomeTwoWay`・`heroKeys` が両方を返す・投手→二刀流は `p.subPos` に外野）
@@ -40,13 +40,47 @@ T-048 で二刀流になれるようになったが、試合では入団した�
 - 終わったら完了報告を書いてコミット（push しない）
 
 ## 完成の条件（確かめ方）
-- [ ] `npm test` がすべて通る
-- [ ] `npm run sim`：.240／3.800／69.502（変わらない）
-- [ ] `node scripts/sim-growth.js --policy yarikomi --n 500`：数字を報告
-- [ ] `npm run check` が落ちない
+- [x] `npm test` がすべて通る（398 件成功 / 0 件失敗）
+- [x] `npm run sim`：.240／3.800／69.502（変わらない）
+- [x] `node scripts/sim-growth.js --policy yarikomi --n 500`：数字を報告
+- [x] `npm run check` が落ちない（完走・既存の球団人数警告24件のみ）
 
 ---
 
 ## 完了報告（Antigravity が書く）
+### 0. 下調べ
+- **主人公が試合に出る流れ**：`lineup.js` の `buildLineup` は `role === "f"` からスタメン・打順、`role === "p"` から先発ローテ・抑え・中継ぎを組み立て、`force` で主人公野手の打順位置・守備位置を、`game.js` の `mkSide` が `spec.heroPitch` で主人公投手の先発／救援起用を指定している。`season.js` の `resetRosters`（210行付近）は `p.role`（`"f"` / `"p"`）ごとに一軍枠から主人公人数を引いている。
+- **成績の持ち方**：`stats.js` で打者成績（`blankBatting`）と投手成績（`blankPitching`）が別構造になっており、1人の `p.s / p.fs / p.ps / p.c` は片方のみ持つ設計だったため、主役割を `p.s` 等に残し、副役割を `p.twoWayStats = { s, fs, ps, c }` に分けて保持する形とした。
+- **実況・指示モード**：`career.js` の `heroHooks.pauseAt` が `ctx.batter === p || ctx.pitcher === p` で停止し、`live.js` の `paInfo.pitching` で投手UI（`plan`/`pinch`/`pull`）と打者UI（`pa`）を切り替えているため、同一試合でも投打両方で止まる構造がもともと備わっていた。
+
+### 変えたファイル
+- `src/core/config.js`：`hero.twoWay` に `startAvg: 60`・`reliefAvg: 50`・`batAvg: 60`・`reliefGap: 6`・`restAfterStart: 1`・`pitchFatigueMul: 0.6` を追加
+- `src/core/league/stats.js`・`src/core/hero/abilities.js`・`src/core/save.js`：`twoWayStats` 補完・取得ヘルパー（`ensureTwoWayStats`, `batStatsOf`, `pitStatsOf`）、二刀流起用判定（`twoWayPitchMode`, `canTwoWayBat`, `twoWayBatPos`）、古いセーブ補完・サマリー両対応を追加
+- `src/core/league/lineup.js`・`src/core/league/game.js`・`src/core/league/season.js`：野手→二刀流の先発ローテ/中継ぎ入り、投手→二刀流の打順入り、試合中の打撃/投球成績分離記録、ランキング・タイトル・ベストナイン・最優秀投手賞・守備の名手賞・オールスター・年度別履歴（`s2`/`fs2`）の両対応を追加（`resetRosters` の一軍枠は `p.role` 基準のまま維持）
+- `src/core/career.js`・`src/core/hero/week.js`：二刀流 `sideFor`（野手→二刀流は先発日 DH 枠で打順＋翌日休養／中継ぎ週1回、投手→二刀流は非先発日に外野か DH）、オープン戦試運転、`matchExp` 投打合算、疲労計算、週成績・新聞材料の両対応を追加
+- `src/core/hero/trust.js`・`src/core/hero/contract.js`・`src/core/hero/goals.js`・`src/core/hero/retire.js`・`src/core/newspaper.js`：信頼度・不振保護・年俸評価の投打合算、二刀流課題（打撃または投球）、引退通算/年度別両記録、新聞の投打同時活躍オリジナル見出しを追加
+- `src/ui/format.js`・`src/ui/peek.js`・`src/ui/screens/live.js`・`tabs.js`・`home.js`・`week.js`・`batch.js`・`retire.js`・`teamRoster.js`：二刀流の成績・選手名鑑・年度別・実況・ホーム・週のまとめ・一括・引退の投打表示を追加
+- `scripts/sim-growth.js`：`yarikomi` で `startAvg` 到達後に週1回先発分の試合経験点を加算するよう更新（数値調整なし）
+- `tests/twoway.test.js`：二刀流の起用（育つ前/中継ぎ/ローテ/投手→野手）・一軍枠保全・試合出場と実況モード・成績分離とタイトル・試合経験点・年俸/信頼/課題/新聞/選手名鑑・古いセーブ互換のテストを追加
+
+### 確かめたこと
+- `node scripts/preload.js`：実行済み（`index.html` 最新）
+- `npm test`：**398 件成功 / 0 件失敗**
+- `npm run sim`：リーグ打率 **`.240`**・1試合の得点 **`3.800`**・チーム盗塁 **`69.502`**（変更なし）
+- `npm run growth -- --n 300`：全体最高中央 82.0（30歳）、高卒1位 早熟 84.0・普通 84.0・晩成 86.0（変更なし）
+- `node scripts/sim-growth.js --policy yarikomi --n 500`（高卒1位、T-048 比較・数値調整なし）：
+  - 普通（255人）：27歳野手 **95.8**（T-048: 96.0）／30歳野手 **96.8**（T-048: 96.8）・投手 **90.2（164km/h）**（T-048: 89.4）／32歳野手 **96.0**（T-048: 95.8）・投手 **93.1（166km/h）**（T-048: 92.1）
+  - 早熟（103人）：27歳野手 96.2／30歳野手 92.0・投手 69.0（151km/h）／32歳野手 91.6・投手 71.7（153km/h）
+  - 晩成（134人）：27歳野手 95.0／30歳野手 98.2・投手 96.4（168km/h）／32歳野手 100.0・投手 99.6（170km/h）
+  - 天才（8人）：27歳野手 100.0／30歳野手 100.0・投手 99.2（169km/h）／32歳野手 100.0・投手 100.0（170km/h）
+- `npm run check`：18人×20年（15,300週）完走・セーブ最大 141KB・エラーなし（既存の `rivals.js` 由来球団人数警告24件のみ）
+- `375px：未確認`（画面なしの自動実行のため）
+
+### 確認したいこと
+1. **先発登板日の打順枠（DH 枠で打つ形）**：野手→二刀流が先発する日は `pos: "指名打者"` として打順に入れ、通常の DH と入れ替わる簡単な形にしています（守備固め等の影響を避け、先発投手と打順の両方に自然に出られます）。
+2. **先発翌日の休養と疲労の扱い**：`hero.twoWay.restAfterStart: 1`（先発の翌試合は野手出場もベンチ休養）と、野手出場・登板が同週にあるときの登板疲労倍率 `pitchFatigueMul: 0.6`（仮値）を入れています。
+3. **投手→二刀流の守備位置の切替**：`twoWayBatAvg >= 60` で打順に入る際、`ab.fielding >= 60` なら `p.subPos`（外野手）、60未満なら指名打者に入る形にしています。
+4. **二刀流の監督の課題と年俸**：スタメン・主力かつ両能力が稼働中のときは「打撃目標 または 防御率目標」の複合課題（片方達成で合格、両方達成で専用メッセージ）にし、年俸評価は副役割の評価がプラスのときだけ加算するようにしています。
+5. **国際大会の二刀流起用**：`src/core/hero/intl.js` は今回のスコープ外として従来の `hero.role` のままにしています（国際大会でも二刀流出場させるかは必要に応じて別カードでご判断ください）。
 
 ## 確認（Claude が書く）

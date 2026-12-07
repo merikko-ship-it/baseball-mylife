@@ -103,6 +103,14 @@ export function pitchLine(l) {
   return `${ip} ${l.h}安打 ${l.r}失点 ${l.so}奪三振${l.bb ? ` ${l.bb}四球` : ""}${dec}`;
 }
 
+/** 二刀流の1試合の成績：打撃と投球の出た方をまとめる */
+export function dualGameLine(primary, sub = null) {
+  const a1 = appeared(primary), a2 = appeared(sub);
+  if (a1 && a2) return `${gameLine(primary)} ／ ${gameLine(sub)}`;
+  if (a2) return gameLine(sub);
+  return gameLine(primary);
+}
+
 export const pct3 = (x) => f3(x);
 export { avg, obp, ops, f3 };
 

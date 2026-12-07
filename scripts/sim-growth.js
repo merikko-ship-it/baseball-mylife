@@ -11,7 +11,7 @@ import { createLeague } from "../src/core/league/season.js";
 import { overall } from "../src/core/league/player.js";
 import { createHero } from "../src/core/hero/create.js";
 import { playWeek, availableActions, heroYearEnd, mateMatchForAction } from "../src/core/hero/week.js";
-import { heroKeys, velocityKmh, becomeTwoWay } from "../src/core/hero/abilities.js";
+import { heroKeys, velocityKmh, becomeTwoWay, twoWayPitchAvg } from "../src/core/hero/abilities.js";
 import { weeklyFamily } from "../src/core/hero/family.js";
 import { skillList } from "../src/core/league/skills.js";
 import { ensureMentor } from "../src/core/hero/events.js";
@@ -166,7 +166,9 @@ function runCareer(L, rng, dc, polCfg, idx = 0) {
       }
 
       const c = choose(p, w, polCfg, G, targetKeys);
-      const rep = playWeek(p, rng, { week: w, games: gamesFor(info), ...c });
+      const games = gamesFor(info);
+      const pitchStarts = p.twoWay && games > 0 && twoWayPitchAvg(p) >= (CONFIG.hero?.twoWay?.startAvg ?? 60) ? 1 : 0;
+      const rep = playWeek(p, rng, { week: w, games, pitchStarts, ...c });
       if (polCfg.yarikomi && G && info.phase.id === "springCamp" && info.weekInPhase === 0) {
         weeklyFamily(G, rep, rng, CONFIG);
       }

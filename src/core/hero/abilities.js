@@ -3,6 +3,7 @@
 //   野手：ミート・パワー・走力・肩力・守備力・精神
 //   投手：球速・コントロール・スタミナ・変化球・精神
 import { CONFIG } from "../config.js";
+import { ensureTwoWayStats } from "../league/stats.js";
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -164,7 +165,47 @@ export function becomeTwoWay(p, rng, cfg = CONFIG) {
     if (p.potBase) p.potBase.breaking = p.ab.breaking;
   }
 
+  ensureTwoWayStats(p);
   return { ok: true, pitch: learned };
+}
+
+/** 二刀流の投手側4能力（球速・制球・スタミナ・変化球）の平均 */
+export function twoWayPitchAvg(p) {
+  if (!p?.ab) return 0;
+  const keys = ["velocity", "control", "stamina", "breaking"];
+  return keys.reduce((s, k) => s + (p.ab[k] ?? 0), 0) / keys.length;
+}
+
+/** 二刀流の野手側5能力（ミート・パワー・走力・肩力・守備力）の平均 */
+export function twoWayBatAvg(p) {
+  if (!p?.ab) return 0;
+  const keys = ["contact", "power", "speed", "arm", "fielding"];
+  return keys.reduce((s, k) => s + (p.ab[k] ?? 0), 0) / keys.length;
+}
+
+/** 野手→二刀流が投手として起用される役割（"sp" | "rp" | null） */
+export function twoWayPitchMode(p, cfg = CONFIG) {
+  if (!p?.hero || !p.twoWay || p.role !== "f") return null;
+  const TW = cfg.hero?.twoWay || {};
+  const avg = twoWayPitchAvg(p);
+  if (avg >= (TW.startAvg ?? 60)) return "sp";
+  if (avg >= (TW.reliefAvg ?? 50)) return "rp";
+  return null;
+}
+
+/** 投手→二刀流が先発しない試合で打順に入れるか */
+export function canTwoWayBat(p, cfg = CONFIG) {
+  if (!p?.hero || !p.twoWay || p.role !== "p") return false;
+  const TW = cfg.hero?.twoWay || {};
+  return twoWayBatAvg(p) >= (TW.batAvg ?? 60);
+}
+
+/** 投手→二刀流が打順に入るときの守備位置（守備力が基準以上なら外野、未満なら指名打者） */
+export function twoWayBatPos(p, cfg = CONFIG) {
+  const TW = cfg.hero?.twoWay || {};
+  const minDef = TW.batAvg ?? 60;
+  if ((p?.ab?.fielding ?? 0) >= minDef) return p.subPos || TW.pitcherFieldPos || cfg.outfieldPos || "外野手";
+  return "指名打者";
 }
 
 // ---------------------------------------------------------------- 得意・苦手（特化型）

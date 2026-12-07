@@ -82,22 +82,20 @@ function recentLine(p, level, n) {
   return out;
 }
 
+/** 二刀流の副役割：直近 n 週の成績をまとめる */
+function recentSubLine(p, level, n) {
+  const out = p.role === "p" ? blankLine() : blankPitchLine();
+  const list = (p.life.recent2 || []).filter((r) => r.level === level).slice(-n);
+  for (const r of list) for (const k in out) out[k] += r[k] || 0;
+  out.weeks = list.length;
+  return out;
+}
+
 // ---------------------------------------------------------------- 信頼度
 
-/**
- * 週末の信頼度の変化
- * @param perf その週の成績 { active, farm, ex, post }（blankLine の形）
- * @param rep 週の記録（hero/week.js）
- * @returns { delta, reasons: [{ text, value }] }
- */
-export function weeklyTrust(p, perf, rep, info, cfg = CONFIG, L = null) {
+function batTrust(perf, weights, add, cfg) {
   const T = cfg.trust;
-  const reasons = [];
-  const add = (text, value) => { if (value) reasons.push({ text, value }); };
-
-  const weights = { active: 1, post: 1, ex: 0.8, farm: T.farmMul };
-  if (p.role === "p") pitchTrust(perf, weights, add, cfg);
-  else for (const lv of Object.keys(weights)) {
+  for (const lv of Object.keys(weights)) {
     const l = perf[lv];
     if (!l || l.pa < T.minPA) continue;
     const diff = lineOps(l) - T.leagueOps;
@@ -107,6 +105,27 @@ export function weeklyTrust(p, perf, rep, info, cfg = CONFIG, L = null) {
     add(`${label}（OPS ${lineOps(l).toFixed(3).replace(/^0/, "")}）`, Math.round(v * 10) / 10);
     if (l.clutch) add(`チャンスでの一打 ${l.clutch}本`, l.clutch * T.clutch);
     if (l.e) add(`失策 ${l.e}`, l.e * T.error);
+  }
+}
+
+/**
+ * 週末の信頼度の変化
+ * @param perf その週の成績 { active, farm, ex, post }（blankLine の形）
+ * @param rep 週の記録（hero/week.js）
+ * @returns { delta, reasons: [{ text, value }] }
+ */
+export function weeklyTrust(p, perf, rep, info, cfg = CONFIG, L = null, perf2 = null) {
+  const T = cfg.trust;
+  const reasons = [];
+  const add = (text, value) => { if (value) reasons.push({ text, value }); };
+
+  const weights = { active: 1, post: 1, ex: 0.8, farm: T.farmMul };
+  if (p.role === "p") {
+    pitchTrust(perf, weights, add, cfg);
+    if (p.twoWay && perf2) batTrust(perf2, weights, add, cfg);
+  } else {
+    batTrust(perf, weights, add, cfg);
+    if (p.twoWay && perf2) pitchTrust(perf2, weights, add, cfg);
   }
   if (rep.action === "special") add(p.role === "p" ? "ブルペン特訓" : "特打・特守", T.special);
   if (info.phase.id === "springCamp" || info.phase.id === "fallCamp") {
@@ -166,12 +185,20 @@ function pitchTrust(perf, weights, add, cfg) {
 }
 
 /** その週の成績を履歴に残す（見直しで「直近の成績」を見るため） */
-export function recordWeek(p, L, week, perf) {
+export function recordWeek(p, L, week, perf, perf2 = null) {
   for (const level of ["active", "farm", "ex", "post"]) {
     const l = perf[level];
     if (l && (l.pa > 0 || (p.role === "p" && l.g > 0))) p.life.recent.push({ year: L.year, week, level, ...l });
+    if (p.twoWay && perf2) {
+      const l2 = perf2[level];
+      if (l2 && (p.role === "p" ? l2.pa > 0 : l2.g > 0)) {
+        p.life.recent2 = p.life.recent2 || [];
+        p.life.recent2.push({ year: L.year, week, level, ...l2 });
+      }
+    }
   }
   if (p.life.recent.length > 30) p.life.recent.splice(0, p.life.recent.length - 30);
+  if (p.life.recent2 && p.life.recent2.length > 30) p.life.recent2.splice(0, p.life.recent2.length - 30);
 }
 
 // ---------------------------------------------------------------- 起用の見直し
@@ -238,21 +265,37 @@ export function reviewStatus(L, p, ctx, cfg = CONFIG) {
   const farmGood = farmRecent.pa >= 10 ? lineOps(farmRecent) >= lg + T.farmGoodOps
     : exRecent.pa >= 8 && lineOps(exRecent) >= lg + T.farmGoodOps;
   const wk = ctx.perf.active;
-  const weekSlump = wk && wk.pa >= T.slumpPA && lineOps(wk) < lg + T.slumpOps;
+  let weekSlump = wk && wk.pa >= T.slumpPA && lineOps(wk) < lg + T.slumpOps;
+  if (weekSlump && p.twoWay && ctx.perf2?.active) {
+    const pw = ctx.perf2.active, P = T.pitch;
+    if ((pw.out >= P.weekSlump.spOuts && ra9(pw) <= P.leagueRA9) || pw.w > 0) weekSlump = false;
+  }
   if (from === "starter") life.slumpWeeks = weekSlump ? (life.slumpWeeks || 0) + 1 : 0;
 
   // ---- 下がる ----
+  const twoWayPitActiveOk = () => {
+    if (!p.twoWay) return false;
+    const P = T.pitch;
+    const b = recentSubLine(p, "active", P.benchSlump.weeks);
+    return b.out >= P.benchSlump.outs && ra9(b) <= P.leagueRA9;
+  };
+  const twoWayPitCoreOk = () => {
+    if (!p.twoWay) return false;
+    const P = T.pitch;
+    const lg2 = recentSubLine(p, "active", P.longSlump.weeks);
+    return lg2.out >= P.longSlump.outs.sp && ra9(lg2) <= P.leagueRA9;
+  };
   if (isActiveStatus(from) && life.injury && life.injury.weeksLeft >= T.seriousInjuryWeeks) {
     to = "farm"; reason = `ケガ（${life.injury.name}）で登録抹消`;
   } else if (from === "bench" && life.trust < T.benchDown) {
     to = "farm"; reason = "信頼を失って二軍へ";
-  } else if (from === "bench" && benchRecent.pa >= T.benchSlumpPA && lineOps(benchRecent) < lg + T.benchSlumpOps) {
+  } else if (from === "bench" && benchRecent.pa >= T.benchSlumpPA && lineOps(benchRecent) < lg + T.benchSlumpOps && !twoWayPitActiveOk()) {
     to = "farm"; reason = "結果が出ずに二軍へ";
   } else if (from === "starter" && (life.slumpWeeks >= 2 || life.trust < T.starterDown)) {
     to = "bench"; reason = life.slumpWeeks >= 2 ? "2週続けて不振でスタメン落ち" : "信頼を失ってスタメン落ち";
   } else if (from === "core") {
     const long = recentLine(p, "active", T.longSlumpWeeks);
-    if (long.pa >= 40 && lineOps(long) < lg + T.longSlumpOps) { to = "starter"; reason = "長い不振で打順が下がった"; }
+    if (long.pa >= 40 && lineOps(long) < lg + T.longSlumpOps && !twoWayPitCoreOk()) { to = "starter"; reason = "長い不振で打順が下がった"; }
   }
 
   // ---- 上がる ----
@@ -343,23 +386,37 @@ function reviewPitcher(L, p, ctx, cfg) {
   const farmGood = fr !== null && fr <= lg + P.farmGoodRA9;
   const wk = ctx.perf.active;
   const wr = wk ? r9(wk, role === "sp" ? P.weekSlump.spOuts : P.weekSlump.rpOuts) : null;
-  const weekSlump = wr !== null && wr >= lg + P.weekSlump.ra9;
+  let weekSlump = wr !== null && wr >= lg + P.weekSlump.ra9;
+  if (weekSlump && p.twoWay && ctx.perf2?.active) {
+    const bw = ctx.perf2.active;
+    if (bw.pa >= T.slumpPA && lineOps(bw) >= T.leagueOps) weekSlump = false;
+  }
   if (from === "starter") life.slumpWeeks = weekSlump ? (life.slumpWeeks || 0) + 1 : wk && wk.g ? 0 : life.slumpWeeks || 0;
 
   // ---- 下がる ----
+  const twoWayBatActiveOk = () => {
+    if (!p.twoWay) return false;
+    const b = recentSubLine(p, "active", T.benchSlumpWeeks);
+    return b.pa >= T.benchSlumpPA && lineOps(b) >= T.leagueOps;
+  };
+  const twoWayBatCoreOk = () => {
+    if (!p.twoWay) return false;
+    const lg2 = recentSubLine(p, "active", T.longSlumpWeeks);
+    return lg2.pa >= 40 && lineOps(lg2) >= T.leagueOps;
+  };
   if (isActiveStatus(from) && life.injury && life.injury.weeksLeft >= T.seriousInjuryWeeks) {
     to = "farm"; reason = `ケガ（${life.injury.name}）で登録抹消`;
   } else if (from === "bench" && life.trust < T.benchDown) {
     to = "farm"; reason = "信頼を失って二軍へ";
   } else if (from === "bench") {
     const b = recentLine(p, "active", P.benchSlump.weeks);
-    if (b.out >= P.benchSlump.outs && ra9(b) >= lg + P.benchSlump.ra9) { to = "farm"; reason = "打ち込まれて二軍へ"; }
+    if (b.out >= P.benchSlump.outs && ra9(b) >= lg + P.benchSlump.ra9 && !twoWayBatActiveOk()) { to = "farm"; reason = "打ち込まれて二軍へ"; }
   }
   if (!to && from === "starter" && (life.slumpWeeks >= 2 || life.trust < T.starterDown)) {
     to = "bench"; reason = life.slumpWeeks >= 2 ? (role === "sp" ? "2週続けて打ち込まれてローテを外れた" : "2週続けて打たれて勝ちパターンを外れた") : "信頼を失って配置転換";
   } else if (!to && from === "core") {
     const long = recentLine(p, "active", P.longSlump.weeks);
-    if (long.out >= P.longSlump.outs[role] && ra9(long) >= lg + P.longSlump.ra9) { to = "starter"; reason = role === "sp" ? "長い不振でエースの座を明け渡した" : "長い不振で抑えを外れた"; }
+    if (long.out >= P.longSlump.outs[role] && ra9(long) >= lg + P.longSlump.ra9 && !twoWayBatCoreOk()) { to = "starter"; reason = role === "sp" ? "長い不振でエースの座を明け渡した" : "長い不振で抑えを外れた"; }
   }
 
   // ---- 上がる ----

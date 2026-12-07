@@ -3,13 +3,15 @@ import { CONFIG } from "../config.js";
 import { battingRating, fieldingRating, pitchingRating, positionFit, positionWeightOf, overall, OUTFIELD, OUTFIELD_ANY } from "./player.js";
 import { teamDefBonus, closerRoleBonus, starterEvalMul, pinchHitEvalMul, pinchRunBonus, defSubBonus } from "./skills.js";
 import { getCraftGearBonus } from "../hero/hobbyCraftLab.js";
+import { twoWayPitchMode, canTwoWayBat, twoWayBatPos } from "../hero/abilities.js";
 
 export const DH = "指名打者";
 
 /** 守備位置 pos を p が守るときの実際の守備力 */
 export function effectiveFielding(p, pos, cfg = CONFIG) {
   const craftFielding = p.hero && cfg?.lifeSystems?.craft ? (getCraftGearBonus(p, cfg).abBonus.fielding || 0) : 0;
-  return (fieldingRating(p) + craftFielding) * positionFit(p.pos, pos, cfg);
+  const fitFrom = p.role === "p" && p.twoWay && p.subPos ? p.subPos : p.pos;
+  return (fieldingRating(p) + craftFielding) * positionFit(fitFrom, pos, cfg);
 }
 
 /** 守備位置 pos で使うときの価値（打力＋守備の大事さに応じた守備力）。スタメン選びと主人公の比較に使う */
@@ -22,7 +24,7 @@ export function positionValue(p, pos, cfg = CONFIG) {
 /** 外野3枠に入った「外野手」選手どうしを、中堅(守備+走力)・右翼(肩力)・左翼(残り)へ自動で割り振る */
 function assignOutfieldSlots(out, pre, cfg) {
   const ofAny = cfg.outfieldPos || OUTFIELD_ANY;
-  const flex = out.filter((x) => OUTFIELD.includes(x.pos) && x.p.pos === ofAny && !pre.some((pr) => pr.p === x.p));
+  const flex = out.filter((x) => OUTFIELD.includes(x.pos) && (x.p.pos === ofAny || (x.p.twoWay && x.p.subPos === ofAny)) && !pre.some((pr) => pr.p === x.p));
   if (flex.length < 2) return;
   const A = cfg.league.outfieldAssign || { cfFielding: 1, cfSpeed: 1, rfArm: 1 };
   const slots = new Set(flex.map((x) => x.pos));
@@ -101,13 +103,21 @@ function battingOrder(starters) {
  * @param {object} force 主人公の起用 { id, mode, pos? }。pos を省くと本来の守備位置。mode は
  *   "bench"（スタメンから外す）/ "start"（必ずスタメン）/ "top"（1〜5番）/ "bottom"（6〜9番）
  */
-export function buildLineup(players, rot = 0, cfg = CONFIG, force = null) {
+export function buildLineup(players, rot = 0, cfg = CONFIG, force = null, opts = null) {
   const R = cfg.league.roster;
   let fielders = players.filter((p) => p.role === "f");
-  const forced = force ? fielders.find((p) => p.id === force.id) : null;
+  let forced = force ? fielders.find((p) => p.id === force.id) : null;
+  if (!forced && force) {
+    const tw = players.find((p) => p.id === force.id && p.twoWay);
+    if (tw) {
+      forced = tw;
+      if (force.mode !== "bench") fielders = [...fielders, tw];
+    }
+  }
   if (forced && force.mode === "bench") fielders = fielders.filter((p) => p !== forced);
+  const excludePitcherId = opts?.excludePitcherId ?? null;
   const pitchers = players
-    .filter((p) => p.role === "p")
+    .filter((p) => p.role === "p" && p.id !== excludePitcherId)
     .sort((a, b) => pitchingRating(b) + 0.25 * b.ab.stamina - (pitchingRating(a) + 0.25 * a.ab.stamina));
 
   const pre = forced && force.mode !== "bench" ? [{ p: forced, pos: force.pos || forced.pos }] : [];
@@ -242,8 +252,18 @@ export function pickAutoDefSub(bench, lineup, sit = {}, cfg = CONFIG) {
   return best;
 }
 
-function heroForceForLineup(hp, level) {
-  if (!hp || hp.role !== "f") return null;
+function heroForceForLineup(hp, level, cfg = CONFIG) {
+  if (!hp) return null;
+  if (hp.role === "p") {
+    if (!hp.twoWay || !canTwoWayBat(hp, cfg)) return null;
+    const pos = twoWayBatPos(hp, cfg);
+    if (level === "farm") return { id: hp.id, mode: "start", pos };
+    const st = hp.life?.status;
+    if (st === "starter") return { id: hp.id, mode: "bottom", pos };
+    if (st === "core") return { id: hp.id, mode: "top", pos };
+    return null;
+  }
+  if (hp.role !== "f") return null;
   if (level === "farm") return { id: hp.id, mode: "start" };
   const st = hp.life?.status;
   if (st === "bench") return { id: hp.id, mode: "bench" };
@@ -293,10 +313,13 @@ export function teamDepthChart(L, teamId, opts = {}, cfg = CONFIG) {
   const pool = targetRaw.filter((p) => !p.injured);
 
   const hero = pool.find((p) => p.hero) || null;
-  const force = hero ? heroForceForLineup(hero, level) : null;
+  const force = hero ? heroForceForLineup(hero, level, cfg) : null;
   const heroPitcher = hero && hero.role === "p" ? hero : null;
-  const luPool = heroPitcher ? pool.filter((p) => p !== heroPitcher) : pool;
-  const lu = buildLineup(luPool, 0, cfg, force);
+  const lu = heroPitcher
+    ? (force
+      ? buildLineup(pool, 0, cfg, force, { excludePitcherId: heroPitcher.id })
+      : buildLineup(pool.filter((p) => p !== heroPitcher), 0, cfg, null))
+    : buildLineup(pool, 0, cfg, force);
 
   const rotation = lu.rotation.slice();
   let closer = lu.closer;
@@ -326,10 +349,29 @@ export function teamDepthChart(L, teamId, opts = {}, cfg = CONFIG) {
     } else {
       relievers.push(heroPitcher);
     }
+  } else if (hero && hero.twoWay && hero.role === "f") {
+    const twMode = twoWayPitchMode(hero, cfg);
+    const R = cfg.league.roster;
+    const st = hero.life?.status;
+    if (twMode === "sp") {
+      if (st === "core") rotation.unshift(hero);
+      else rotation.push(hero);
+      while (rotation.length > R.rotation) {
+        const bumped = rotation.pop();
+        if (bumped === hero) {
+          rotation.splice(Math.max(0, R.rotation - 1), 1, hero);
+          break;
+        }
+        relievers.unshift(bumped);
+      }
+    } else if (twMode === "rp") {
+      if (st === "starter" || st === "core") relievers.unshift(hero);
+      else relievers.push(hero);
+    }
   }
 
   const makeGroup = (list, orderPitchers = false) => {
-    const fielders = sortRosterList(list.filter((p) => p.role === "f"));
+    const fielders = sortRosterList(list.filter((p) => p.role === "f" || (p.hero && p.twoWay && canTwoWayBat(p, cfg))));
     let pitchers;
     if (orderPitchers) {
       const seen = new Set();
@@ -340,11 +382,11 @@ export function teamDepthChart(L, teamId, opts = {}, cfg = CONFIG) {
           pitchers.push(x);
         }
       }
-      for (const x of sortRosterList(list.filter((p) => p.role === "p"))) {
+      for (const x of sortRosterList(list.filter((p) => p.role === "p" || (p.hero && p.twoWay && twoWayPitchMode(p, cfg))))) {
         if (!seen.has(x.id)) pitchers.push(x);
       }
     } else {
-      pitchers = sortRosterList(list.filter((p) => p.role === "p"));
+      pitchers = sortRosterList(list.filter((p) => p.role === "p" || (p.hero && p.twoWay && twoWayPitchMode(p, cfg))));
     }
     return { fielders, pitchers, all: [...fielders, ...pitchers] };
   };
@@ -372,6 +414,9 @@ export function pitcherRoleOf(p, depth = null, cfg = CONFIG) {
     if (Array.isArray(depth.relievers) && depth.relievers.some((x) => x && x.id === p.id)) return "中継ぎ";
   }
   if (p.hero) {
+    if (p.twoWay && p.role === "f") {
+      return twoWayPitchMode(p, cfg) === "sp" ? "先発" : "中継ぎ";
+    }
     const st = p.life?.status;
     if (p.level === "active" && st === "core" && p.life?.pitchRole !== "sp") return "抑え";
     return heroPitchRoleOf(p, p.level || "active", cfg) === "sp" ? "先発" : "中継ぎ";

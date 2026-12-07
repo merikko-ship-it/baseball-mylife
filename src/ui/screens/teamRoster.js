@@ -45,7 +45,7 @@ function fielderTable(rows, { showOrder = false, showDef = false } = {}) {
     h("thead", {}, h("tr", {}, head.map((x) => h("th", {}, x)))),
     h("tbody", {}, rows.map((item, idx) => {
       const p = item.p || item;
-      const pos = item.pos || p.pos;
+      const pos = item.pos || (p.role === "p" && p.twoWay ? (p.subPos || "外野手") : p.pos);
       return playerRow(p, (nameCell) => [
         showOrder ? h("td", { class: "roster-pos muted" }, `${idx + 1}`) : h("td", { class: "roster-pos muted" }, posShort(pos)),
         showOrder ? h("td", { class: "roster-pos muted" }, posShort(pos)) : null,

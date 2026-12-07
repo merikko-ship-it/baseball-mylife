@@ -42,3 +42,46 @@ export function mainPosition(s) {
   for (const k in s.pos || {}) if (s.pos[k] > n) { best = k; n = s.pos[k]; }
   return best;
 }
+
+/** 二刀流の副役割用成績オブジェクト { s, fs, ps, c } を補完して返す */
+export function ensureTwoWayStats(p) {
+  if (!p || !p.twoWay) return null;
+  const blank = p.role === "p" ? blankBatting : blankPitching;
+  const st = p.twoWayStats && typeof p.twoWayStats === "object" ? p.twoWayStats : (p.twoWayStats = {});
+  for (const k of ["s", "fs", "ps", "c"]) {
+    if (!st[k] || typeof st[k] !== "object") st[k] = blank();
+  }
+  return st;
+}
+
+/** 選手の打撃成績を取得（投手のみの選手は null、投手→二刀流は twoWayStats から） */
+export function batStatsOf(p, key = "s") {
+  if (!p) return null;
+  if (p.role !== "p") return p[key] || null;
+  if (p.twoWay) return p.twoWayStats?.[key] || null;
+  return null;
+}
+
+/** 選手の投手成績を取得（野手のみの選手は null、野手→二刀流は twoWayStats から） */
+export function pitStatsOf(p, key = "s") {
+  if (!p) return null;
+  if (p.role === "p") return p[key] || null;
+  if (p.twoWay) return p.twoWayStats?.[key] || null;
+  return null;
+}
+
+/** 書き込み用の打撃成績を取得（二刀流の副役割なら補完して返す） */
+export function ensureBatStats(p, key = "s") {
+  if (!p) return null;
+  if (p.role !== "p") return p[key] || null;
+  if (p.twoWay) return ensureTwoWayStats(p)[key];
+  return null;
+}
+
+/** 書き込み用の投手成績を取得（二刀流の副役割なら補完して返す） */
+export function ensurePitStats(p, key = "s") {
+  if (!p) return null;
+  if (p.role === "p") return p[key] || null;
+  if (p.twoWay) return ensureTwoWayStats(p)[key];
+  return null;
+}

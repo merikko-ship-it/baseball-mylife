@@ -2,7 +2,7 @@
 // オールスター、ポストシーズン、オフ（成長・引退・新人）
 import { CONFIG } from "../config.js";
 import { createPlayer, growNpc, overall, battingRating, fieldingRating, pitchingRating, positionFit, OUTFIELD, OUTFIELD_ANY } from "./player.js";
-import { blankBatting, blankPitching, addStats, avg, obp, ops, era, mainPosition } from "./stats.js";
+import { blankBatting, blankPitching, addStats, avg, obp, ops, era, mainPosition, ensureTwoWayStats, batStatsOf, pitStatsOf } from "./stats.js";
 import { makeSchedule, seasonDays } from "./schedule.js";
 import { playGame, gameIter } from "./game.js";
 import { monthForLeagueDay } from "../calendar.js";
@@ -84,6 +84,11 @@ function startSeason(L, cfg = CONFIG) {
   for (const p of Object.values(L.players)) {
     const blank = p.role === "p" ? blankPitching : blankBatting;
     p.s = blank(); p.fs = blank(); p.ps = blank();
+    if (p.twoWay) {
+      const blank2 = p.role === "p" ? blankBatting : blankPitching;
+      const st2 = ensureTwoWayStats(p);
+      st2.s = blank2(); st2.fs = blank2(); st2.ps = blank2();
+    }
     p.rookieEligible = L.year - p.joinedYear <= 5 && (p.c.pa || 0) <= RK.maxPrevPA && (p.c.out || 0) <= RK.maxPrevOuts;
   }
 }
@@ -207,6 +212,7 @@ export function resetRosters(L, cfg = CONFIG) {
     const ps = teamPlayers(L, T.id).filter((p) => !p.hero);
     const fs = ps.filter((p) => p.role === "f").sort((a, b) => fielderValue(b) - fielderValue(a));
     const pp = ps.filter((p) => p.role === "p").sort((a, b) => pitcherValue(b) - pitcherValue(a));
+    // 二刀流の主人公も p.role（入団時の片方）だけで数えるため、野手・投手の両方に重複計上されず枠が壊れない
     const heroes = teamPlayers(L, T.id).filter((p) => p.hero && p.level === "active");
     const nf = R.activeFielders - heroes.filter((p) => p.role === "f").length;
     const np = R.activePitchers - heroes.filter((p) => p.role === "p").length;
@@ -270,8 +276,8 @@ export function leaders(L, leagueId, catId, n = 5, cfg = CONFIG) {
   const q = qualifying(L, cfg);
   const list = [];
   for (const p of leagueMembers(L, leagueId)) {
-    if (p.role !== cat.role) continue;
-    const s = p.s;
+    const s = cat.role === "f" ? batStatsOf(p, "s") : pitStatsOf(p, "s");
+    if (!s) continue;
     if (cat.qualify === "pa" && s.pa < q.pa) continue;
     if (cat.qualify === "out" && s.out < q.out) continue;
     const v = cat.value(s);
@@ -286,11 +292,24 @@ export function leaders(L, leagueId, catId, n = 5, cfg = CONFIG) {
 
 // ---------------------------------------------------------------- 表彰
 
+function batValueScore(s) {
+  return s.h + s.bb + s.hr * 3 + s.rbi * 0.6 + s.sb * 0.5 + s.d * 0.6 - s.e * 0.5;
+}
+
+function pitValueScore(s) {
+  return s.w * 11 + s.sv * 4 + s.so * 0.5 + (s.out / 3) * 0.6 - s.er * 1.6;
+}
+
 /** 野手と投手の「活躍度」（MVP・ベストナインの判断に使う） */
 export function valueScore(p) {
+  if (p.twoWay) {
+    const bs = batStatsOf(p, "s");
+    const ps = pitStatsOf(p, "s");
+    return (bs ? batValueScore(bs) : 0) + (ps ? pitValueScore(ps) : 0);
+  }
   const s = p.s;
-  if (p.role === "f") return s.h + s.bb + s.hr * 3 + s.rbi * 0.6 + s.sb * 0.5 + s.d * 0.6 - s.e * 0.5;
-  return s.w * 11 + s.sv * 4 + s.so * 0.5 + (s.out / 3) * 0.6 - s.er * 1.6;
+  if (p.role === "f") return batValueScore(s);
+  return pitValueScore(s);
 }
 
 /** 先発投手の活躍度（最優秀投手賞） */
@@ -326,28 +345,52 @@ export function closeRegularSeason(L, cfg = CONFIG) {
     const ranked = members.slice().sort((a, b) => valueScore(b) - valueScore(a));
     if (ranked[0]) { awards.mvp.push({ league: lg.id, playerId: ranked[0].id }); giveTitle(L, ranked[0], "MVP"); }
 
-    const rk = ranked.find((p) => p.rookieEligible && (p.role === "f" ? p.s.pa >= RK.minPA : p.s.out >= RK.minOuts || p.s.sv >= RK.minSaves));
+    const rk = ranked.find((p) => {
+      if (!p.rookieEligible) return false;
+      const bs = batStatsOf(p, "s"), ps = pitStatsOf(p, "s");
+      return (bs && bs.pa >= RK.minPA) || (ps && (ps.out >= RK.minOuts || ps.sv >= RK.minSaves));
+    });
     if (rk) { awards.rookie.push({ league: lg.id, playerId: rk.id }); giveTitle(L, rk, "新人王"); }
 
     // ベストナイン：守備位置（いちばん多く守った位置）ごとに活躍度がいちばんの選手。投手も1人
     const half = Math.floor(days / 2);
     for (const pos of [...cfg.positions, DH]) {
-      const c = members.filter((p) => p.role === "f" && mainPosition(p.s) === pos && (p.s.pos[pos] || 0) >= half * 0.6);
-      c.sort((a, b) => valueScore(b) - valueScore(a));
+      const c = members.filter((p) => {
+        const bs = batStatsOf(p, "s");
+        return bs && mainPosition(bs) === pos && (bs.pos[pos] || 0) >= half * 0.6;
+      });
+      c.sort((a, b) => batValueScore(batStatsOf(b, "s")) - batValueScore(batStatsOf(a, "s")));
       if (c[0]) { awards.bestNine.push({ league: lg.id, pos, playerId: c[0].id }); giveTitle(L, c[0], `ベストナイン（${pos}）`); }
     }
-    const pit = members.filter((p) => p.role === "p").sort((a, b) => valueScore(b) - valueScore(a));
+    const pit = members
+      .filter((p) => {
+        const ps = pitStatsOf(p, "s");
+        return p.role === "p" || (p.twoWay && ps && ps.g > 0);
+      })
+      .sort((a, b) => pitValueScore(pitStatsOf(b, "s")) - pitValueScore(pitStatsOf(a, "s")));
     if (pit[0]) { awards.bestNine.push({ league: lg.id, pos: "投手", playerId: pit[0].id }); giveTitle(L, pit[0], "ベストナイン（投手）"); }
 
     // 最優秀投手賞（第2弾 N5）：シーズンでいちばんの先発。規定投球回以上で、勝ち・防御率・投球回・奪三振から
     const q = qualifying(L, cfg);
-    const sp = members.filter((p) => p.role === "p" && p.s.gs >= 15 && p.s.out >= q.out).sort((a, b) => starterScore(b.s) - starterScore(a.s));
+    const sp = members
+      .filter((p) => {
+        const ps = pitStatsOf(p, "s");
+        return ps && ps.gs >= 15 && ps.out >= q.out;
+      })
+      .sort((a, b) => starterScore(pitStatsOf(b, "s")) - starterScore(pitStatsOf(a, "s")));
     if (sp[0]) { awards.bestPitcher = awards.bestPitcher || []; awards.bestPitcher.push({ league: lg.id, playerId: sp[0].id }); giveTitle(L, sp[0], "最優秀投手賞"); }
 
     // 守備の名手賞：その位置を半分以上守った選手で、守備力が高く失策が少ない選手
     for (const pos of cfg.positions) {
-      const c = members.filter((p) => p.role === "f" && (p.s.pos[pos] || 0) >= half);
-      const score = (p) => fieldingRating(p) * positionFit(p.pos, pos, cfg) - p.s.e * 0.4;
+      const c = members.filter((p) => {
+        const bs = batStatsOf(p, "s");
+        return bs && (bs.pos[pos] || 0) >= half;
+      });
+      const score = (p) => {
+        const fitFrom = p.role === "p" && p.twoWay && p.subPos ? p.subPos : p.pos;
+        const bs = batStatsOf(p, "s");
+        return fieldingRating(p) * positionFit(fitFrom, pos, cfg) - bs.e * 0.4;
+      };
       c.sort((a, b) => score(b) - score(a));
       if (c[0]) { awards.goldGlove.push({ league: lg.id, pos, playerId: c[0].id }); giveTitle(L, c[0], `守備の名手賞（${pos}）`); }
     }
@@ -355,15 +398,20 @@ export function closeRegularSeason(L, cfg = CONFIG) {
 
   // 一軍の成績を通算に足す
   for (const p of Object.values(L.players)) {
+    const sub = p.twoWay ? ensureTwoWayStats(p) : null;
+    const anyG = p.s.g > 0 || (sub && sub.s.g > 0);
     p.prevYear = L.year;
-    p.prevScore = p.s.g > 0 ? Math.round(valueScore(p) * 10) / 10 : 0;
-    if (p.s.g > 0) {
-      addStats(p.c, p.s);
-      p.years++;
-    }
+    p.prevScore = anyG ? Math.round(valueScore(p) * 10) / 10 : 0;
+    if (p.s.g > 0) addStats(p.c, p.s);
+    if (sub && sub.s.g > 0) addStats(sub.c, sub.s);
+    if (anyG) p.years++;
     if (p.keepHistory) {
       p.history = p.history || [];
-      p.history.push({ year: L.year, teamId: p.teamId, age: p.age, s: structuredClone(p.s), fs: structuredClone(p.fs) });
+      p.history.push({
+        year: L.year, teamId: p.teamId, age: p.age,
+        s: structuredClone(p.s), fs: structuredClone(p.fs),
+        ...(sub ? { s2: structuredClone(sub.s), fs2: structuredClone(sub.fs) } : {}),
+      });
     }
   }
 
@@ -380,15 +428,26 @@ export function selectAllStars(L, cfg = CONFIG) {
   const q = qualifying(L, cfg);
   return cfg.leagues.map((lg) => {
     const m = leagueMembers(L, lg.id);
-    const f = m.filter((p) => p.role === "f" && p.s.pa >= q.pa * 0.5).sort((a, b) => valueScore(b) - valueScore(a));
+    const f = m
+      .filter((p) => {
+        const bs = batStatsOf(p, "s");
+        return bs && bs.pa >= q.pa * 0.5;
+      })
+      .sort((a, b) => batValueScore(batStatsOf(b, "s")) - batValueScore(batStatsOf(a, "s")));
     const chosen = [];
     // 各守備位置から1人ずつ、残りは活躍度の順
     for (const pos of cfg.positions) {
-      const x = f.find((p) => mainPosition(p.s) === pos && !chosen.includes(p));
+      const x = f.find((p) => mainPosition(batStatsOf(p, "s")) === pos && !chosen.includes(p));
       if (x) chosen.push(x);
     }
     for (const p of f) if (chosen.length < A.fielders && !chosen.includes(p)) chosen.push(p);
-    const pit = m.filter((p) => p.role === "p" && p.s.g > 0).sort((a, b) => valueScore(b) - valueScore(a)).slice(0, A.pitchers);
+    const pit = m
+      .filter((p) => {
+        const ps = pitStatsOf(p, "s");
+        return !chosen.includes(p) && ps && ps.g > 0;
+      })
+      .sort((a, b) => pitValueScore(pitStatsOf(b, "s")) - pitValueScore(pitStatsOf(a, "s")))
+      .slice(0, A.pitchers);
     return chosen.concat(pit);
   });
 }

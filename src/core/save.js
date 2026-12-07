@@ -4,7 +4,7 @@ import { Rng } from "./rng.js";
 import { CONFIG, weeksPerYear } from "./config.js";
 import { phaseWeek } from "./calendar.js";
 import { overall } from "./league/player.js";
-import { avg, era, f3 } from "./league/stats.js";
+import { avg, era, f3, ensureTwoWayStats, batStatsOf, pitStatsOf } from "./league/stats.js";
 import { statusLabel } from "./hero/trust.js";
 import { ensurePitches } from "./league/pitches.js";
 import { ensureLife } from "./hero/life.js";
@@ -197,6 +197,12 @@ function migrate(o) {
     hero.forte = hero.forte && typeof hero.forte === "object"
       ? normalizeForte(hero.forte, hero.role, CONFIG)
       : { strong: [], weak: [] };
+    if (hero.twoWay) {
+      ensureTwoWayStats(hero);
+      if (hero.role === "p" && !hero.subPos) {
+        hero.subPos = CONFIG.hero?.twoWay?.pitcherFieldPos || CONFIG.outfieldPos || "外野手";
+      }
+    }
   }
   // 第2弾 2f T-029：古いセーブでも全12球団に1人ずつキャプテンを補完（rng は消費しない）
   if (o.L && Array.isArray(o.L.teams)) ensureAllCaptains(o.L, CONFIG);
@@ -283,6 +289,20 @@ export function saveSummary(G, cfg = CONFIG) {
   const c = p.c;
   const pit = p.role === "p";
   const eraT = (s) => (s.out ? era(s).toFixed(2) : "—");
+  const baseCareer = pit
+    ? c.g ? `一軍通算 ${c.g}登板 ${c.w}勝${c.l}敗${c.sv ? ` ${c.sv}S` : ""} 防御率${eraT(c)}` : p.fs && p.fs.g ? `一軍登板なし・二軍 今季${p.fs.g}登板 防御率${eraT(p.fs)}` : "一軍登板なし"
+    : c.g
+    ? `一軍通算 ${c.g}試合 打率${f3(avg(c))} ${c.hr || 0}本`
+    : p.fs && p.fs.g ? `一軍出場なし・二軍 今季${p.fs.g}試合 打率${f3(avg(p.fs))} ${p.fs.hr || 0}本` : "一軍出場なし"; // 二軍暮らしでも何もしていないように見えないように
+  let subCareer = "";
+  if (p.twoWay) {
+    const subC = pit ? batStatsOf(p, "c") : pitStatsOf(p, "c");
+    if (subC && subC.g > 0) {
+      subCareer = pit
+        ? ` ／ 打者 ${subC.g}試合 打率${f3(avg(subC))} ${subC.hr || 0}本`
+        : ` ／ 投手 ${subC.g}登板 ${subC.w}勝${subC.l}敗 防御率${eraT(subC)}`;
+    }
+  }
   return {
     name: p.name,
     team: t.city + t.nickname,
@@ -291,11 +311,7 @@ export function saveSummary(G, cfg = CONFIG) {
     age: p.age,
     status: st ? (pit ? statusLabel(p, cfg) : st.name) : "",
     overall: overall(p),
-    career: pit
-      ? c.g ? `一軍通算 ${c.g}登板 ${c.w}勝${c.l}敗${c.sv ? ` ${c.sv}S` : ""} 防御率${eraT(c)}` : p.fs && p.fs.g ? `一軍登板なし・二軍 今季${p.fs.g}登板 防御率${eraT(p.fs)}` : "一軍登板なし"
-      : c.g
-      ? `一軍通算 ${c.g}試合 打率${f3(avg(c))} ${c.hr || 0}本`
-      : p.fs && p.fs.g ? `一軍出場なし・二軍 今季${p.fs.g}試合 打率${f3(avg(p.fs))} ${p.fs.hr || 0}本` : "一軍出場なし", // 二軍暮らしでも何もしていないように見えないように
+    career: baseCareer + subCareer,
     retired: !!G.retired,
     savedAt: Date.now(),
   };

@@ -169,6 +169,9 @@ export function mateMatchForAction(G, actionId, mateOrId, opts = {}, cfg = CONFI
  */
 export function playWeek(p, rng, o, cfg = CONFIG) {
   const rep = practiceWeek(p, rng, o, cfg);
+  if (o.batGames !== undefined) rep.batGames = o.batGames;
+  if (o.pitchGames !== undefined) rep.pitchGames = o.pitchGames;
+  if (o.pitchStarts !== undefined) rep.pitchStarts = o.pitchStarts;
   return finishHeroWeek(p, rng, rep, o.games || 0, cfg);
 }
 
@@ -324,9 +327,17 @@ export function finishHeroWeek(p, rng, rep, games, cfg = CONFIG) {
   const wasInjured = rep.forcedRest;
   rep.games = games;
   // ---- 試合に出た分の経験点（疲れが少ないほど満額。フェーズ1） ----
-  if (games > 0) rep.gameExp = matchExp(p, games, cfg);
+  if (games > 0 || (p.twoWay && ((rep.batGames || 0) > 0 || (rep.pitchStarts || 0) > 0 || (rep.pitchGames || 0) > 0))) {
+    rep.gameExp = matchExp(p, games, cfg, { batGames: rep.batGames, pitchGames: rep.pitchGames, pitchStarts: rep.pitchStarts });
+  }
   // ---- 試合の疲れと、ふだんの回復 ----
-  life.fatigue += p.role === "p" ? rep.pitchFatigue || 0 : rep.games * cfg.fatigue.perGame; // 投手は登板の疲れ（career.js で計算）
+  if (p.twoWay && (rep.pitchFatigue || 0) > 0) {
+    const batOnly = Math.max(0, (rep.batGames ?? (p.role === "f" ? rep.games : 0)) - (rep.pitchGames || 0));
+    const mul = batOnly > 0 ? (cfg.hero?.twoWay?.pitchFatigueMul ?? 0.6) : 1;
+    life.fatigue += batOnly * cfg.fatigue.perGame + rep.pitchFatigue * mul;
+  } else {
+    life.fatigue += p.role === "p" ? rep.pitchFatigue || 0 : rep.games * cfg.fatigue.perGame; // 投手は登板の疲れ（career.js で計算）
+  }
   life.fatigue -= cfg.fatigue.weeklyRecovery + recoveryBonus(p, cfg) + lifeRecovery(p, cfg);
   life.fatigue = clamp(life.fatigue, cfg.fatigue.min, cfg.fatigue.max);
 
@@ -468,14 +479,28 @@ function grantExp(p, delta, cfg = CONFIG) {
 }
 
 /** 試合に出た分の経験点 */
-function matchExp(p, games, cfg) {
+function matchExp(p, games, cfg, opts = {}) {
   const EG = cfg.expGrowth;
   if (!EG || !EG.matchBaseExp) return {};
-  const base = EG.matchBaseExp[p.role === "p" ? "p" : "f"] || {};
   const f = p.life.fatigue;
   const row = EG.matchFatigueMul.find((r) => f <= r.maxFatigue) || EG.matchFatigueMul[EG.matchFatigueMul.length - 1];
   const ageMul = expTypeAgeMul(p, cfg);
   const delta = {};
+  if (p.twoWay) {
+    const batGames = opts.batGames ?? (p.role === "f" ? games : 0);
+    const pitStarts = opts.pitchStarts ?? (p.role === "p" ? (opts.pitchGames ?? games) : 0);
+    const pitGames = pitStarts > 0 ? pitStarts : (p.role === "p" ? (opts.pitchGames ?? 0) : 0);
+    if (batGames > 0) {
+      const bf = EG.matchBaseExp.f || {};
+      for (const [k, v] of Object.entries(bf)) delta[k] = (delta[k] || 0) + v * batGames * row.mul * ageMul;
+    }
+    if (pitGames > 0) {
+      const bp = EG.matchBaseExp.p || {};
+      for (const [k, v] of Object.entries(bp)) delta[k] = (delta[k] || 0) + v * pitGames * row.mul * ageMul;
+    }
+    return Object.keys(delta).length ? grantExp(p, delta, cfg) : {};
+  }
+  const base = EG.matchBaseExp[p.role === "p" ? "p" : "f"] || {};
   for (const [k, v] of Object.entries(base)) delta[k] = v * games * row.mul * ageMul;
   return grantExp(p, delta, cfg);
 }

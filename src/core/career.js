@@ -10,7 +10,9 @@ import {
 } from "./league/season.js";
 import { gameIter } from "./league/game.js";
 import { choosePitch, applyDirect, narrate, resultText, pitcherType, tacticsAvailable } from "./league/atbat.js";
-import { avg as batAvg, f3 } from "./league/stats.js";
+import { avg as batAvg, f3, ensureTwoWayStats, batStatsOf, pitStatsOf } from "./league/stats.js";
+import { DH } from "./league/lineup.js";
+import { twoWayPitchMode, canTwoWayBat, twoWayBatPos } from "./hero/abilities.js";
 import { sortedPitches } from "./league/pitches.js";
 import { pitchFatigueMul } from "./league/skills.js";
 import { createHero } from "./hero/create.js";
@@ -106,8 +108,60 @@ function sideFor(G, cfg) {
     if (teamId !== p.teamId) return rivalSide(G, teamId, level, opp, cfg); // ライバルの投手は、主人公の球団との試合で先発しやすい
     if (p.injured) return null;
     // 投手：主人公の立場の試合なら、投げないときも spec を返す（ふつうの投手として使われないように）
-    if (p.role === "p") return level === p.level ? heroPitchSpec(p, level, cfg) : null;
+    if (p.role === "p") {
+      if (level !== p.level) return null;
+      const spec = heroPitchSpec(p, level, cfg);
+      if (p.twoWay && canTwoWayBat(p, cfg)) {
+        const pMode = spec.heroPitch.mode;
+        const life = p.life;
+        const restDays = cfg.hero?.twoWay?.restAfterStart ?? 1;
+        const isRest = pMode !== "start" && life.lastStart != null && life.serial - life.lastStart > 0 && life.serial - life.lastStart <= restDays;
+        if (pMode !== "start" && !isRest) {
+          const st = life.status;
+          const pos = twoWayBatPos(p, cfg);
+          if (level === "farm") spec.force = { id: p.id, mode: "start", pos };
+          else if (st === "core") spec.force = { id: p.id, mode: "top", pos };
+          else if (st === "starter") spec.force = { id: p.id, mode: "bottom", pos };
+          else if (st === "bench") spec.pinch = { p, chance: cfg.bench.pinchChance, fromInning: cfg.bench.pinchFromInning };
+        }
+      }
+      return spec;
+    }
     const st = p.life.status;
+    if (p.twoWay) {
+      if (level !== p.level) return null;
+      const life = p.life;
+      life.serial = (life.serial || 0) + 1;
+      const twMode = twoWayPitchMode(p, cfg);
+      let pMode = "out";
+      if (twMode && life.fatigue < cfg.heroPitch.tiredSkip) {
+        if (twMode === "sp") {
+          if (life.lastStart == null || life.serial - life.lastStart >= cfg.heroPitch.startGap) {
+            life.lastStart = life.serial;
+            pMode = "start";
+          }
+        } else {
+          const gap = cfg.hero?.twoWay?.reliefGap ?? cfg.heroPitch.startGap ?? 6;
+          if (life.lastRelief == null || life.serial - life.lastRelief >= gap) pMode = "middle";
+        }
+      }
+      life.curMode = pMode;
+      const restDays = cfg.hero?.twoWay?.restAfterStart ?? 1;
+      const isRest = pMode === "out" && life.lastStart != null && life.serial - life.lastStart > 0 && life.serial - life.lastStart <= restDays;
+      if (isRest) return { force: { id: p.id, mode: "bench" } };
+      if (pMode === "start") {
+        const mode = level === "farm" ? "start" : st === "core" ? "top" : "bottom";
+        return { force: { id: p.id, mode, pos: DH }, heroPitch: { p, mode: "start" } };
+      }
+      let fSpec = null;
+      if (level === "farm") fSpec = { force: { id: p.id, mode: "start" } };
+      else if (st === "bench") fSpec = { force: { id: p.id, mode: "bench" }, pinch: { p, chance: cfg.bench.pinchChance, fromInning: cfg.bench.pinchFromInning } };
+      else if (st === "starter") fSpec = { force: { id: p.id, mode: "bottom", pos: p.life.playPos } };
+      else if (st === "core") fSpec = { force: { id: p.id, mode: "top", pos: p.life.playPos } };
+      if (!fSpec) return null;
+      if (pMode === "middle") fSpec.heroPitch = { p, mode: "middle" };
+      return fSpec;
+    }
     if (level === "farm") return p.level === "farm" ? { force: { id: p.id, mode: "start" } } : null;
     if (p.level !== "active") return null;
     if (st === "bench") return { force: { id: p.id, mode: "bench" }, pinch: { p, chance: cfg.bench.pinchChance, fromInning: cfg.bench.pinchFromInning } };
@@ -122,9 +176,12 @@ function sideFor(G, cfg) {
  * @param {object} live 実況・指示のとき { narr（演出用の乱数） }。おまかせなら null
  * @param {boolean} pause 主人公の打席で止めるか
  */
-function heroHooks(G, line, cfg, live = null, pause = false, opts = {}) {
+function heroHooks(G, lines, cfg, live = null, pause = false, opts = {}) {
   const p = heroOf(G);
   const isIntl = !!opts.intl;
+  const { bat, pitch } = lines && ("bat" in lines || "pitch" in lines)
+    ? lines
+    : (p.role === "p" ? { bat: null, pitch: lines } : { bat: lines, pitch: null });
   return {
     pauseAt(ctx) {
       return pause && (ctx.batter === p || ctx.pitcher === p);
@@ -159,7 +216,7 @@ function heroHooks(G, line, cfg, live = null, pause = false, opts = {}) {
       }
     },
     afterPA(ctx, r) {
-      if (!isIntl) {
+      if (!isIntl && bat) {
         noteDuel(G, ctx, r, cfg); // ライバルとの対決
         // 新聞の材料：主人公の球団のリードの移り変わりと、試合の最後の打席
         if (ctx.batting) {
@@ -167,18 +224,20 @@ function heroHooks(G, line, cfg, live = null, pause = false, opts = {}) {
           const myIdx = myTop ? 0 : 1;
           const before = ctx.score[myIdx] - ctx.score[1 - myIdx];
           const after = r.score[myIdx] - r.score[1 - myIdx];
-          if (before <= 0 && after > 0) line.leadBy = ctx.batter === p ? "hero" : "other";
-          else if (after <= 0) line.leadBy = null;
-          line.lastPA = { hero: ctx.batter === p, scored: r.scored, ev: r.ev };
+          if (before <= 0 && after > 0) bat.leadBy = ctx.batter === p ? "hero" : "other";
+          else if (after <= 0) bat.leadBy = null;
+          bat.lastPA = { hero: ctx.batter === p, scored: r.scored, ev: r.ev };
         }
+      } else if (!isIntl) {
+        noteDuel(G, ctx, r, cfg);
       }
-      if (ctx.pitcher === p && r.ev !== "INNING_OVER") {
-        if (isIntl) tallyIntlPitch(line, ctx, r);
-        else tallyPitch(p, line, ctx, r);
+      if (ctx.pitcher === p && r.ev !== "INNING_OVER" && pitch) {
+        if (isIntl) tallyIntlPitch(pitch, ctx, r);
+        else tallyPitch(p, pitch, ctx, r);
       }
-      if (ctx.batter !== p) return;
+      if (ctx.batter !== p || !bat) return;
       const diffBefore = Math.abs(ctx.score[0] - ctx.score[1]);
-      tallyPA(line, r.ev, r.scored, ctx.inning >= 7 && diffBefore <= 2);
+      tallyPA(bat, r.ev, r.scored, ctx.inning >= 7 && diffBefore <= 2);
     },
   };
 }
@@ -190,6 +249,7 @@ function tallyPitch(p, line, ctx, r) {
     line.lastSerial = life.serial;
     line.g++;
     if (life.curMode === "start") line.gs++;
+    else if (life.curMode && life.curMode !== "out") life.lastRelief = life.serial;
     life.pitchLog = (life.pitchLog || []).filter((s) => s >= life.serial - 5);
     life.pitchLog.push(life.serial);
   }
@@ -230,17 +290,22 @@ function tallyDecision(p, line, res) {
   if ((res.blown || []).includes(p)) line.bs++;
 }
 
-function newPerf(p) {
-  const b = p && p.role === "p" ? blankPitchLine : blankLine;
+function newPerf(p, secondary = false) {
+  const isPit = secondary ? p && p.role !== "p" : p && p.role === "p";
+  const b = isPit ? blankPitchLine : blankLine;
   return { active: b(), farm: b(), ex: b(), post: b(), allStar: b(), intl: b() };
 }
 
 /** 今週の active + post + intl の成績から科学ラボミッション用の weekStats を作る */
-export function buildLabWeekStats(p, perf) {
-  const parts = [perf?.active, perf?.post, perf?.intl].filter(Boolean);
-  const sum = (k) => parts.reduce((s, x) => s + (x[k] || 0), 0);
-  if (p.role === "p") return { hits: 0, hr: 0, so: sum("so"), wins: sum("w") };
-  return { hits: sum("h"), hr: sum("hr"), wins: 0 };
+export function buildLabWeekStats(p, perf, perf2 = null) {
+  const sum = (src, k) => [src?.active, src?.post, src?.intl].filter(Boolean).reduce((s, x) => s + (x[k] || 0), 0);
+  if (p.twoWay) {
+    const batSrc = p.role === "p" ? perf2 : perf;
+    const pitSrc = p.role === "p" ? perf : perf2;
+    return { hits: sum(batSrc, "h"), hr: sum(batSrc, "hr"), so: sum(pitSrc, "so"), wins: sum(pitSrc, "w") };
+  }
+  if (p.role === "p") return { hits: 0, hr: 0, so: sum(perf, "so"), wins: sum(perf, "w") };
+  return { hits: sum(perf, "h"), hr: sum(perf, "hr"), wins: 0 };
 }
 
 // ---------------------------------------------------------------- 週の流れ
@@ -284,7 +349,23 @@ export function startWeek(G, choice, cfg = CONFIG) {
   const days = plan.info.games === "league" || plan.info.games === "interleague" ? leagueDaysForWeek(G.week, cfg) : null;
   const intl = plan.intl ? createIntlTournament(G, cfg) : null;
   const gamesLeft = intl ? (intl.heroSelected ? cfg.intl.groupGames : 1) : plan.games;
-  G.ws = { rep, perf: newPerf(p), plan, days, gamesLeft, gamesPlayed: 0, games: [], news: [], pitchFatigue: 0, peakLoseStreak: 0, intl };
+  G.ws = {
+    rep,
+    perf: newPerf(p),
+    perf2: p.twoWay ? newPerf(p, true) : null,
+    plan,
+    days,
+    gamesLeft,
+    gamesPlayed: 0,
+    batGames: 0,
+    pitchGames: 0,
+    pitchStarts: 0,
+    games: [],
+    news: [],
+    pitchFatigue: 0,
+    peakLoseStreak: 0,
+    intl,
+  };
   return rep;
 }
 
@@ -427,13 +508,25 @@ function* gameGen(G, interactive, live, cfg) {
   const ws = G.ws;
   const p = heroOf(G), L = G.L, rng = G.rng;
   const pitcher = p.role === "p";
+  if (p.twoWay) ensureTwoWayStats(p);
   const line = pitcher ? blankPitchLine() : blankLine();
+  const subLine = p.twoWay ? (pitcher ? blankLine() : blankPitchLine()) : null;
+  const batLine = pitcher ? subLine : line;
+  const pitLine = pitcher ? line : subLine;
   const isIntl = !!ws.intl;
-  const hooks = heroHooks(G, line, cfg, live, interactive, { intl: isIntl });
-  const quiet = heroHooks(G, line, cfg, null, false, { intl: isIntl }); // 二軍・まとめて進める試合用
+  const hookLines = p.twoWay ? { bat: batLine, pitch: pitLine } : line;
+  const hooks = heroHooks(G, hookLines, cfg, live, interactive, { intl: isIntl });
+  const quiet = heroHooks(G, hookLines, cfg, null, false, { intl: isIntl }); // 二軍・まとめて進める試合用
   const kind = ws.plan.info.games;
   let out = null;
-  const before = { s: p.s.g, fs: p.fs.g, ps: p.ps.g, se: p.s.e, fe: p.fs.e };
+  const batS = batStatsOf(p, "s"), batFs = batStatsOf(p, "fs"), batPs = batStatsOf(p, "ps");
+  const before = {
+    s: batS ? batS.g : 0,
+    fs: batFs ? batFs.g : 0,
+    ps: batPs ? batPs.g : 0,
+    se: batS ? batS.e : 0,
+    fe: batFs ? batFs.e : 0,
+  };
 
   if (isIntl) {
     const intl = ws.intl;
@@ -462,7 +555,7 @@ function* gameGen(G, interactive, live, cfg) {
     ws.peakLoseStreak = Math.max(ws.peakLoseStreak || 0, L.teams[p.teamId]?.rec?.loseStreak || 0);
     const list = p.level === "farm" ? farmResults : results;
     const g = list.find((x) => x.home === p.teamId || x.away === p.teamId);
-    if (pitcher && g) tallyDecision(p, line, g.res);
+    if (pitLine && g) tallyDecision(p, pitLine, g.res);
     out = { kind, level: p.level, day: L.day - 1, result: g ? { home: g.home, away: g.away, ...summarize(g.res) } : null };
     if (p.level === "active") out.dayScores = results.map((x) => ({ home: x.home, away: x.away, hs: x.res.homeScore, as: x.res.awayScore }));
     if (L.day % 6 === 0) weeklyRosterMoves(L, cfg);
@@ -471,9 +564,31 @@ function* gameGen(G, interactive, live, cfg) {
     const opp = (p.teamId + 1 + rng.int(0, cfg.teams.length - 2)) % cfg.teams.length;
     const mine = teamPlayers(L, p.teamId, "active").filter((x) => !x.injured && x !== p);
     if (!p.injured) mine.push(p);
-    const heroSide = p.injured ? {} : pitcher ? heroPitchSpec(p, "ex", cfg) : { force: { id: p.id, mode: "start" } };
+    let heroSide = {};
+    if (!p.injured) {
+      if (pitcher) {
+        heroSide = heroPitchSpec(p, "ex", cfg);
+        if (p.twoWay && heroSide.heroPitch.mode !== "start" && canTwoWayBat(p, cfg)) {
+          heroSide.force = { id: p.id, mode: "start", pos: twoWayBatPos(p, cfg) };
+        }
+      } else if (p.twoWay) {
+        const twMode = twoWayPitchMode(p, cfg);
+        if (twMode === "sp" && ws.pitchStarts === 0 && ws.gamesPlayed === 0) {
+          p.life.curMode = "start";
+          heroSide = { force: { id: p.id, mode: "start", pos: DH }, heroPitch: { p, mode: "start" } };
+        } else if (twMode === "rp" && ws.pitchGames === 0) {
+          p.life.curMode = "middle";
+          heroSide = { force: { id: p.id, mode: "start" }, heroPitch: { p, mode: "middle" } };
+        } else {
+          heroSide = { force: { id: p.id, mode: "start" } };
+        }
+      } else {
+        heroSide = { force: { id: p.id, mode: "start" } };
+      }
+    }
     const res = yield* gameIter(rng, { players: mine, teamId: p.teamId, rot: ws.gamesPlayed, ...heroSide },
       { players: teamPlayers(L, opp, "active").filter((x) => !x.injured), teamId: opp, rot: ws.gamesPlayed }, { stat: null, hooks, month: ws.plan.info.month }, cfg);
+    if (pitLine && !pitcher && res) tallyDecision(p, pitLine, res);
     out = { kind, level: "ex", result: { home: p.teamId, away: opp, ...summarize(res) } };
   } else if (kind === "allStar") {
     const as = playAllStar(L, rng, { hooks: quiet }, cfg);
@@ -495,17 +610,20 @@ function* gameGen(G, interactive, live, cfg) {
     const games = [];
     while (!L.post.done && !(firstWeek && L.post.stage === "series")) {
       const b = { ...line };
+      const b2 = subLine ? { ...subLine } : null;
       const g = playPostseasonGame(L, rng, {
         sideFor: sideFor(G, cfg),
         hooksFor: (h, a) => (h === p.teamId || a === p.teamId ? quiet : null),
       }, cfg);
       if (!g) break;
       if (g.home === p.teamId || g.away === p.teamId) {
-        if (pitcher) tallyDecision(p, line, g.res);
+        if (pitLine) tallyDecision(p, pitLine, g.res);
         // この試合の主人公の成績（週の合計からの差）
         const per = pitcher ? blankPitchLine() : blankLine();
         for (const k in per) per[k] = (line[k] || 0) - (b[k] || 0);
-        games.push({ home: g.home, away: g.away, stage: g.series.stage, ...summarize(g.res), heroLine: per });
+        const per2 = subLine ? (pitcher ? blankLine() : blankPitchLine()) : null;
+        if (per2) for (const k in per2) per2[k] = (subLine[k] || 0) - (b2[k] || 0);
+        games.push({ home: g.home, away: g.away, stage: g.series.stage, ...summarize(g.res), heroLine: per, ...(per2 ? { heroSubLine: per2 } : {}) });
       }
     }
     if (L.post.done && L.post.champion === p.teamId) {
@@ -516,42 +634,72 @@ function* gameGen(G, interactive, live, cfg) {
   }
 
   // 主人公が出た試合の数（疲れの計算）と、失策。投手は登板の数と、投げた打者の数で疲れる
-  const appeared = pitcher ? line.g : (p.s.g - before.s) + (p.fs.g - before.fs) + (p.ps.g - before.ps) + (isIntl || kind === "exhibition" || kind === "allStar" ? (line.pa > 0 ? 1 : 0) : 0);
+  const batAppeared = batLine
+    ? (batS ? batS.g - before.s : 0) + (batFs ? batFs.g - before.fs : 0) + (batPs ? batPs.g - before.ps : 0)
+      + (isIntl || kind === "exhibition" || kind === "allStar" ? (batLine.pa > 0 ? 1 : 0) : 0)
+    : 0;
+  const pitAppeared = pitLine ? pitLine.g : 0;
+  const appeared = p.twoWay ? Math.max(batAppeared, pitAppeared) : (pitcher ? pitAppeared : batAppeared);
   ws.gamesPlayed += appeared;
-  if (pitcher) {
-    ws.pitchFatigue += (line.g * cfg.heroPitch.fatigue.perApp + (line.bf || 0) * cfg.heroPitch.fatigue.perBF) * pitchFatigueMul(p, cfg);
+  ws.batGames += batAppeared;
+  ws.pitchGames += pitAppeared;
+  ws.pitchStarts += pitLine ? pitLine.gs : 0;
+  if (pitLine && pitLine.g > 0) {
+    ws.pitchFatigue += (pitLine.g * cfg.heroPitch.fatigue.perApp + (pitLine.bf || 0) * cfg.heroPitch.fatigue.perBF) * pitchFatigueMul(p, cfg);
+  }
+  if (pitLine) {
     p.life.curMode = null;
-    delete line.lastSerial;
-    delete line.bf;
-    delete line._counted;
-  } else line.e = (p.s.e - before.se) + (p.fs.e - before.fe);
-  line.games = appeared;
+    delete pitLine.lastSerial;
+    delete pitLine.bf;
+    delete pitLine._counted;
+  }
+  if (batLine) {
+    batLine.e = (batS ? batS.e - before.se : 0) + (batFs ? batFs.e - before.fe : 0);
+    batLine.games = batAppeared;
+  }
+  if (pitLine) pitLine.games = pitAppeared;
   const lv = out.level === "active" ? "active" : out.level === "farm" ? "farm" : out.level === "ex" ? "ex" : out.level === "post" ? "post" : out.level === "intl" ? "intl" : "allStar";
   const P = ws.perf[lv];
   for (const k in P) P[k] += typeof line[k] === "number" ? line[k] : 0;
-  // 新聞の材料（一軍の公式戦に出た日）
-  if (!pitcher && out.level === "active" && appeared && out.result) {
-    const r = out.result, won = (r.home === p.teamId) === (r.homeScore > r.awayScore) && !r.tie;
-    out.facts = {
-      walkoff: !!(r.walkoff && r.home === p.teamId && line.lastPA && line.lastPA.hero && line.lastPA.scored > 0),
-      walkoffHr: !!(r.walkoff && line.lastPA && line.lastPA.hero && line.lastPA.ev === "HR"),
-      goAhead: won && line.leadBy === "hero",
-      firstHit: line.h > 0 && (p.c.h || 0) + p.s.h - line.h === 0,
-      firstHr: line.hr > 0 && (p.c.hr || 0) + p.s.hr - line.hr === 0,
-      milestones: gloryForMilestones(p, milestonesCrossed(p, line)),
-    };
+  if (ws.perf2 && subLine) {
+    const P2 = ws.perf2[lv];
+    for (const k in P2) P2[k] += typeof subLine[k] === "number" ? subLine[k] : 0;
   }
+  // 新聞の材料（一軍の公式戦に出た日）
+  const batFacts = batLine && out.level === "active" && batAppeared && out.result
+    ? (() => {
+        const r = out.result, won = (r.home === p.teamId) === (r.homeScore > r.awayScore) && !r.tie;
+        const bs = batStatsOf(p, "s") || p.s, bc = batStatsOf(p, "c") || p.c;
+        return {
+          walkoff: !!(r.walkoff && r.home === p.teamId && batLine.lastPA && batLine.lastPA.hero && batLine.lastPA.scored > 0),
+          walkoffHr: !!(r.walkoff && batLine.lastPA && batLine.lastPA.hero && batLine.lastPA.ev === "HR"),
+          goAhead: won && batLine.leadBy === "hero",
+          firstHit: batLine.h > 0 && (bc.h || 0) + bs.h - batLine.h === 0,
+          firstHr: batLine.hr > 0 && (bc.hr || 0) + bs.hr - batLine.hr === 0,
+          milestones: gloryForMilestones(p, milestonesCrossed(p, batLine)),
+        };
+      })()
+    : null;
   // 投手の新聞の材料（一軍の公式戦で投げた日）
-  if (pitcher && out.level === "active" && line.g && out.result) out.facts = pitchFacts(p, line, out.result);
-  delete line.leadBy;
-  delete line.lastPA;
+  const pitFacts = pitLine && out.level === "active" && pitLine.g && out.result
+    ? pitchFacts(p, pitLine, out.result)
+    : null;
+  if (batFacts || pitFacts) {
+    const mergedMs = [...(pitFacts?.milestones || []), ...(batFacts?.milestones || [])];
+    out.facts = { ...(batFacts || {}), ...(pitFacts || {}), milestones: mergedMs };
+  }
+  if (batLine) {
+    delete batLine.leadBy;
+    delete batLine.lastPA;
+  }
   out.heroLine = line;
+  if (subLine) out.heroSubLine = subLine;
   if (out.facts) {
     gameIssue(G, out);
-    if (!pitcher && out.facts.firstHit) {
+    if (out.facts.firstHit) {
       const ballNews = giveKeyItem(G, "rookieBall", { from: "一軍初安打" }, cfg);
       if (ballNews) ws.news.push(ballNews);
-    } else if (pitcher && (out.facts.firstWin || out.facts.firstSave)) {
+    } else if (out.facts.firstWin || out.facts.firstSave) {
       const ballNews = giveKeyItem(G, "rookieBall", { from: out.facts.firstWin ? "一軍初勝利" : "一軍初セーブ" }, cfg);
       if (ballNews) ws.news.push(ballNews);
     }
@@ -569,14 +717,15 @@ function pitchFacts(p, line, r) {
   life.scoreless = line.r === 0 ? before + line.out : 0;
   const STREAK = [27, 60, 90, 120, 150]; // 9回・20回・30回・40回・50回
   const streakHit = line.r === 0 ? STREAK.filter((m) => before < m && life.scoreless >= m).pop() : null;
+  const ps = pitStatsOf(p, "s") || p.s, pc = pitStatsOf(p, "c") || p.c;
   return {
     pitched: true,
     cg, shutout: cg && line.r === 0,
     noHitter: cg && line.h === 0,
     perfect: cg && line.h === 0 && line.bb === 0 && line.r === 0,
     k10: line.so >= 10,
-    firstWin: line.w > 0 && (p.c.w || 0) + p.s.w - line.w === 0,
-    firstSave: line.sv > 0 && (p.c.sv || 0) + p.s.sv - line.sv === 0,
+    firstWin: line.w > 0 && (pc.w || 0) + ps.w - line.w === 0,
+    firstSave: line.sv > 0 && (pc.sv || 0) + ps.sv - line.sv === 0,
     streak: streakHit ? Math.floor(life.scoreless / 3) : 0,
     milestones: gloryForMilestones(p, pitchMilestonesCrossed(p, line)),
   };
@@ -599,14 +748,17 @@ export function finishWeek(G, cfg = CONFIG) {
   const mcampExpired = expireMountainCampOffer(p);
   const encExpired = expireEncounterPending(p, cfg);
   ws.rep.pitchFatigue = ws.pitchFatigue || 0;
+  ws.rep.batGames = ws.batGames || 0;
+  ws.rep.pitchGames = ws.pitchGames || 0;
+  ws.rep.pitchStarts = ws.pitchStarts || 0;
   ws.rep.year = L.year; // T-042：アンチエイジングのケガ倍率で使う
   // tickPhase3Week で weeksLeft が 0 になり消える前に、今週の試合結果をミッションへ加算する
-  const labMissionRes = advanceLabMission(p, buildLabWeekStats(p, ws.perf), cfg);
+  const labMissionRes = advanceLabMission(p, buildLabWeekStats(p, ws.perf, ws.perf2), cfg);
   const rep = finishHeroWeek(p, rng, ws.rep, ws.gamesPlayed, cfg);
-  const trust = weeklyTrust(p, ws.perf, rep, info, cfg, L);
-  recordWeek(p, L, G.week, ws.perf);
+  const trust = weeklyTrust(p, ws.perf, rep, info, cfg, L, ws.perf2);
+  recordWeek(p, L, G.week, ws.perf, ws.perf2);
   const inSeason = info.games === "league" || info.games === "interleague";
-  const status = reviewStatus(L, p, { week: G.week, info, perf: ws.perf, inSeason }, cfg);
+  const status = reviewStatus(L, p, { week: G.week, info, perf: ws.perf, perf2: ws.perf2, inSeason }, cfg);
   const news = ws.news.slice();
   news.push(...docExpired, ...capExpired, ...mcampExpired, ...encExpired);
   if (labMissionRes?.completed) {
@@ -652,11 +804,15 @@ export function finishWeek(G, cfg = CONFIG) {
   if (G.week === campOpenWeek) news.push(...openCampChoice(G, cfg));
   // ファン：出た試合の数で増える
   let activeG = 0, farmG = 0;
-  for (const g of ws.games) { if (g.level === "active" || g.level === "post") activeG += g.heroLine ? g.heroLine.games || 0 : 0; else if (g.level === "farm") farmG += g.heroLine ? g.heroLine.games || 0 : 0; }
+  for (const g of ws.games) {
+    const cnt = Math.max(g.heroLine?.games || 0, g.heroSubLine?.games || 0);
+    if (g.level === "active" || g.level === "post") activeG += cnt;
+    else if (g.level === "farm") farmG += cnt;
+  }
   news.push(...weeklyFans(p, activeG, farmG, cfg));
   news.push(...weeklyFanGift(G, null, cfg, { year: L.year, week: G.week }));
   const money = payMonth(G, info, cfg, news);
-  const summary = { year: L.year, week: G.week, rep, perf: ws.perf, games: ws.games, trust, status, news, money, awakening: ev.awakening, yearEnd: null, duels: ws.duels || [] };
+  const summary = { year: L.year, week: G.week, rep, perf: ws.perf, ...(ws.perf2 ? { perf2: ws.perf2 } : {}), games: ws.games, trust, status, news, money, awakening: ev.awakening, yearEnd: null, duels: ws.duels || [] };
   if (intlSummaryData) summary.intl = intlSummaryData;
   if (p.life.paperScandal) { summary.paperScandal = p.life.paperScandal; p.life.paperScandal = null; } // 週の途中で記事になった
   if (p.life.paperTrade) { summary.paperTrade = p.life.paperTrade; p.life.paperTrade = null; } // 週のあいだに移籍した

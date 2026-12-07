@@ -21,7 +21,7 @@ export async function runBatch(app, choice, n) {
   const G = app.S.G, p = heroOf(G);
   const before = {
     trust: p.life.trust, money: p.life.money, ab: { ...p.ab }, year: G.L.year, week: G.week,
-    pitches: p.role === "p" && Array.isArray(p.pitches) ? p.pitches.map((x) => ({ name: x.name, lv: x.lv })) : null,
+    pitches: (p.role === "p" || p.twoWay) && Array.isArray(p.pitches) ? p.pitches.map((x) => ({ name: x.name, lv: x.lv })) : null,
   };
   let res;
   try { res = runWeeks(G, choice, n); } catch (e) { await alertDialog(String(e.message)); app.refresh(); return; }
@@ -42,31 +42,46 @@ function practiceTags(rep) {
 
 function perfText(s) {
   const P = s.perf;
+  const P2 = s.perf2;
   const parts = [];
-  if (appeared(P.active)) parts.push(`一軍 ${gameLine(P.active)}`);
-  else if (appeared(P.farm)) parts.push(`二軍 ${gameLine(P.farm)}`);
-  else if (appeared(P.ex)) parts.push(`OP戦 ${gameLine(P.ex)}`);
-  else if (appeared(P.post)) parts.push(`PS ${gameLine(P.post)}`);
+  for (const [k, label] of [["active", "一軍"], ["farm", "二軍"], ["ex", "OP戦"], ["post", "PS"]]) {
+    const a1 = appeared(P[k]), a2 = P2 && appeared(P2[k]);
+    if (a1 || a2) {
+      const txt = a1 && a2 ? `${gameLine(P[k])} ／ ${gameLine(P2[k])}` : a2 ? gameLine(P2[k]) : gameLine(P[k]);
+      parts.push(`${label} ${txt}`);
+      break;
+    }
+  }
   return parts.join("");
 }
 
-/** この間の一軍（なければ二軍）の打撃成績の合計 */
-function sumLine(weeks) {
-  // 投手：登板・勝敗・投球回・失点などを足して1行に
-  if (weeks.length && weeks.some((s) => isPitchStats(s.perf.active))) {
+function sumOneRole(weeks, key, isPit) {
+  if (isPit) {
     for (const [lv, label] of [["active", "一軍"], ["farm", "二軍"]]) {
       const t = { g: 0, gs: 0, w: 0, l: 0, sv: 0, hld: 0, out: 0, er: 0, r: 0, h: 0, bb: 0, so: 0, hr: 0 };
-      for (const s of weeks) { const l = s.perf[lv]; if (l) for (const k in t) t[k] += l[k] || 0; }
+      for (const s of weeks) { const l = s[key]?.[lv]; if (l) for (const k in t) t[k] += l[k] || 0; }
       if (t.g) return h("p", { class: "small", style: "margin:6px 0 0" }, `⚾ ${label}：${t.g}登板 ${t.w}勝${t.l}敗${t.sv ? ` ${t.sv}S` : ""}${t.hld ? ` ${t.hld}H` : ""} ${Math.floor(t.out / 3)}${t.out % 3 ? ` ${t.out % 3}/3` : ""}回 ${t.so}奪三振（防御率 ${eraText(t)}）`);
     }
     return null;
   }
   for (const [lv, label] of [["active", "一軍"], ["farm", "二軍"]]) {
     const t = { pa: 0, ab: 0, h: 0, hr: 0, rbi: 0, bb: 0, so: 0 };
-    for (const s of weeks) { const l = s.perf[lv]; if (l) for (const k in t) t[k] += l[k] || 0; }
+    for (const s of weeks) { const l = s[key]?.[lv]; if (l) for (const k in t) t[k] += l[k] || 0; }
     if (t.pa) return h("p", { class: "small", style: "margin:6px 0 0" }, `⚾ ${label}：${gameLine(t)}（打率 ${t.ab ? (t.h / t.ab).toFixed(3).replace(/^0/, "") : "—"}）`);
   }
   return null;
+}
+
+/** この間の一軍（なければ二軍）の成績の合計 */
+function sumLine(weeks) {
+  if (!weeks.length) return null;
+  const pIsPit = weeks.some((s) => isPitchStats(s.perf?.active));
+  const main = sumOneRole(weeks, "perf", pIsPit);
+  const hasSub = weeks.some((s) => s.perf2);
+  if (!hasSub) return main;
+  const sub = sumOneRole(weeks, "perf2", !pIsPit);
+  if (main && sub) return [main, sub];
+  return main || sub;
 }
 
 export function batchScreen(app) {
@@ -97,18 +112,18 @@ export function batchScreen(app) {
   // 伸びた能力・経験点
   const expText = formatExpText(totals.exp, CONFIG);
   const gains = Object.keys(totals.gains).filter((k) => {
-    if (p.role === "p" && k === "velocity") return velocityKmh(p.ab.velocity) > velocityKmh(before.ab.velocity) || totals.gains.velocity > 0.05;
+    if ((p.role === "p" || p.twoWay) && k === "velocity") return velocityKmh(p.ab.velocity) > velocityKmh(before.ab.velocity) || totals.gains.velocity > 0.05;
     return Math.floor(p.ab[k] + 1e-9) > Math.floor(before.ab[k] + 1e-9) || totals.gains[k] > 0.05;
   });
   body.push(card(`📈 ${weeks.length}週の成果`,
     expText ? h("p", { class: "small exp-gain-line" }, `経験点 ${expText}`) : null,
     gains.length
       ? h("div", { class: "abilities-gain" }, gains.flatMap((k) => {
-        if (p.role === "p" && k === "velocity") {
+        if ((p.role === "p" || p.twoWay) && k === "velocity") {
           const b = velocityKmh(before.ab.velocity), a = velocityKmh(p.ab.velocity);
           return [h("div", { class: "gain" }, `${abilityName(k)} ${a > b ? `+${a - b}km/h` : ""}`, h("span", { class: "muted small", style: "font-weight:400;margin-left:6px" }, a > b ? `（${b} → ${a}km/h）` : "（次の+1km/hに近づいた）"))];
         }
-        if (p.role === "p" && k === "breaking") {
+        if ((p.role === "p" || p.twoWay) && k === "breaking") {
           const bMap = new Map((before.pitches || []).map((x) => [x.name, x.lv]));
           const moved = (p.pitches || []).filter((x) => bMap.has(x.name) && x.lv > bMap.get(x.name) + 1e-4);
           if (moved.length) {

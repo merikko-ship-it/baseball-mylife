@@ -44,6 +44,9 @@ export function retireNow(G, reason, age = null) {
   if (p.life) p.life.multiYear = null;
   const pit = p.role === "p";
   const career = (p.history || []).reduce((a, x) => addStats(a, x.s), pit ? blankPitching() : blankBatting());
+  const career2 = p.twoWay
+    ? (p.history || []).reduce((a, x) => (x.s2 ? addStats(a, x.s2) : a), pit ? blankBatting() : blankPitching())
+    : null;
   const counts = {};
   for (const t of p.titles) counts[t.name] = (counts[t.name] || 0) + 1;
   G.retired = true;
@@ -57,11 +60,17 @@ export function retireNow(G, reason, age = null) {
     number: p.number,
     years: (p.history || []).length,
     career,
+    ...(p.twoWay ? { twoWay: true, career2 } : {}),
     titles: counts,
     role: pit ? "p" : "f",
     seasons: (p.history || []).map((x) => (pit
       ? { year: x.year, age: x.age, teamId: x.teamId, g: x.s.g, gs: x.s.gs, w: x.s.w, l: x.s.l, sv: x.s.sv, hld: x.s.hld || 0, so: x.s.so, out: x.s.out, era: x.s.out ? era(x.s).toFixed(2) : "—" }
       : { year: x.year, age: x.age, teamId: x.teamId, g: x.s.g, avg: f3(avg(x.s)), h: x.s.h, hr: x.s.hr, rbi: x.s.rbi, sb: x.s.sb, ops: f3(ops(x.s)) })),
+    ...(p.twoWay ? {
+      seasons2: (p.history || []).filter((x) => x.s2).map((x) => (pit
+        ? { year: x.year, age: x.age, teamId: x.teamId, g: x.s2.g, avg: f3(avg(x.s2)), h: x.s2.h, hr: x.s2.hr, rbi: x.s2.rbi, sb: x.s2.sb, ops: f3(ops(x.s2)) }
+        : { year: x.year, age: x.age, teamId: x.teamId, g: x.s2.g, gs: x.s2.gs, w: x.s2.w, l: x.s2.l, sv: x.s2.sv, hld: x.s2.hld || 0, so: x.s2.so, out: x.s2.out, era: x.s2.out ? era(x.s2).toFixed(2) : "—" })),
+    } : {}),
     honor: honorTitle(career, counts, (p.history || []).length),
     family: familyFarewell(p), // 家族の言葉（第2弾 L3）
     intl: {
