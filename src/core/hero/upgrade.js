@@ -55,7 +55,7 @@ export function ensureExp(hero) {
 export function addExp(hero, delta = {}, mul = 1, cfg = CONFIG) {
   const life = ensureExp(hero);
   const perm = 1 + (life.expBoostPermanent || 0);
-  const gift = life.childGiftBuffWeeks > 0 ? 3 : 1;
+  const gift = life.childGiftBuffWeeks > 0 ? (cfg.expGrowth?.childGiftMul ?? 3) : 1;
   const craftMul = 1 + craftExpMul(hero, cfg);
   const baseMul = mul * perm * gift * craftMul;
   const gained = {};
@@ -91,7 +91,7 @@ export function calcAbilityCost(hero, abKey, cfg) {
   if (hero.forte?.weak?.includes(abKey)) mul *= g.forteCostMul.weak;
   const labCfg = cfg.lifeSystems?.lab;
   if (hero.life?.lab?.potUnlocked && val >= (labCfg?.potLimitBreakFrom ?? 80)) {
-    mul *= labCfg?.potLimitBreakCostMul ?? 0.7;
+    mul *= labCfg?.potLimitBreakCostMul ?? 0.35;
   }
 
   const mix = g.abCostMix[abKey] || { mnt: 1 };

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { Rng } from "../src/core/rng.js";
 import { CONFIG, weeksPerYear } from "../src/core/config.js";
 import { weekInfo, leagueDaysForWeek, weekLabel, phaseWeek } from "../src/core/calendar.js";
@@ -369,5 +370,37 @@ export const tests = {
     })();
     const rP = playWeek(pit, rp, { week: OFF_WEEK, action: "newPitch", pitch: "フォーク" });
     ok(pit.life.pitchCue > 0 || rP.newPitch, "新球種の手ごたえがたまらない");
+  },
+
+  "試合経験点が増え、6試合出場の週で野手・投手とも経験点が入る": () => {
+    ok(CONFIG.expGrowth.matchBaseExp.f.str > 0.1 && CONFIG.expGrowth.matchBaseExp.p.str > 0.1, "matchBaseExpが増えていない");
+    const leagueW = phaseWeek("seasonFirst", 0);
+    const { rng: rf, p: pf } = newHero("match-exp-f");
+    pf.gtype = "normal"; pf.age = 27;
+    let sumF = 0;
+    for (let i = 0; i < 10; i++) {
+      pf.life.fatigue = 0;
+      const repF = playWeek(pf, rf, { week: leagueW, action: "rest", games: 6 });
+      sumF += Object.values(repF.gameExp || {}).reduce((a, b) => a + b, 0);
+    }
+    ok(sumF >= 26, `野手の試合経験点が増えた値になっていない: ${sumF}`);
+
+    const rp = Rng.fromSeed("match-exp-p");
+    const Lp = createLeague(rp);
+    const pp = createHero(Lp, rp, { role: "p", name: "試験 投手", hand: "右投右打", type: "fastball", draftClass: "hs1" });
+    pp.gtype = "normal"; pp.age = 27;
+    let sumP = 0;
+    for (let i = 0; i < 10; i++) {
+      pp.life.fatigue = 0;
+      const repP = playWeek(pp, rp, { week: leagueW, action: "rest", games: 6 });
+      sumP += Object.values(repP.gameExp || {}).reduce((a, b) => a + b, 0);
+    }
+    ok(sumP >= 26, `投手の試合経験点が増えた値になっていない: ${sumP}`);
+  },
+
+  "sim-growth.js の --policy yarikomi がエラーなく動き、27・30・32歳の記録が出る": () => {
+    const out = execFileSync("node", ["scripts/sim-growth.js", "--policy", "yarikomi", "--n", "2"], { encoding: "utf8" });
+    ok(out.includes("方針「yarikomi」"), "yarikomiヘッダが出ていない");
+    ok(out.includes("27歳野手") && out.includes("30歳野手") && out.includes("32歳野手"), "年齢別二刀流出力が出ていない");
   },
 };

@@ -40,7 +40,7 @@ export const OLD_MASTER_ENCOUNTER = {
   roleLabel: "山奥のおっさん",
   face: { kind: "oldMaster", seed: "mountain-master", variant: "hanten" },
   meetPhases: (cfg) => cfg.mountainCamp?.meetPhases || ["exhibition", "seasonFirst", "interleague", "allStar", "seasonSecond"],
-  meetChance: (cfg) => cfg.mountainCamp?.meetChance ?? 0.0181,
+  meetChance: (cfg) => cfg.mountainCamp?.meetChance ?? 0.0245,
   chatChance: (cfg) => cfg.mountainCamp?.chatChance ?? 0.11,
   maxChats: (cfg) => cfg.mountainCamp?.maxChats ?? 2,
   offerPhases: ["offseason"],
@@ -184,7 +184,7 @@ export function buildOldMasterOfferLines(p, offer, cfg) {
   const hasNote = Boolean(p?.life?.items?.key?.legendNote || p?.life?.legendNote);
   const regard = Math.max(0, st?.regard || 0);
   const bonus = Math.min(M.regardMaxBonus ?? 0.06, regard * (M.regardBonusPerPoint ?? 0.01));
-  const basePct = Math.round(((M.baseSuccessChance ?? 0.3) + bonus) * 100);
+  const basePct = Math.round(((M.baseSuccessChance ?? 0.45) + bonus) * 100);
   const notePct = Math.round((M.noteSuccessChance ?? 0.95) * 100);
 
   const callText = firstMeetYear

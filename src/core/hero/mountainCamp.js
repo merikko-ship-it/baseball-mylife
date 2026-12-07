@@ -40,12 +40,12 @@ export function pendingMountainCamp(p) {
 /**
  * 成功率を計算する。
  * ノート使用時は noteSuccessChance（95%）のまま。
- * 通常時は baseSuccessChance（30%）に、おっさんとの見込み1点につき +1%（最大 +6%）を加算する。
+ * 通常時は baseSuccessChance（45%）に、おっさんとの見込み1点につき +1%（最大 +6%）を加算する。
  */
 export function mountainCampSuccessChance(p, useNote = false, cfg = CONFIG) {
   const M = cfg.mountainCamp || {};
   if (useNote) return M.noteSuccessChance ?? 0.95;
-  const base = M.baseSuccessChance ?? 0.3;
+  const base = M.baseSuccessChance ?? 0.45;
   const regard = Math.max(0, p?.life?.encounters?.oldMaster?.regard || 0);
   const per = M.regardBonusPerPoint ?? 0.01;
   const maxBonus = M.regardMaxBonus ?? 0.06;

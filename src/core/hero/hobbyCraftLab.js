@@ -472,7 +472,8 @@ export function execLabSpecial(hero, homePrefId, kind, year, cfg, rng) {
     if ((life.money || 0) < lCfg.potLimitBreakCost) return { ok: false, reason: "費用不足（2億円）" };
     life.money -= lCfg.potLimitBreakCost;
     life.lab.potUnlocked = true;
-    return { ok: true, msg: "限界突破完了！80を超える能力の強化費用が下がった" };
+    const lbFrom = lCfg.potLimitBreakFrom ?? 80;
+    return { ok: true, msg: `限界突破完了！${lbFrom}を超える能力の強化費用が下がった` };
   }
 
   if (kind === "extreme") {
@@ -480,8 +481,9 @@ export function execLabSpecial(hero, homePrefId, kind, year, cfg, rng) {
     if ((life.money || 0) < lCfg.extremeTheoryCost) return { ok: false, reason: "費用不足（3億円）" };
     life.money -= lCfg.extremeTheoryCost;
     life.lab.extremeUnlocked = true;
-    life.expBoostPermanent = (life.expBoostPermanent || 0) + 0.30;
-    return { ok: true, msg: "極限トレーニング理論を確立！すべての獲得経験点が永続で+30%になった！" };
+    const boost = lCfg.extremeTheoryExpBoost ?? 0.90;
+    life.expBoostPermanent = (life.expBoostPermanent || 0) + boost;
+    return { ok: true, msg: `極限トレーニング理論を確立！すべての獲得経験点が永続で+${Math.round(boost * 100)}%になった！` };
   }
 
   if (kind === "antiAging") {

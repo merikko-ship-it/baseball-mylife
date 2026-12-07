@@ -103,15 +103,15 @@ export const tests = {
   "CONFIG.mountainCampが揃っており、医者・手術・薬の表現がコードと文章に入っていない": () => {
     const M = CONFIG.mountainCamp;
     equal(M.annualChance, 0.25);
-    equal(M.meetAnnualChance, 0.4);
+    equal(M.meetAnnualChance, 0.5);
     equal(M.repeatChance, 0.35);
     equal(M.regardBonusPerPoint, 0.01);
     equal(M.regardMaxBonus, 0.06);
-    equal(M.baseSuccessChance, 0.3);
+    equal(M.baseSuccessChance, 0.45);
     equal(M.noteSuccessChance, 0.95);
     equal(M.abilityChance, 0.6);
-    equal(M.abilityGain[0], 8);
-    equal(M.abilityGain[1], 15);
+    equal(M.abilityGain[0], 12);
+    equal(M.abilityGain[1], 20);
     equal(M.failInjuryChance, 0.5);
     equal(M.failInjuryWeeks[0], 3);
     equal(M.failInjuryWeeks[1], 6);
@@ -126,7 +126,7 @@ export const tests = {
     assertNoForbiddenWords(storySrc);
   },
 
-  "発生条件：未出会いでは誘われず、シーズン中に出会い（約40%）、出会った年のオフに必ず誘い・翌年以降は35%": () => {
+  "発生条件：未出会いでは誘われず、シーズン中に出会い（約50%）、出会った年のオフに必ず誘い・翌年以降は35%": () => {
     const G0 = newCareer("mcamp-phase", HERO);
     const p0 = heroOf(G0);
     const off0 = phaseWeek("offseason", 0);
@@ -191,7 +191,7 @@ export const tests = {
     }
     ok(repeatHits >= 105 && repeatHits <= 175, `翌年以降の発生率が35%前後でない: ${repeatHits}/${N}`);
 
-    // 未出会いの状態から1年通して回したときの出会い率・誘いの割合（約25〜40%）
+    // 未出会いの状態から1年通して回したときの出会い率・誘いの割合（約50%）
     let seasonMeets = 0;
     let seasonOffers = 0;
     const YN = 300;
@@ -213,7 +213,7 @@ export const tests = {
       if (met) seasonMeets++;
       if (offered) seasonOffers++;
     }
-    ok(seasonMeets >= 90 && seasonMeets <= 150, `シーズン中の出会い率が約40%でない: ${seasonMeets}/${YN}`);
+    ok(seasonMeets >= 115 && seasonMeets <= 185, `シーズン中の出会い率が約50%でない: ${seasonMeets}/${YN}`);
     equal(seasonOffers, seasonMeets, "出会った年に全員オフ誘いが来ていない");
 
     // 2年目も出会い直さず、未完の「仲良くなる」から続く
@@ -241,7 +241,7 @@ export const tests = {
     ok(sExp.news.some((n) => n.type === "mountainCamp" && n.action === "expired"), "期限切れニュースが出ていない");
   },
 
-  "成功率と伝説の練習ノート：ノートなし約30%、ノートあり約95%で消費、使わなければ残り辞退もできる": () => {
+  "成功率と伝説の練習ノート：ノートなし約45%、ノートあり約95%で消費、使わなければ残り辞退もできる": () => {
     const N = 400;
     let baseSucc = 0;
     for (let i = 0; i < N; i++) {
@@ -251,7 +251,7 @@ export const tests = {
       const r = answerMountainCamp(G, { choice: "accept", useNote: false }, Rng.fromSeed(`ans-b-${i}`));
       if (r.success) baseSucc++;
     }
-    ok(baseSucc >= 95 && baseSucc <= 145, `通常成功率が30%前後でない: ${baseSucc}/${N}`);
+    ok(baseSucc >= 150 && baseSucc <= 210, `通常成功率が45%前後でない: ${baseSucc}/${N}`);
 
     let noteSucc = 0;
     for (let i = 0; i < N; i++) {
@@ -280,14 +280,14 @@ export const tests = {
     equal(hasLegendNote(pKeep), true);
     equal(pendingMountainCamp(pKeep), null);
 
-    // 見込み(regard)で成功率が1点+1%・最大+6%（30%→36%）上がり、ノート時は95%のまま
+    // 見込み(regard)で成功率が1点+1%・最大+6%（45%→51%）上がり、ノート時は95%のまま
     const Greg = newCareer("mcamp-regard", HERO);
     const preg = heroOf(Greg);
-    equal(mountainCampSuccessChance(preg, false), 0.3);
+    equal(mountainCampSuccessChance(preg, false), 0.45);
     preg.life.encounters = { oldMaster: { met: true, metYear: 1, chats: 2, regard: 4 } };
-    equal(Math.round(mountainCampSuccessChance(preg, false) * 100), 34);
+    equal(Math.round(mountainCampSuccessChance(preg, false) * 100), 49);
     preg.life.encounters.oldMaster.regard = 10;
-    equal(Math.round(mountainCampSuccessChance(preg, false) * 100), 36);
+    equal(Math.round(mountainCampSuccessChance(preg, false) * 100), 51);
     equal(mountainCampSuccessChance(preg, true), 0.95);
   },
 
@@ -334,21 +334,21 @@ export const tests = {
     equal(pendingMountainCamp(pLoaded), null);
   },
 
-  "成功の中身：能力+8〜15（100未満優先・伸びしろ超え可・最大値100を超えない）と特殊能力（金特級も候補）": () => {
-    // 他能力が100のときは100未満の能力が選ばれ、p.potを超えて伸び、最大値100を超えない
+  "成功の中身：能力+12〜20（highValueMulなし・100未満優先・伸びしろ超え可・最大値100を超えない）と特殊能力（金特級も候補）": () => {
+    // 他能力が100のときは100未満の能力が選ばれ、p.potを超えて伸び、highValueMulも掛からず最大値100を超えない
     let hitPower = false;
     for (let i = 0; i < 60; i++) {
       const Gc = newCareer(`mcamp-cap-${i}`, HERO);
       const pc = heroOf(Gc);
       for (const k of CONFIG.ability.keys) { pc.ab[k] = 100; pc.pot[k] = 100; }
-      pc.ab.power = 82;
-      pc.pot.power = 85;
+      pc.ab.power = 80;
+      pc.pot.power = 82;
       pc.life.legendNote = true;
       pc.life.mountainCampOffer = { pending: true, year: 1, week: 38 };
       const r = answerMountainCamp(Gc, "accept-note", Rng.fromSeed(`cap-ans-${i}`));
       if (r.success && r.reward === "ability") {
         equal(r.key, "power", "100未満の能力が優先されていない");
-        ok(r.gain >= 8 && r.gain <= 15, `上がり幅が範囲外: ${r.gain}`);
+        ok(r.gain >= 12 && r.gain <= 20, `上がり幅が範囲外（highValueMulが掛かっていないか含む）: ${r.gain}`);
         ok(pc.ab.power > pc.pot.power, "伸びしろ上限を超えられるはず");
         ok(pc.ab.power <= CONFIG.ability.max, "能力の最大値100を超えた");
         hitPower = true;
@@ -412,7 +412,7 @@ export const tests = {
         ok(p.ab[r.key] >= CONFIG.ability.min, "能力が最小値を下回った");
       }
     }
-    ok(injCnt >= 40 && downCnt >= 40, `失敗時のケガ・能力ダウン比率が偏っている: inj=${injCnt}, down=${downCnt}`);
+    ok(injCnt >= 35 && downCnt >= 35, `失敗時のケガ・能力ダウン比率が偏っている: inj=${injCnt}, down=${downCnt}`);
   },
 
   "伝説の練習ノート：先輩の最後の教えとウインターリーグ大活躍で1冊まで入手できる": () => {

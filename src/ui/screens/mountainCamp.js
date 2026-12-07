@@ -206,7 +206,7 @@ export function mountainCampDialog(app, opts = {}) {
   const noteRate = mountainCampSuccessChance(p, true, CONFIG);
   const basePct = Math.round(baseRate * 100);
   const notePct = Math.round(noteRate * 100);
-  const baseBonusPct = Math.max(0, basePct - Math.round((CONFIG.mountainCamp?.baseSuccessChance ?? 0.3) * 100));
+  const baseBonusPct = Math.max(0, basePct - Math.round((CONFIG.mountainCamp?.baseSuccessChance ?? 0.45) * 100));
   const rewardPreview = planPreviewLabel(offer.plan);
 
   const lines = buildOldMasterOfferLines(p, offer, CONFIG);

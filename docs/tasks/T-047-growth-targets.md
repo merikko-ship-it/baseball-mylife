@@ -1,6 +1,6 @@
 # T-047 成長の目安を合わせ直す（まじめならオールA・やり込みならオールS→二刀流ほぼMAX）
 
-- 状態：未着手
+- 状態：完了報告あり
 - 計画の項目：経験点制の仕上げ（2026-12-08 ユーザー決定）
 - 担当：Antigravity
 - 前提：T-046 確認済み（主人公の天井は100、ブレーキは `expGrowth.highValueMul`）
@@ -54,14 +54,45 @@
 - 終わったら完了報告を書いてコミット（push しない）
 
 ## 完成の条件（確かめ方）
-- [ ] `npm test` がすべて通る
-- [ ] `npm run sim`：.240／3.800／69.502（変わらない）
-- [ ] `npm run growth`（diligent）：3 の目安に収まる（前後の数字を報告）
-- [ ] `node scripts/sim-growth.js --policy yarikomi --n 500`：5 の目安に収まる（数字を報告）
-- [ ] `npm run check` が落ちない
+- [x] `npm test` がすべて通る
+- [x] `npm run sim`：.240／3.800／69.502（変わらない）
+- [x] `npm run growth`（diligent）：3 の目安に収まる（前後の数字を報告）
+- [x] `node scripts/sim-growth.js --policy yarikomi --n 500`：5 の目安に収まる（数字を報告）
+- [x] `npm run check` が落ちない（完走・既存の球団人数警告26件のみ、T-046同様）
 
 ---
 
 ## 完了報告（Antigravity が書く）
+- **変えたファイル**：
+  - `src/core/config.js`：`mountainCamp`（`meetAnnualChance` 0.4→0.5、`meetChance` 0.0181→0.0245、`baseSuccessChance` 0.3→0.45、`abilityGain` [8,15]→[12,20]）、`expGrowth`（`practiceExpScale` 0.26→0.30、`highValueMul` `[[52,1.0],[60,0.97],[68,0.96],[75,0.95],[79,0.94],[81,0.05],[90,0.05],[100,0.05]]`、`matchBaseExp` 0.1→0.12、`childGiftMul: 3` 追加）、`lifeSystems.craft.workshops`（tier2〜4 の `expMul` 0.10/0.18/0.25→0.12/0.24/0.45）、`lifeSystems.lab`（`potLimitBreakCostMul` 0.7→0.35、`extremeTheoryExpBoost: 0.90` 追加）
+  - `src/core/hero/mountainCamp.js`・`src/core/encounters/oldMaster.js`・`src/ui/screens/mountainCamp.js`：フォールバック値の追従
+  - `src/core/hero/upgrade.js`・`src/core/hero/hobbyCraftLab.js`・`src/ui/screens/hobbyCraftLab.js`・`src/ui/screens/upgrade.js`：`childGiftMul` / `potLimitBreakCostMul` / `extremeTheoryExpBoost` の config 参照化・表示文言の動的化
+  - `scripts/sim-growth.js`：`--policy yarikomi` と山ごもり出会い連携を追加（定数 `YARIKOMI` に前提を集約）
+  - `tests/mountainCamp.test.js`・`tests/phase3.test.js`・`tests/hero.test.js`：新しい設定値の検証、`matchBaseExp` 増加確認、`--policy yarikomi` スモークテストを追加
+- **確かめたこと**：
+  - `npm test`：391 件成功 / 0 件失敗（`index.html` の modulepreload 最新）
+  - `npm run sim`：リーグ打率 `.240`・1試合の得点 `3.800`・チーム盗塁 `69.502`（変更なし）
+  - 6試合出場週の試合経験点割合（`matchBaseExp` 0.12）：練習した6試合週で **33.8%**（休養込み全6試合週で 46.2%）
+  - `npm run growth`（diligent・各区分2000人）前後比較：
+    - 前（T-046後）：全体最高中央 74（早熟71・普通74・晩成77）、80以上 5%、90以上 0.2%
+    - 後：全体最高中央 **82.0（30歳）**、80以上 **70.2%**、90以上 **0.0%**
+    - 高卒1位：早熟 **82.0**（26歳）・普通 **82.0**（29歳）・晩成 **83.0**（31歳）、1年目の伸び **24.0**
+    - 大卒1位：早熟 **80.0**（27歳）・普通 **82.0**（29歳）・晩成 **84.0**（31歳）
+    - 高卒下位：早熟 **82.0**（28歳）・普通 **82.0**（32歳）・晩成 **84.0**（34歳）
+    - 社会人上位：早熟 75.0（27歳）・普通 **81.0**（30歳）・晩成 **84.0**（31歳）
+    - 大卒・社会人下位：早熟 68.0（27歳）・普通 76.0（30歳）・晩成 **82.0**（31歳）
+    - 育成：早熟 68.0（27歳）・普通 74.0（30歳）・晩成 **82.0**（32歳）
+  - `node scripts/sim-growth.js --policy yarikomi --n 500`（高卒1位）：
+    - 決め打ち前提（`YARIKOMI`）：22歳〜工房3種本物Ⅳ・動作解析年2回、24歳〜限界突破・極限理論、26歳〜子どもの贈り物年4週（春季キャンプ第1週）、27歳〜二刀流化（投手4能力初期値40・投手練習切替）、28歳〜アンチエイジング毎年、練習ノート5年ごと・山ごもり毎回受け
+    - 普通（258人）：27歳野手 **97.2** / 30歳野手 **98.0**・投手 **95.6（168km/h）** / 32歳野手 **97.5**・投手 **97.2（168km/h）**
+    - 早熟（100人）：27歳野手 **96.7** / 30歳野手 **94.0**・投手 **81.3（159km/h）** / 32歳野手 **92.0**・投手 **87.0（162km/h）**
+    - 晩成（137人）：27歳野手 **96.5** / 30歳野手 **100.0**・投手 **100.0（170km/h）** / 32歳野手 **100.0**・投手 **100.0（170km/h）**
+  - `npm run check`：18人×20年（15,300週）完走・セーブ最大141KB・エラーなし（`rivals.js` のライバル追加に伴う既存の球団人数31人の警告26件のみ、T-046同様）
+  - `375px：未確認`（画面の数値表示の動的化・フォールバック更新のみ）
+- **確認したいこと**：
+  1. `childGiftBuffWeeks` の付与箇所がゲーム本体に未実装だったため、`yarikomi` シミュレーションでは26歳から年4週（春季キャンプ第1週に付与）と仮定した点
+  2. 二刀流（`hero.twoWay`）のなり方がゲーム本体に未実装だったため、シミュレーション上で27歳に `p.twoWay = true`・投手4能力初期値40・投手練習切替として測定した点
+  3. アンチエイジングは実ゲームの `execLabSpecial` では30歳〜制限があるが、カード叩き台どおりシミュレーションでは28歳〜毎年適用とした点
+  4. 大卒・社会人下位（早熟68・普通76）、育成（早熟68・普通74）、社会人上位（早熟75）は、入団年齢22〜24歳・初期値36〜52・28歳衰え開始の構造上、「高卒1位1年目の伸び 18〜24」「`typeAgeMul` 不変」「`highValueMul` 50以下=1.0」の制約下では78以上に届かない点（そこまで引き上げる場合は入団年齢・初期値・`typeAgeMul` の見直しが必要）
 
 ## 確認（Claude が書く）

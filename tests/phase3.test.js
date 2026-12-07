@@ -237,12 +237,14 @@ export const tests = {
     }
   },
 
-  "限界突破で80以上の能力強化費用が0.7倍になり、古いセーブのpotUnlocked:trueにも効く": () => {
+  "限界突破で80以上の能力強化費用が下がり、極限理論が永続経験点アップに効く（古いセーブ互換あり）": () => {
     const G = newCareer("p3-limit-break", HERO_F);
     const p = heroOf(G);
     p.forte = { strong: [], weak: [] };
-    p.life.money = 50000;
+    p.life.money = 100000;
     const sumExp = (e) => Object.values(e).reduce((a, b) => a + b, 0);
+    const lbMul = CONFIG.lifeSystems.lab.potLimitBreakCostMul;
+    const extBoost = CONFIG.lifeSystems.lab.extremeTheoryExpBoost;
 
     p.ab.contact = 79;
     const before79 = sumExp(calcAbilityCost(p, "contact", CONFIG));
@@ -261,9 +263,17 @@ export const tests = {
     p.ab.contact = 79;
     equal(sumExp(calcAbilityCost(p, "contact", CONFIG)), before79, "80未満の費用が変わった");
     p.ab.contact = 80;
-    equal(sumExp(calcAbilityCost(p, "contact", CONFIG)), Math.round(before80 * 0.7), "80の費用が0.7倍にならない");
+    equal(sumExp(calcAbilityCost(p, "contact", CONFIG)), Math.round(before80 * lbMul), "80の費用が設定倍率にならない");
     p.ab.contact = 90;
-    equal(sumExp(calcAbilityCost(p, "contact", CONFIG)), Math.round(before90 * 0.7), "90の費用が0.7倍にならない");
+    equal(sumExp(calcAbilityCost(p, "contact", CONFIG)), Math.round(before90 * lbMul), "90の費用が設定倍率にならない");
+
+    // 極限トレーニング理論
+    const extRes = execLabSpecial(p, homePref, "extreme", G.L.year, CONFIG, () => 0.5);
+    equal(extRes.ok, true);
+    equal(p.life.expBoostPermanent, extBoost);
+    p.life.exp = { str: 0, agi: 0, brk: 0, tec: 0, mnt: 0 };
+    const gExt = addExp(p, { tec: 100 }, 1, CONFIG);
+    equal(gExt.tec, Math.round(100 * (1 + extBoost)));
 
     // 古いセーブの potUnlocked: true を読み込んだケース
     const raw = JSON.parse(serialize(G));
@@ -273,6 +283,6 @@ export const tests = {
     rp.ab.power = 85;
     const base85 = calcAbilityCost({ ab: { power: 85 }, forte: { strong: [], weak: [] }, life: { lab: { potUnlocked: false } } }, "power", CONFIG);
     const unlocked85 = calcAbilityCost(rp, "power", CONFIG);
-    equal(sumExp(unlocked85), Math.round(sumExp(base85) * 0.7), "古いセーブのpotUnlocked:trueで0.7倍が効かない");
+    equal(sumExp(unlocked85), Math.round(sumExp(base85) * lbMul), "古いセーブのpotUnlocked:trueで倍率がかからない");
   },
 };

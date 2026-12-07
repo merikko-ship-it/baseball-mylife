@@ -291,17 +291,17 @@ export const CONFIG = {
     annualChance: 0.25,       // 1年あたりの発生確率（旧設定：未出会いの人には使わない）
     offerWeeks: 2,            // オフ3週のうち判定する週数（年越しの最終週を除く2週）
     meetPhases: ["exhibition", "seasonFirst", "interleague", "allStar", "seasonSecond"], // オープン戦〜公式戦後半（28週）
-    meetAnnualChance: 0.4,    // 1シーズンで約40%出会う目安
-    meetChance: 0.0181,       // 週ごとの出会い確率（28週で約40.0%）
+    meetAnnualChance: 0.5,    // 1シーズンで約50%出会う目安
+    meetChance: 0.0245,       // 週ごとの出会い確率（28週で約50.1%）
     chatChance: 0.11,         // 出会った後、同じシーズン中に仲良くなる週確率
     maxChats: 2,              // 仲良くなる会話の最大回数（0〜2回）
     repeatChance: 0.35,       // 翌年以降、その年に仲良くなる会話がなかったときのオフ誘い確率
     regardBonusPerPoint: 0.01, // 見込み1点につき成功率 +1%
     regardMaxBonus: 0.06,     // 見込みによる成功率アップの上限（+6%）
-    baseSuccessChance: 0.3,   // 通常時の成功率（30%）
+    baseSuccessChance: 0.45,  // 通常時の成功率（45%）
     noteSuccessChance: 0.95,  // 伝説の練習ノート使用時の成功率（95%）
     abilityChance: 0.6,       // 成功時に能力UPになる割合（残りは特殊能力 40%）
-    abilityGain: [8, 15],     // 成功時の能力上昇幅（伸びしろ上限超え可・能力最大値100は超えない）
+    abilityGain: [12, 20],    // 成功時の能力上昇幅（伸びしろ上限超え可・能力最大値100は超えない）
     superSkillChance: 0.35,   // 特殊能力成功時に上位型（金特級）を優先して選ぶ割合
     failInjuryChance: 0.5,    // 失敗時にケガになる割合（残りは能力ダウン 50%）
     failInjuryWeeks: [3, 6],  // 失敗時のケガ週数（3〜6週）
@@ -1376,9 +1376,9 @@ export const CONFIG = {
       stamina:  { str: 18, mnt: 12 },
       breaking: { brk: 22, tec: 8 },
     },
-    practiceExpScale: 0.26,
+    practiceExpScale: 0.30,
     // 能力の値による経験点・伸びのブレーキ（[能力の値, 倍率]、間は直線でつなぐ。高いほど伸びが鈍る）
-    highValueMul: [[52, 1.0], [60, 0.72], [68, 0.50], [75, 0.48], [82, 0.42], [90, 0.22], [100, 0.10]],
+    highValueMul: [[52, 1.0], [60, 0.97], [68, 0.96], [75, 0.95], [79, 0.94], [81, 0.05], [90, 0.05], [100, 0.05]],
     // 成長の型×年齢の経験点倍率（[年齢, 倍率]、年齢の間は直線でつなぐ。練習・試合の両方に掛ける）
     typeAgeMul: {
       early:  [[18, 1.25], [22, 1.00], [25, 0.85], [28, 0.60]],
@@ -1388,9 +1388,10 @@ export const CONFIG = {
     },
     // 試合に出た分の経験点（1試合あたり）。疲労が少ないほど満額（matchFatigueMul）
     matchBaseExp: {
-      f: { str: 0.1, agi: 0.1, tec: 0.1, mnt: 0.1 },
-      p: { str: 0.1, brk: 0.1, tec: 0.1, mnt: 0.1 },
+      f: { str: 0.12, agi: 0.12, tec: 0.12, mnt: 0.12 },
+      p: { str: 0.12, brk: 0.12, tec: 0.12, mnt: 0.12 },
     },
+    childGiftMul: 3,
     matchFatigueMul: [
       { maxFatigue: 20, mul: 1.0 },
       { maxFatigue: 45, mul: 0.85 },
@@ -1482,19 +1483,19 @@ export const CONFIG = {
         {
           id: "bat", name: "六甲バット工房", prefId: "hyogo", matId: "wood", itemLabel: "専用モデルバット",
           makeCost: 60, upCosts: [0, 30, 60, 120],
-          bonuses: [null, { power: 2, contact: 1, expMul: 0.05 }, { power: 4, contact: 2, expMul: 0.10 }, { power: 6, contact: 4, expMul: 0.18 }, { power: 8, contact: 6, expMul: 0.25 }],
+          bonuses: [null, { power: 2, contact: 1, expMul: 0.05 }, { power: 4, contact: 2, expMul: 0.12 }, { power: 6, contact: 4, expMul: 0.24 }, { power: 8, contact: 6, expMul: 0.45 }],
           superHint: "fastballCrusher",
         },
         {
           id: "glove", name: "なにわ革グラブ工房", prefId: "osaka", matId: "leather", itemLabel: "専用モデルグラブ",
           makeCost: 60, upCosts: [0, 30, 60, 120],
-          bonuses: [null, { fielding: 2, control: 2, expMul: 0.05 }, { fielding: 4, control: 4, expMul: 0.10 }, { fielding: 6, control: 6, expMul: 0.18 }, { fielding: 8, control: 8, expMul: 0.25 }],
+          bonuses: [null, { fielding: 2, control: 2, expMul: 0.05 }, { fielding: 4, control: 4, expMul: 0.12 }, { fielding: 6, control: 6, expMul: 0.24 }, { fielding: 8, control: 8, expMul: 0.45 }],
           superHint: "fieldWizard",
         },
         {
           id: "spike", name: "駿河スパイク工房", prefId: "shizuoka", matId: "resin", itemLabel: "専用モデルスパイク",
           makeCost: 60, upCosts: [0, 30, 60, 120],
-          bonuses: [null, { speed: 2, velocity: 1, expMul: 0.05 }, { speed: 4, velocity: 2, expMul: 0.10 }, { speed: 6, velocity: 4, expMul: 0.18 }, { speed: 8, velocity: 6, expMul: 0.25 }],
+          bonuses: [null, { speed: 2, velocity: 1, expMul: 0.05 }, { speed: 4, velocity: 2, expMul: 0.12 }, { speed: 6, velocity: 4, expMul: 0.24 }, { speed: 8, velocity: 6, expMul: 0.45 }],
           superHint: "sonicLegs",
         },
       ],
@@ -1512,8 +1513,9 @@ export const CONFIG = {
       missionWeeks: 10,
       potLimitBreakCost: 20000,
       potLimitBreakFrom: 80,
-      potLimitBreakCostMul: 0.7,
+      potLimitBreakCostMul: 0.35,
       extremeTheoryCost: 30000,
+      extremeTheoryExpBoost: 0.90,
       antiAgingCost: 200,
       antiAgingDeclineMul: 0.5, // アンチエイジング解析をした年の衰えの倍率
       antiAgingInjuryMul: 0.7,  // その年のケガの確率の倍率

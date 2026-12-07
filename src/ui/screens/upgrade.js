@@ -210,7 +210,7 @@ export function renderUpgradeScreen(state) {
       <header class="up-header">
         <button class="up-back" data-up-close="1">← 戻る</button>
         <h2>能力強化</h2>
-        <span class="up-buff">${life.childGiftBuffWeeks > 0 ? `経験点3倍 残${life.childGiftBuffWeeks}週` : ""}</span>
+        <span class="up-buff">${life.childGiftBuffWeeks > 0 ? `経験点${g.childGiftMul ?? 3}倍 残${life.childGiftBuffWeeks}週` : ""}</span>
       </header>
       <div class="up-exp-bar">${expBar}</div>
       <div class="up-sh-bar">${shardBar}</div>
