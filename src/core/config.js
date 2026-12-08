@@ -2045,11 +2045,12 @@ export const CONFIG = {
 
   records: {
     seed: "league-records-v1",
+    // はじめの記録：毎年のリーグ1位の上位10%の値（通算は最初の30年の最高）。node scripts/make-records.js で出す（2026-12-09）
     initial: {
-      seasonHr: 84, seasonH: 249, seasonAvg: 0.397, seasonRbi: 170, seasonSb: 100,
-      seasonW: 26, seasonSo: 222, seasonEra: 0.57, seasonSv: 61,
-      hitStreak: 47, scoreless: 78,
-      careerHr: 870, careerH: 3304, careerW: 207, careerSv: 310,
+      seasonHr: 62, seasonH: 222, seasonAvg: 0.366, seasonRbi: 134, seasonSb: 81,
+      seasonW: 19, seasonSo: 214, seasonEra: 1.00, seasonSv: 51,
+      hitStreak: 33, scoreless: 42,
+      careerHr: 551, careerH: 3007, careerW: 197, careerSv: 270,
     },
     challenge: {
       seasonMinProgress: 0.5, // シーズン半分を過ぎてから
