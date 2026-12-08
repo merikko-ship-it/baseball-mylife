@@ -2349,8 +2349,8 @@ body.sheet-open {
 .interview-effect-line { margin: 6px 0 2px; font-size: 14px; font-weight: 700; color: var(--grass-2); }
 
 /* リーグ記録と記録挑戦（T-051） */
-.seg.seg-7 { gap: 2px; }
-.seg.seg-7 button { font-size: 11px; padding: 0 1px; }
+.seg.seg-7 { gap: 2px; grid-auto-columns: minmax(0, 1fr); }
+.seg.seg-7 button { font-size: 11px; padding: 0 1px; min-width: 0; letter-spacing: -0.02em; }
 .record-challenge-banner {
   display: block;
   width: 100%;

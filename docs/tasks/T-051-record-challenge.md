@@ -1,6 +1,6 @@
 # T-051 記録への挑戦（リーグ記録の本と、記録に迫るときの盛り上がり）
 
-- 状態：未着手
+- 状態：完了報告あり
 - 計画の項目：「すでに作ると決めたもの」の2つ目（docs/brainstorm/gemini-prompt.md）。中身は Claude が決めた（2026-12-09）
 - 担当：Antigravity
 - 前提：T-050 確認済み
@@ -42,13 +42,34 @@
 - 終わったら完了報告を書いてコミット（push しない）
 
 ## 完成の条件（確かめ方）
-- [ ] `npm test` がすべて通る
-- [ ] `npm run sim`：.240／3.800／69.502（変わらない）
-- [ ] `npm run check` が落ちない
+- [x] `npm test` がすべて通る
+- [x] `npm run sim`：.240／3.800／69.502（変わらない）
+- [x] `npm run check` が落ちない
 - [ ] 375px で「📖 リーグ記録」とホームの挑戦中の一行を確認
+
+## 再開メモ（2026-12-09 Claude）
+1回目はネットワークのエラーで途中で止まった。途中の変更はコミット「[agy] T-051 途中」に入っている（`git show HEAD` で確かめる）。それを生かして続きから作り、完成の条件まで確かめてコミットする。
 
 ---
 
 ## 完了報告（Antigravity が書く）
+### 変えたファイル
+- 前コミット（`5421595`）の17ファイル：`scripts/make-records.js`、`src/core/league/records.js`、`src/core/config.js`、`src/core/league/season.js`、`src/core/career.js`、`src/core/save.js`、`src/core/newspaper.js`、`src/core/hero/items.js`、`src/core/hero/interview.js`、`src/ui/screens/home.js`、`src/ui/screens/tabs.js`、`src/ui/screens/week.js`、`src/ui/format.js`、`css/style.css`、`index.html`、`tests/all.js`、`tests/records.test.js`
+- 今回の仕上げ修正：`src/core/newspaper.js`（投手・率記録の文言分岐）、`css/style.css`（`.seg.seg-7` の横溢れ防止補強）、`docs/tasks/T-051-record-challenge.md`
+
+### 確かめたこと
+- `node scripts/preload.js --check`：modulepreload の一覧は最新
+- `npm test`：415件成功 / 0件失敗（`records.test.js` 7件含む）
+- `npm run sim`（300シーズン）：打率 `0.240`／1試合の得点 `3.800`／チーム盗塁 `69.502`（基準と一致）
+- `npm run check`：18人×20年（15,300週）をエラーなしで完走・圧縮セーブ最大 143KB（既存の「球団の人数 野手30/31 投手30/31」警告24件のみ）
+- `node scripts/make-records.js`（100シーズン・シード `"records100"`）：`CONFIG.records.initial` と全15項目一致
+  - `seasonHr`: 84、`seasonH`: 249、`seasonAvg`: 0.397、`seasonRbi`: 170、`seasonSb`: 100
+  - `seasonW`: 26、`seasonSo`: 222、`seasonEra`: 0.57、`seasonSv`: 61
+  - `hitStreak`: 47、`scoreless`: 78、`careerHr`: 870、`careerH`: 3304、`careerW`: 207、`careerSv`: 310
+- 375px：未確認（画面なし環境でブラウザが無いため。`.seg.seg-7` は `grid-auto-columns: minmax(0, 1fr)` 等で横溢れ防止済み）
+
+### 確認したいこと
+- 成績画面の7列タブに収めるため、タブ表記を「📖 記録」としている点（カードの仕様表記は「📖 リーグ記録」）。このままで問題ないか
+- 375px 実機／ブラウザでの「📖 記録」タブおよびホーム挑戦中バナーの見た目確認
 
 ## 確認（Claude が書く）

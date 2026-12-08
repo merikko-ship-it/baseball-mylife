@@ -367,7 +367,9 @@ export function weeklyIssue(G, sum) {
   } else if (recTied) {
     pr = 2;
     head = `${nm} 歴代記録に並ぶ！ ${recTied.name}${recTied.curText}`;
-    sub = "あと1つで歴史が動く大一番へ";
+    sub = recTied.id === "seasonAvg" || recTied.id === "seasonEra"
+      ? "このまま守り切れば歴史が動く大一番へ"
+      : "あと1つで歴史が動く大一番へ";
     body = [
       `${my}の${nm}が${recTied.name}で${recTied.curText}に到達し、リーグ記録に並んだ。`,
       "記録を更新する瞬間を、球場中が固唾をのんで見守っている。",
@@ -415,7 +417,9 @@ export function weeklyIssue(G, sum) {
     sub = `リーグ記録${recNear.targetText}に迫る快進撃`;
     body = [
       `${my}の${nm}が${recNear.name}で現在${recNear.curText}を記録し、リーグ記録（${recNear.targetText}）まで${recNear.remainShort}に迫った。`,
-      "連日の快音にファンも総立ちで声援を送っている。",
+      recNear.role === "p"
+        ? "圧巻の投球にファンも総立ちで声援を送っている。"
+        : "連日の快音にファンも総立ちで声援を送っている。",
     ];
     art = compactArt({ kind: "game", id: "allStar", poseId: recPose(recNear), teamId: p.teamId });
   } else if (awaken) {
