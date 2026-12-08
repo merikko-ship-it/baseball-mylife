@@ -1,6 +1,6 @@
 # T-050 ヒーローインタビュー
 
-- 状態：未着手
+- 状態：完了報告あり
 - 計画の項目：「すでに作ると決めたもの」の1つ目（docs/brainstorm/gemini-prompt.md）。中身は Claude が決めた（2026-12-09）
 - 担当：Antigravity
 - 前提：T-049 確認済み
@@ -42,13 +42,33 @@
 - 終わったら完了報告を書いてコミット（push しない）
 
 ## 完成の条件（確かめ方）
-- [ ] `npm test` がすべて通る
-- [ ] `npm run sim`：.240／3.800／69.502（変わらない）
-- [ ] `npm run check` が落ちない
+- [x] `npm test` がすべて通る
+- [x] `npm run sim`：.240／3.800／69.502（変わらない）
+- [x] `npm run check` が落ちない
 - [ ] 375px でインタビューの画面と、新聞の一言を確認
 
 ---
 
 ## 完了報告（Antigravity が書く）
+- **変えたファイル**：
+  - `src/core/config.js`（`CONFIG.interview` を追加）
+  - `src/core/hero/interview.js`（新規：場面判定・2問と3調子/決めぜりふの文章・`pickInterview` / `answerInterview` / `interviewCharacter` / `autoAnswerInterview` / `ensureInterview`）
+  - `src/core/hero/life.js`（`ensureLife` に `ensureInterview` を追加して古いセーブ互換）
+  - `src/core/newspaper.js`（`attachInterviewQuote` で試合号・週末号へ一言を掲載）
+  - `src/core/career.js`・`src/core/batch.js`（`finishWeek` でヒーロー試合抽出、`runWeeks` で自動回答）
+  - `src/ui/screens/interview.js`（新規：2問選択〜効果1行表示のヒーローインタビュー画面）
+  - `src/ui/app.js`・`src/ui/screens/week.js`・`src/ui/format.js`（画面遷移・`newsFace`・`NEWS_ICON`）
+  - `src/ui/screens/home.js`・`src/ui/peek.js`・`src/ui/screens/tabs.js`・`css/style.css`（キャラ名チップ/帯表示とスタイル）
+  - `index.html`（`node scripts/preload.js` 実行で更新）
+  - `tests/interview.test.js`・`tests/all.js`（テスト追加）
+  - `docs/tasks/T-050-hero-interview.md`（完了報告）
+- **確かめたこと**：
+  - `npm test`：408 件成功 / 0 件失敗（`index.html` の `modulepreload` 最新チェック含む）
+  - `npm run sim`：リーグ打率 `.240`／1試合の得点 `3.800`／チーム盗塁 `69.502`（不変）
+  - `npm run check`：18人×20年（15,300週）完走・圧縮セーブ最大 141KB・エラーなし（`rivals.js` による既存の「球団の人数 野手31/投手31」警告24件のみ）
+  - 375px：未確認（画面なし自動実行のため）
+- **確認したいこと**：
+  1. 1週ずつ進める場合は試合設定が「おまかせ」でもインタビュー画面を出し、`batch.js`（まとめて進める）のときだけ自動回答（キャラ調子／なければ謙虚）とした点が意図どおりか
+  2. `pickInterview` の乱数は、`finishWeek` 内で本筋の `G.rng` を消費すると既存テスト `tests/skills.test.js` の乱数列がずれるため、他機能（`dilemmas.js` 等）と同様に `Rng.fromSeed` 派生（`src/core/rng.js` のみ使用）で本筋 `G.rng` 非消費にした点
 
 ## 確認（Claude が書く）

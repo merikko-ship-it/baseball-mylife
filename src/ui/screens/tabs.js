@@ -23,6 +23,7 @@ import { canHoldMeeting, meetingPeriodLabel } from "../../core/hero/meeting.js";
 import { peekName, linkPlayerNames, findPlayerIdByName } from "../peek.js";
 import { teamRosterView } from "./teamRoster.js";
 import { heroRivals, rivalPlayer } from "../../core/hero/rivals.js";
+import { interviewCharacter } from "../../core/hero/interview.js";
 import { familyName } from "../../core/names.js";
 
 // ---------------------------------------------------------------- 成績
@@ -255,6 +256,10 @@ export function statsScreen(app, params) {
     const sub = params.sub === "skills" ? "skills" : "pot";
     body.push(seg([["pot", "能力"], ["skills", "特能・傾向"]], sub, (v) => go({ sub: v })));
     if (sub === "pot") {
+      const ivChar = interviewCharacter(p, CONFIG);
+      if (ivChar) {
+        body.push(h("div", { class: "banner small" }, `🎤 キャラ：${ivChar.name}（お立ち台の決めぜりふあり）`));
+      }
       if (p.role === "p" || p.twoWay) body.push(card("🌀 変化球", pitchChart(p)));
       body.push(potentialCard(p));
       const pl = p.life.practiceLog || { count: 0, great: 0, insight: 0, teach: 0 };

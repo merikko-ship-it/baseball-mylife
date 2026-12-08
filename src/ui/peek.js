@@ -11,6 +11,7 @@ import { addStats, blankBatting, blankPitching, batStatsOf, pitStatsOf } from ".
 import { fitPitches } from "../core/league/pitches.js";
 import { teamDepthChart, pitcherRoleOf } from "../core/league/lineup.js";
 import { statusLabel } from "../core/hero/trust.js";
+import { interviewCharacter } from "../core/hero/interview.js";
 import { familyName } from "../core/names.js";
 
 export const PEEK_HOLD_MS = 450;
@@ -322,6 +323,7 @@ export function renderPlayerCardContent(G, p) {
     ? `${statusLabel(p)}・${p.level === "active" ? "一軍" : "二軍"}`
     : p.level === "active" ? "一軍" : "二軍";
   const injName = p.life?.injury?.name ? `（${p.life.injury.name}）` : "";
+  const ivChar = p.hero ? interviewCharacter(p, CONFIG) : null;
 
   const title = h("div", { class: "peek-head" },
     avatar(p, {
@@ -340,6 +342,7 @@ export function renderPlayerCardContent(G, p) {
         h("span", {}, `${team(p.teamId)}・${posText}・${p.age}歳・${handLabel(p)}`)),
       h("div", { class: "peek-chips" },
         h("span", { class: p.level === "active" ? "chip" : "chip gray" }, levelText),
+        ivChar ? h("span", { class: "chip gold" }, `🎤 ${ivChar.name}`) : null,
         isInjured ? h("span", { class: "chip red" }, `🩹 ケガ中${injName}`) : null)));
 
   const skills = skillList(p);

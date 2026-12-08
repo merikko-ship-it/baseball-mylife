@@ -2012,6 +2012,34 @@ export const CONFIG = {
       },
     ],
   },
+  interview: {
+    characterThreshold: 5, // いちばん多い調子がこの回数以上でキャラ成立
+    baseMotivation: 5, // 毎回のやる気上昇
+    signatureFansMul: 2.0, // 決めぜりふのファン倍率
+    scenes: {
+      perfect:     { priority: 100, baseFans: 2000 }, // 完全試合・ノーヒットノーラン
+      walkoff:     { priority: 90,  baseFans: 1800 }, // サヨナラ
+      twoWay:      { priority: 85,  baseFans: 1700 }, // 投打の活躍
+      shutout:     { priority: 80,  baseFans: 1500 }, // 完封・完投・10奪三振の快投
+      firstRecord: { priority: 75,  baseFans: 1400 }, // プロ初安打・初本塁打・初勝利・初セーブ
+      multiHr:     { priority: 70,  baseFans: 1300 }, // 2本塁打以上
+      threeHits:   { priority: 60,  baseFans: 1000 }, // 猛打賞（3安打以上）
+      goAhead:     { priority: 55,  baseFans: 900  }, // 決勝打
+      homerun:     { priority: 50,  baseFans: 700  }, // 本塁打
+      pitchWin:    { priority: 45,  baseFans: 500  }, // 好投勝利・セーブ
+      milestone:   { priority: 40,  baseFans: 400  }, // 節目の記録
+    },
+    tones: {
+      humble: { trust: 1, image: 1, motivation: 0, fansMul: 1.0 },
+      hot:    { trust: 0, image: 0, motivation: 5, fansMul: 1.2 },
+      funny:  { trust: 0, image: -1, motivation: 0, fansMul: 1.5 },
+    },
+    characters: {
+      humble: { id: "humble", name: "謙虚な努力家", short: "謙虚" },
+      hot:    { id: "hot",    name: "熱血漢",       short: "熱血" },
+      funny:  { id: "funny",  name: "ムードメーカー", short: "お調子者" },
+    },
+  },
 };
 
 /** 球団の正式名（例：札幌オーロラーズ） */

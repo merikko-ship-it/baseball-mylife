@@ -9,6 +9,7 @@ import { isCaptain } from "./captain.js";
 import { ensureIntl } from "./intl.js";
 import { ensureItems } from "./items.js";
 import { ensureExp } from "./upgrade.js";
+import { ensureInterview } from "./interview.js";
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const round10 = (v) => Math.round(v / 10) * 10;
@@ -43,6 +44,7 @@ export function ensureLife(p, cfg = CONFIG) {
     if (life.practiceLog.insight == null) life.practiceLog.insight = 0;
     if (life.practiceLog.teach == null) life.practiceLog.teach = 0;
   }
+  ensureInterview(p);
   return p;
 }
 

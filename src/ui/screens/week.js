@@ -110,6 +110,11 @@ export async function finishFlow(app) {
   } catch (e) {
     app.S.flow.saveError = e.message;
   }
+  if (app.S.flow.summary.rep?.interview && !app.S.flow.summary.rep.interview.answered) {
+    app.S.flow.interviewState = { step: 0, q1: null, q2: null, res: null };
+    app.go("interview");
+    return;
+  }
   if (app.S.flow.summary.awakening) enterAwaken(app);
   else app.go("summary");
 }
@@ -489,6 +494,7 @@ function newsFace(G, p, n, year, week, rep = null) {
     return personFace(face.kind, { ...face, teamId: p.teamId, expression: "normal", size: 40 });
   }
   if (n.type === "scandal") return personFace("tabloid", { seed: `scandal-${year}-${week}`, expression: "smile", size: 40 });
+  if (n.type === "interview") return personFace("reporter", { seed: `interview-${year}-${week}`, expression: "smile", size: 40 });
   if (n.type === "goal" || n.type === "goalMiss") {
     return personFace("manager", { teamId: p.teamId, expression: n.type === "goalMiss" ? "serious" : "smile", size: 40 });
   }

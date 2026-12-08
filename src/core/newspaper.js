@@ -677,3 +677,50 @@ export function issueList(G) {
   const P = paper(G);
   return P.issues.concat(P.archive).slice().sort((a, b) => b.id - a.id);
 }
+
+/**
+ * ヒーローインタビューで選んだ一言を、その試合の号と週末号の紙面に載せる
+ */
+export function attachInterviewQuote(G, interview, quote) {
+  const q = String(quote || "").trim();
+  if (!G || !G.paper || !Array.isArray(G.paper.issues) || !interview || !q) {
+    return { gameIssue: null, weeklyIssue: null };
+  }
+  const p = G.L?.players?.[G.heroId];
+  const nm = p ? familyName(p.name) : "選手";
+  const line = `お立ち台で${nm}は「${q}」と語った。`;
+  const issues = G.paper.issues;
+
+  let gIssue = interview.issueId != null ? issues.find((x) => x.id === interview.issueId) : null;
+  if (!gIssue) {
+    for (let i = issues.length - 1; i >= 0; i--) {
+      if (issues[i].kind === "game") { gIssue = issues[i]; break; }
+    }
+  }
+  if (gIssue && gIssue.interviewQuote !== q) {
+    const body = Array.isArray(gIssue.body) ? gIssue.body.slice() : [];
+    const idx = body.findIndex((t) => typeof t === "string" && (t.startsWith(`${nm}「`) || t.startsWith(`お立ち台で${nm}は「`)));
+    if (idx >= 0) body[idx] = line;
+    else body.push(line);
+    gIssue.body = body;
+    gIssue.interviewQuote = q;
+  }
+
+  let wIssue = interview.weeklyIssueId != null ? issues.find((x) => x.id === interview.weeklyIssueId) : null;
+  if (!wIssue) {
+    for (let i = issues.length - 1; i >= 0; i--) {
+      if (issues[i].kind === "weekly") { wIssue = issues[i]; break; }
+    }
+  }
+  if (wIssue && wIssue.interviewQuote !== q) {
+    if (wIssue.pr >= 8) wIssue.sub = `${nm}「${q}」`;
+    const body = Array.isArray(wIssue.body) ? wIssue.body.slice() : [];
+    const idx = body.findIndex((t) => typeof t === "string" && t.startsWith(`お立ち台で${nm}は「`));
+    if (idx >= 0) body[idx] = line;
+    else body.push(line);
+    wIssue.body = body;
+    wIssue.interviewQuote = q;
+  }
+
+  return { gameIssue: gIssue || null, weeklyIssue: wIssue || null };
+}

@@ -42,6 +42,7 @@ import { hasAnyUpgradeAvailable } from "../../core/hero/upgrade.js";
 import { heroCaps } from "../../core/hero/upgradeApply.js";
 import { weekTown } from "../../core/hero/teamPrefs.js";
 import { getPrefConfig } from "../../core/hero/outing.js";
+import { interviewCharacter } from "../../core/hero/interview.js";
 
 const COND_CHIP = ["red", "red", "gray", "green", "gold"];
 
@@ -445,6 +446,7 @@ export function homeScreen(app) {
 
   // 選手カード：アイコン・名前・立場・体調
   const heroMark = life.injury ? "sweat" : life.condition === 0 ? "gloom" : life.condition === 4 ? "sparkle" : null;
+  const ivChar = interviewCharacter(p, CONFIG);
   body.push(h("section", { class: "card hero-card" },
     avatar(p, { size: 64, condition: life.condition, mark: heroMark }),
     h("div", { class: "hero-main" },
@@ -456,7 +458,8 @@ export function homeScreen(app) {
       h("div", { class: "row", style: "margin-top:4px;gap:4px" },
         h("span", { class: "chip" }, `${STATUS_ICON[life.status]} ${statusLabel(p)}`),
         h("span", { class: `chip ${COND_CHIP[life.condition]}` }, `${CONDITION_ICON[life.condition]} ${conditionName(life.condition)}`),
-        h("span", { class: "chip gray", title: weekGamesText(G, plan, p) }, info.phase.name)))));
+        h("span", { class: "chip gray", title: weekGamesText(G, plan, p) }, info.phase.name),
+        ivChar ? h("span", { class: "chip gold" }, `🎤 ${ivChar.name}`) : null))));
 
   const fat = Math.round(life.fatigue);
   body.push(h("section", { class: "card minis" },

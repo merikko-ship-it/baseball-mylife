@@ -42,7 +42,8 @@ import { weeklyEncounters, expireEncounterPending } from "./hero/encounters.js";
 import { ensureAllCaptains, reviewSpringCampCaptains, expireCaptainOffer, checkCaptainLoseStreak } from "./hero/captain.js";
 import { isIntlWeek, intlStageLabel, createIntlTournament, playIntlSingleGameIter, finalizeIntlTournament } from "./hero/intl.js";
 import { ensureRivals, noteDuel, rivalSide, trackRivalStarts, weeklyRivals, rivalsYearEnd, rivalsAfterOff } from "./hero/rivals.js";
-import { monthlyCosts, checkRent, renewStaff, weeklyFans, yearEndFans, yearEndLife, openCampChoice, settleCamp, finishCamp, socialAward } from "./hero/life.js";
+import { monthlyCosts, checkRent, renewStaff, weeklyFans, yearEndFans, yearEndLife, openCampChoice, settleCamp, finishCamp, socialAward, fansText } from "./hero/life.js";
+import { pickInterview, autoAnswerInterview } from "./hero/interview.js";
 import { giveKeyItem, weeklyFanGift } from "./hero/items.js";
 import { advanceLabMission } from "./hero/hobbyCraftLab.js";
 
@@ -695,7 +696,8 @@ function* gameGen(G, interactive, live, cfg) {
   out.heroLine = line;
   if (subLine) out.heroSubLine = subLine;
   if (out.facts) {
-    gameIssue(G, out);
+    const gIss = gameIssue(G, out);
+    if (gIss) out.issueId = gIss.id;
     if (out.facts.firstHit) {
       const ballNews = giveKeyItem(G, "rookieBall", { from: "一軍初安打" }, cfg);
       if (ballNews) ws.news.push(ballNews);
@@ -735,7 +737,7 @@ function pitchFacts(p, line, r) {
  * 週の終わり：疲れ・ケガ・体調、信頼度、起用の見直し。週を1つ進める（年の終わりならオフの処理も）
  * @returns 週のまとめ { rep, trust, status, news, yearEnd }
  */
-export function finishWeek(G, cfg = CONFIG) {
+export function finishWeek(G, cfg = CONFIG, opts = {}) {
   const ws = G.ws;
   if (!ws) throw new Error("週が始まっていない");
   // 途中の試合があれば最後まで進め、残りの試合はおまかせで
@@ -755,6 +757,8 @@ export function finishWeek(G, cfg = CONFIG) {
   // tickPhase3Week で weeksLeft が 0 になり消える前に、今週の試合結果をミッションへ加算する
   const labMissionRes = advanceLabMission(p, buildLabWeekStats(p, ws.perf, ws.perf2), cfg);
   const rep = finishHeroWeek(p, rng, ws.rep, ws.gamesPlayed, cfg);
+  const interview = pickInterview(G, ws.games, cfg);
+  if (interview) rep.interview = interview;
   const trust = weeklyTrust(p, ws.perf, rep, info, cfg, L, ws.perf2);
   recordWeek(p, L, G.week, ws.perf, ws.perf2);
   const inSeason = info.games === "league" || info.games === "interleague";
@@ -817,6 +821,25 @@ export function finishWeek(G, cfg = CONFIG) {
   if (p.life.paperScandal) { summary.paperScandal = p.life.paperScandal; p.life.paperScandal = null; } // 週の途中で記事になった
   if (p.life.paperTrade) { summary.paperTrade = p.life.paperTrade; p.life.paperTrade = null; } // 週のあいだに移籍した
   summary.issue = weeklyIssue(G, summary).id;
+  if (interview) {
+    interview.weeklyIssueId = summary.issue;
+    if (opts.autoInterview) {
+      const ivRes = autoAnswerInterview(G, interview, cfg);
+      if (ivRes) {
+        if (ivRes.trustDelta) {
+          summary.trust.delta += ivRes.trustDelta;
+          summary.trust.reasons.push({ text: "ヒーローインタビュー", value: ivRes.trustDelta });
+        }
+        for (const m of ivRes.fanMilestones || []) {
+          news.push({ type: "fans", text: `ファンが${fansText(m)}を超えた！` });
+        }
+        news.push({ type: "interview", text: `ヒーローインタビュー（${interview.sceneLabel}）：${ivRes.summaryText}` });
+        if (ivRes.charUnlocked) {
+          news.push({ type: "interview", text: `お立ち台での受け答えから「${ivRes.charUnlocked.name}」のキャラが定着した！` });
+        }
+      }
+    }
+  }
   if (rep.injury) {
     news.push({ type: "injury", text: `ケガ（${rep.injury.name}・${rep.injury.weeks}週）` });
     const docRng = Rng.fromSeed(`${G.seed}-doc-offer-${L.year}-${G.week}-${p.life.injuries || 0}`);
@@ -945,7 +968,7 @@ export function chooseRetire(G, reason, age) {
 export { expectedGain, expectedExp, matesCandidates, mateMatchForAction };
 
 /** 1週間をまとめて進める（自動プレイ・テスト用） */
-export function advanceWeek(G, choice, cfg = CONFIG) {
+export function advanceWeek(G, choice, cfg = CONFIG, opts = {}) {
   startWeek(G, choice, cfg);
-  return finishWeek(G, cfg);
+  return finishWeek(G, cfg, opts);
 }
