@@ -463,6 +463,21 @@ export function buildTrophyShelf(p, cfg = CONFIG) {
     }
   }
 
+  // 4. リーグ記録更新の記念ボール
+  const recHist = p.life?.records?.brokenHistory;
+  if (Array.isArray(recHist)) {
+    for (const r of recHist) {
+      if (!r || !r.name) continue;
+      items.push({
+        kind: "record",
+        svgId: "milestoneBall",
+        label: `新記録 ${r.name}`,
+        year: Number.isFinite(r.year) ? r.year : null,
+        number: Number.isInteger(r.value) ? r.value : null,
+      });
+    }
+  }
+
   const yearMap = new Map();
   for (const it of items) {
     if (Number.isFinite(it.year)) yearMap.set(it.year, (yearMap.get(it.year) || 0) + 1);

@@ -25,6 +25,7 @@ import { teamRosterView } from "./teamRoster.js";
 import { heroRivals, rivalPlayer } from "../../core/hero/rivals.js";
 import { interviewCharacter } from "../../core/hero/interview.js";
 import { familyName } from "../../core/names.js";
+import { RECORD_DEFS, RECORD_GROUPS, ensureRecords, heroChallenges, formatRecordValue } from "../../core/league/records.js";
 
 // ---------------------------------------------------------------- 成績
 
@@ -221,6 +222,49 @@ function leadersView(G, lgId, catId) {
     : h("p", { class: "muted small" }, "まだありません"));
 }
 
+function recordsView(G) {
+  const p = heroOf(G);
+  const recs = ensureRecords(G.L, CONFIG) || {};
+  const challenges = heroChallenges(G.L, p, CONFIG);
+  const chalMap = new Map(challenges.map((c) => [c.id, c]));
+  const out = [];
+
+  if (challenges.length) {
+    out.push(h("div", { class: "banner small record-challenge-list" },
+      h("strong", {}, "🔥 挑戦中のリーグ記録"),
+      challenges.map((c) => h("div", { class: "small", style: "margin-top:2px" }, `${c.name}：現在 ${c.curText}（${c.remainText} ／ 記録 ${c.targetText}）`))));
+  }
+
+  for (const grp of RECORD_GROUPS) {
+    const defs = RECORD_DEFS.filter((d) => d.group === grp.id);
+    const rows = defs.map((def) => {
+      const r = recs[def.id] || { value: 0, holder: "—", teamId: null, year: null };
+      const isHero = r.heroId != null && r.heroId === p.id;
+      const ch = chalMap.get(def.id);
+      const cls = [isHero ? "me record-hero" : "", ch ? "record-challenging" : ""].filter(Boolean).join(" ");
+      const pid = isHero ? p.id : (r.holder && r.teamId != null ? findPlayerIdByName(G.L, r.holder, r.teamId) : null);
+      const holderEl = pid ? peekName(pid, r.holder) : (r.holder || "—");
+      const tmText = r.teamId != null && CONFIG.teams[r.teamId] ? teamShort(r.teamId) : "";
+      const yearText = r.year ? `${r.year}年目` : "歴代";
+      return h("tr", { class: cls },
+        h("td", {},
+          h("div", {}, def.shortName),
+          ch ? h("div", { class: "record-ch-badge" }, `🔥 挑戦中 ${ch.remainText}`) : null),
+        h("td", { class: "record-val" }, formatRecordValue(def.id, r.value)),
+        h("td", {},
+          h("div", {}, holderEl),
+          tmText ? h("div", { class: "muted small record-holder-team" }, tmText) : null),
+        h("td", { class: "muted small" }, yearText));
+    });
+    out.push(card(grp.title,
+      h("div", { class: "table-scroll" }, h("table", { class: "table records-table" },
+        h("thead", {}, h("tr", {}, ["記録", "値", "持ち主", "年"].map((x) => h("th", {}, x)))),
+        h("tbody", {}, rows)))));
+  }
+  out.push(h("p", { class: "muted small", style: "margin:0 4px" }, "緑の行はあなたが持つ記録です。現役の選手名は長押しで能力が見られます"));
+  return out;
+}
+
 function peekHintBanner(app) {
   if (!app.S.settings || app.S.settings.peekHintSeen) return null;
   const bar = h("div", { class: "peek-hint" },
@@ -243,7 +287,7 @@ export function statsScreen(app, params) {
   const lg = params.lg ?? CONFIG.teams[heroOf(G).teamId].league;
   const cat = params.cat || (heroOf(G).role === "p" ? "era" : "avg");
   const go = (patch) => app.go("stats", { ...params, ...patch });
-  const body = [seg([["me", "自分"], ["skills", "能力"], ["standings", "順位"], ["leaders", "ランク"], ["team", "球団"], ["rivals", "ライバル"]], view, (v) => go({ view: v, sub: undefined, teamId: undefined }), "seg-6")];
+  const body = [seg([["me", "自分"], ["skills", "能力"], ["standings", "順位"], ["leaders", "ランク"], ["team", "球団"], ["rivals", "ライバル"], ["records", "📖 記録"]], view, (v) => go({ view: v, sub: undefined, teamId: undefined }), "seg-7")];
   const hint = peekHintBanner(app);
   if (hint) body.push(hint);
   if (view === "me") {
@@ -289,6 +333,7 @@ export function statsScreen(app, params) {
   }
   else if (view === "team") body.push(...teamRosterView(app, G, params));
   else if (view === "rivals") body.push(...rivalsView(app, G));
+  else if (view === "records") body.push(...recordsView(G));
   else if (view === "standings") {
     const level = params.level || "rec";
     body.push(seg([["rec", "一軍"], ["farmRec", "二軍"]], level, (v) => go({ level: v })));

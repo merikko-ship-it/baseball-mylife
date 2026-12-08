@@ -16,6 +16,7 @@ import { ensurePartnerPrefs } from "./hero/family.js";
 import { ensurePhase3 } from "./hero/hobbyCraftLab.js";
 import { ensureOuting } from "./hero/outing.js";
 import { absWeekOf } from "./hero/items.js";
+import { ensureRecords, ensureHeroRecordState } from "./league/records.js";
 
 export const SAVE_VERSION = 1;
 const EXPORT_PREFIX = "YML1."; // 書き出した文字列の頭につける目印
@@ -208,6 +209,9 @@ function migrate(o) {
   if (o.L && Array.isArray(o.L.teams)) ensureAllCaptains(o.L, CONFIG);
   // 第2弾 2f T-032：国際大会の履歴を補完
   if (o.L && !Array.isArray(o.L.intlHistory)) o.L.intlHistory = [];
+  // T-051：古いセーブにリーグ記録の本を補完（rng は消費しない）
+  if (o.L) ensureRecords(o.L, CONFIG);
+  if (hero && hero.life) ensureHeroRecordState(hero, o.L?.year ?? null);
   // T-043：41週時代のセーブを新しい暦へ読み替える（1回限り）
   const calNow = weeksPerYear(CONFIG);
   if (!o.cal || o.cal === 41) {

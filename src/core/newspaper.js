@@ -326,7 +326,25 @@ export function weeklyIssue(G, sum) {
   // 他球団が日本一でも、主人公が今季の表彰を受けていれば、そちらを1面に（オフの間ずっと1面に残るので）
   const myTitles = champ !== null && champ !== p.teamId && isPostEnd ? p.titles.filter((t) => t.year === L.year).map((t) => t.name) : [];
   const trade = sum.paperTrade;
-  if (trade) {
+  const recEvs = Array.isArray(sum.recordEvents) ? sum.recordEvents : [];
+  const recBroken = recEvs.find((e) => e.kind === "broken");
+  const recTied = recEvs.find((e) => e.kind === "tied");
+  const recNear = recEvs.find((e) => e.kind === "near");
+  const recStart = recEvs.find((e) => e.kind === "start");
+  const recMissed = recEvs.find((e) => e.kind === "missed");
+  const recPose = (ev) => (ev.role === "p" ? "pitching" : ev.id.includes("Hr") ? "homerun" : "batting");
+
+  if (recBroken) {
+    pr = 1;
+    head = `歴史を塗り替えた！ ${nm} ${recBroken.name}新記録`;
+    sub = `${recBroken.valText}をマーク、${recBroken.prevHolder}の${recBroken.prevValText}を超える`;
+    body = [
+      `${my}の${nm}が${recBroken.name}で${recBroken.valText}を記録し、リーグ記録を更新した。`,
+      `これまでの記録は${recBroken.prevHolder}が持っていた${recBroken.prevValText}だった。`,
+      pick(rng, [`${nm}「記録の本に自分の名前が残るなんて信じられない」`, `${nm}「支えてくれた仲間とファンのおかげでたどり着けた数字です」`]),
+    ];
+    art = compactArt({ kind: "game", id: "allStar", poseId: recPose(recBroken), teamId: p.teamId });
+  } else if (trade) {
     pr = 3;
     head = `${nm} ${teamShort(trade.to)}へ電撃移籍`;
     sub = `${teamShort(trade.from)}から新天地へ`;
@@ -346,6 +364,16 @@ export function weeklyIssue(G, sum) {
     art = champ === p.teamId
       ? compactArt({ kind: "champion", id: "allStar", teamId: p.teamId })
       : compactArt({ kind: "mascot", id: "allStar", teamId: champ });
+  } else if (recTied) {
+    pr = 2;
+    head = `${nm} 歴代記録に並ぶ！ ${recTied.name}${recTied.curText}`;
+    sub = "あと1つで歴史が動く大一番へ";
+    body = [
+      `${my}の${nm}が${recTied.name}で${recTied.curText}に到達し、リーグ記録に並んだ。`,
+      "記録を更新する瞬間を、球場中が固唾をのんで見守っている。",
+      `${nm}「ここまで来たら、自分の名前を刻みたい」`,
+    ];
+    art = compactArt({ kind: "game", id: "allStar", poseId: recPose(recTied), teamId: p.teamId });
   } else if (title) {
     pr = 3;
     head = `${nm} ${title.text.replace("を獲得！", "")}獲得！`;
@@ -381,6 +409,15 @@ export function weeklyIssue(G, sum) {
       body = [`4年に一度の国際大会が行われ、日本代表は${plLabel}${recStr ? `（${recStr}）` : ""}で大会を終えた。`, `${nm}は「悔しさをバネにシーズンで結果を出したい」と前を向いた。`];
       art = compactArt({ kind: "scene", id: "intlStadium", variant: "group", teamId: p.teamId });
     }
+  } else if (recNear) {
+    pr = 3;
+    head = `${nm} 新記録へ秒読み！ ${recNear.name}${recNear.remainShort}`;
+    sub = `リーグ記録${recNear.targetText}に迫る快進撃`;
+    body = [
+      `${my}の${nm}が${recNear.name}で現在${recNear.curText}を記録し、リーグ記録（${recNear.targetText}）まで${recNear.remainShort}に迫った。`,
+      "連日の快音にファンも総立ちで声援を送っている。",
+    ];
+    art = compactArt({ kind: "game", id: "allStar", poseId: recPose(recNear), teamId: p.teamId });
   } else if (awaken) {
     pr = 4;
     head = `${nm} 覚醒`;
@@ -422,6 +459,25 @@ export function weeklyIssue(G, sum) {
     art = injury
       ? compactArt({ kind: "scene", id: "clinic", poseId: "down", teamId: p.teamId, expr: "injured" })
       : compactArt({ kind: "scene", id: "farmField", teamId: p.teamId, expr: "sad" });
+  } else if (recStart) {
+    pr = 5;
+    head = `${nm} ${recStart.name}の記録へ挑戦`;
+    sub = `現在${recStart.curText}、リーグ記録は${recStart.targetText}`;
+    body = [
+      `${my}の${nm}が${recStart.name}で快調なペースを見せている。`,
+      `このままの勢いを保てば、歴代記録${recStart.targetText}も視界に入る。`,
+    ];
+    art = compactArt({ kind: "game", id: "allStar", poseId: recPose(recStart), teamId: p.teamId });
+  } else if (recMissed) {
+    pr = 5;
+    head = `${nm} 記録更新は惜しくも届かず`;
+    sub = `${recMissed.name}は${recMissed.curText}（記録 ${recMissed.targetText}）`;
+    body = [
+      `リーグ記録（${recMissed.targetText}）に迫っていた${my}の${nm}だったが、${recMissed.curText}で挑戦は幕を閉じた。`,
+      "あと一歩のところで届かなかったものの、スタンドからは温かい拍手が送られた。",
+      `${nm}「この悔しさを糧にして、また次のチャンスを狙いたい」`,
+    ];
+    art = compactArt({ kind: "game", id: "allStar", poseId: recMissed.role === "p" ? "pitching" : "batting", teamId: p.teamId, expr: "sad" });
   } else {
     if (rival) return rivalIssue(G, P, id, rng, sum, rival, nm, my, lg);
     // 球団・リーグの話題

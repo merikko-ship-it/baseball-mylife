@@ -195,6 +195,26 @@ export const SCENE_TEXTS = {
       ],
     },
   },
+  recordBreak: {
+    prompts: [
+      "歴史的なリーグ記録を塗り替えました！ 達成した瞬間の気持ちはいかがですか？",
+      "記録の本に名前が刻まれる大偉業です！ 今のお気持ちを聞かせてください！",
+    ],
+    answers: {
+      humble: [
+        "ここまで支えてくれた仲間とファンのみなさんに感謝したいです！",
+        "数字を意識しすぎず、一戦一戦を大事にしてきた結果だと思います！",
+      ],
+      hot: [
+        "最高の気分です！ 自分の限界はまだ先にあると信じていました！",
+        "みんなの声援が背中を押してくれました！ もっと高い数字を目指します！",
+      ],
+      funny: [
+        "記録の本に太字で書いてもらえるよう、球団にお願いしておきます！",
+        "記念のボールは、誰にも触られない金庫にしまっておきますね！",
+      ],
+    },
+  },
 };
 
 /** 2問目：ファンや今後についての質問 */
@@ -391,7 +411,7 @@ export function detectHeroScene(p, game, cfg = CONFIG) {
 /**
  * 1週間の試合結果からヒーローインタビュー対象を最大1試合選び、質問と選択肢を組み立てる
  */
-export function pickInterview(G, weekGames, cfg = CONFIG) {
+export function pickInterview(G, weekGames, cfg = CONFIG, opts = {}) {
   if (!G || !G.L || !Array.isArray(weekGames) || !weekGames.length) return null;
   const p = G.L.players[G.heroId];
   if (!p) return null;
@@ -409,6 +429,14 @@ export function pickInterview(G, weekGames, cfg = CONFIG) {
     }
   }
   if (!best) return null;
+
+  if (opts.recordBreaks && opts.recordBreaks.length > 0) {
+    const recDef = (cfg.interview || CONFIG.interview).scenes?.recordBreak;
+    best.sceneKey = "recordBreak";
+    best.textKey = "recordBreak";
+    best.sceneLabel = "記録達成";
+    best.baseFans = Math.max(best.baseFans, recDef?.baseFans ?? 2500);
+  }
 
   const rng = Rng.fromSeed(`${G.seed || "iv"}-interview-${G.L.year}-${G.week}-${best.game.day ?? best.sceneKey}`);
   const sceneText = SCENE_TEXTS[best.textKey] || SCENE_TEXTS.homerun;

@@ -547,7 +547,7 @@ export function summaryScreen(app) {
         h("div", {}, h("strong", {}, `${up ? "🎉 " : ""}${s.status.reason}`), h("br"), `${STATUS_ICON[s.status.from]} ${statusLabel(p, CONFIG, s.status.from)} → ${STATUS_ICON[s.status.to]} ${statusLabel(p, CONFIG, s.status.to)}`)));
   }
   // お知らせは大事な順に3つまで。残りは「ほか○件」を押すとその場で開く（新聞 › できごと にも残る）
-  const ORDER = { awaken: 0, injury: 1, intl: 2, doctor: 2, mountainCamp: 2, encounter: 2, captain: 3, title: 4, lesson: 5, skill: 6, winter: 7, allStar: 8, coach: 9 };
+  const ORDER = { awaken: 0, injury: 1, record: 2, intl: 2, doctor: 2, mountainCamp: 2, encounter: 2, captain: 3, title: 4, lesson: 5, skill: 6, winter: 7, allStar: 8, coach: 9 };
   const news = s.news.filter((n) => n.type !== "status").sort((a, b) => (ORDER[a.type] ?? 9) - (ORDER[b.type] ?? 9));
   const room = s.status ? 2 : 3;
   if (weekScene && weekScene.target === "news" && weekScene.newsItem) {

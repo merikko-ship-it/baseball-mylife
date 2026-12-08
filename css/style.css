@@ -2348,3 +2348,32 @@ body.sheet-open {
 .interview-result-quote p { margin: 2px 0 0; font-size: 14px; font-weight: 700; line-height: 1.45; }
 .interview-effect-line { margin: 6px 0 2px; font-size: 14px; font-weight: 700; color: var(--grass-2); }
 
+/* リーグ記録と記録挑戦（T-051） */
+.seg.seg-7 { gap: 2px; }
+.seg.seg-7 button { font-size: 11px; padding: 0 1px; }
+.record-challenge-banner {
+  display: block;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  background: linear-gradient(180deg, #fff8de, #ffefc2);
+  border-color: #e5be53;
+  color: #5c4308;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.record-challenge-list {
+  background: #fff8de;
+  border-color: #e5be53;
+  color: #5c4308;
+}
+.records-table th,
+.records-table td { vertical-align: middle; }
+.records-table td:nth-child(2) { white-space: nowrap; font-weight: 700; }
+.records-table td:nth-child(4) { white-space: nowrap; }
+.records-table tr.record-challenging td { background: #fff9e6; }
+.records-table tr.record-hero td { background: #e8f5ee; color: #165b33; font-weight: 700; }
+.record-ch-badge { font-size: 11px; color: #9a6700; font-weight: 700; margin-top: 1px; }
+.record-holder-team { font-size: 11px; line-height: 1.2; }
+
+

@@ -43,6 +43,7 @@ import { heroCaps } from "../../core/hero/upgradeApply.js";
 import { weekTown } from "../../core/hero/teamPrefs.js";
 import { getPrefConfig } from "../../core/hero/outing.js";
 import { interviewCharacter } from "../../core/hero/interview.js";
+import { heroChallenges } from "../../core/league/records.js";
 
 const COND_CHIP = ["red", "red", "gray", "green", "gold"];
 
@@ -414,6 +415,16 @@ export function homeScreen(app) {
   if ((life.childGiftBuffWeeks || 0) > 0) {
     body.push(h("div", { class: "banner one-line child-gift-banner" },
       `🧧 お守り（あと${life.childGiftBuffWeeks}週・経験点×${CONFIG.expGrowth?.childGiftMul ?? 3}）`));
+  }
+  const recChallenges = heroChallenges(G.L, p, CONFIG);
+  if (recChallenges.length) {
+    const topCh = recChallenges[0];
+    const extraTxt = recChallenges.length > 1 ? ` ほか${recChallenges.length - 1}件` : "";
+    body.push(h("button", {
+      type: "button",
+      class: "banner small record-challenge-banner",
+      onclick: () => app.go("stats", { view: "records" }),
+    }, `${topCh.homeLine}${extraTxt}`));
   }
 
   if (plan.intl) {

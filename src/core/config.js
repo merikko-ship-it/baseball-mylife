@@ -1557,6 +1557,7 @@ export const CONFIG = {
       { id: "intlMedal", name: "代表の金メダル", svgId: "intl-goldMedal", emoji: "🥇", desc: "やる気が下がる速さ ×0.8", source: "国際大会で優勝したとき", effect: { motivationDropMul: 0.8 } },
       { id: "championRing", name: "日本一のリング", svgId: "ring-3", emoji: "💍", desc: "練習の伸び ×1.02", source: "ポストシーズンで優勝したとき（1つ目だけ）", effect: { growthMul: 1.02 } },
       { id: "rookieBall", name: "初ヒットのボール", svgId: "milestoneBall", svgNumber: 1, emoji: "⚾", desc: "一軍で初安打（投手は初勝利か初セーブ）を記念した思い出の品", source: "一軍で初安打（投手は初勝利か初セーブ）のとき", effect: {} },
+      { id: "recordBall", name: "記録のボール", svgId: "milestoneBall", emoji: "⚾", desc: "リーグ記録を更新した栄光の記念ボール", source: "リーグ記録を更新したとき", effect: {} },
     ],
     consumables: [
       { id: "drink", name: "栄養ドリンク", emoji: "🥤", price: 30, desc: "使った週：疲労 −20", effect: { fatigue: -20 } },
@@ -2017,6 +2018,7 @@ export const CONFIG = {
     baseMotivation: 5, // 毎回のやる気上昇
     signatureFansMul: 2.0, // 決めぜりふのファン倍率
     scenes: {
+      recordBreak: { priority: 110, baseFans: 2500 }, // リーグ記録更新
       perfect:     { priority: 100, baseFans: 2000 }, // 完全試合・ノーヒットノーラン
       walkoff:     { priority: 90,  baseFans: 1800 }, // サヨナラ
       twoWay:      { priority: 85,  baseFans: 1700 }, // 投打の活躍
@@ -2038,6 +2040,32 @@ export const CONFIG = {
       humble: { id: "humble", name: "謙虚な努力家", short: "謙虚" },
       hot:    { id: "hot",    name: "熱血漢",       short: "熱血" },
       funny:  { id: "funny",  name: "ムードメーカー", short: "お調子者" },
+    },
+  },
+
+  records: {
+    seed: "league-records-v1",
+    initial: {
+      seasonHr: 84, seasonH: 249, seasonAvg: 0.397, seasonRbi: 170, seasonSb: 100,
+      seasonW: 26, seasonSo: 222, seasonEra: 0.57, seasonSv: 61,
+      hitStreak: 47, scoreless: 78,
+      careerHr: 870, careerH: 3304, careerW: 207, careerSv: 310,
+    },
+    challenge: {
+      seasonMinProgress: 0.5, // シーズン半分を過ぎてから
+      seasonPaceRatio: 0.95,  // ペースが記録の95%以上
+      streakRatio: 0.6,       // 連続記録の60%以上
+      careerRatio: 0.95,      // 通算記録の95%以上
+      near: {
+        seasonHr: 3, seasonH: 10, seasonAvg: 0.005, seasonRbi: 8, seasonSb: 4,
+        seasonW: 2, seasonSo: 15, seasonEra: 0.1, seasonSv: 3,
+        hitStreak: 3, scoreless: 5,
+        careerHr: 3, careerH: 10, careerW: 2, careerSv: 3,
+      },
+    },
+    reward: {
+      fans: 5000,      // リーグ記録更新のファン大きく＋
+      motivation: 15,  // やる気＋
     },
   },
 };

@@ -46,6 +46,7 @@ import { monthlyCosts, checkRent, renewStaff, weeklyFans, yearEndFans, yearEndLi
 import { pickInterview, autoAnswerInterview } from "./hero/interview.js";
 import { giveKeyItem, weeklyFanGift } from "./hero/items.js";
 import { advanceLabMission } from "./hero/hobbyCraftLab.js";
+import { ensureHeroRecordState, weeklyHeroRecords } from "./league/records.js";
 
 const EXHIBITION_GAMES = 4; // オープン戦の週の試合数
 
@@ -365,6 +366,7 @@ export function startWeek(G, choice, cfg = CONFIG) {
     news: [],
     pitchFatigue: 0,
     peakLoseStreak: 0,
+    seasonClosed: false,
     intl,
   };
   return rep;
@@ -600,6 +602,7 @@ function* gameGen(G, interactive, live, cfg) {
     // 1週目：シーズンを締めて、日本シリーズの前まで。2週目：残り全部
     if (L.phase === "regular") {
       closeRegularSeason(L, cfg);
+      ws.seasonClosed = true;
       // タイトル・MVP・新人王・ベストナイン・守備の名手賞
       for (const t of p.titles) if (t.year === L.year) {
         ws.news.push({ type: "title", text: `${t.name}を獲得！` });
@@ -757,13 +760,15 @@ export function finishWeek(G, cfg = CONFIG, opts = {}) {
   // tickPhase3Week で weeksLeft が 0 になり消える前に、今週の試合結果をミッションへ加算する
   const labMissionRes = advanceLabMission(p, buildLabWeekStats(p, ws.perf, ws.perf2), cfg);
   const rep = finishHeroWeek(p, rng, ws.rep, ws.gamesPlayed, cfg);
-  const interview = pickInterview(G, ws.games, cfg);
+  const recRes = weeklyHeroRecords(G, cfg, { seasonClosed: !!ws.seasonClosed });
+  const interview = pickInterview(G, ws.games, cfg, { recordBreaks: recRes.broken });
   if (interview) rep.interview = interview;
   const trust = weeklyTrust(p, ws.perf, rep, info, cfg, L, ws.perf2);
   recordWeek(p, L, G.week, ws.perf, ws.perf2);
   const inSeason = info.games === "league" || info.games === "interleague";
   const status = reviewStatus(L, p, { week: G.week, info, perf: ws.perf, perf2: ws.perf2, inSeason }, cfg);
   const news = ws.news.slice();
+  news.push(...recRes.news);
   news.push(...docExpired, ...capExpired, ...mcampExpired, ...encExpired);
   if (labMissionRes?.completed) {
     news.push({ type: "skill", text: `科学ラボの研究完了！極意特能「${labMissionRes.skillName}」を習得し、栄光のかけら（大）を獲得！` });
@@ -817,6 +822,7 @@ export function finishWeek(G, cfg = CONFIG, opts = {}) {
   news.push(...weeklyFanGift(G, null, cfg, { year: L.year, week: G.week }));
   const money = payMonth(G, info, cfg, news);
   const summary = { year: L.year, week: G.week, rep, perf: ws.perf, ...(ws.perf2 ? { perf2: ws.perf2 } : {}), games: ws.games, trust, status, news, money, awakening: ev.awakening, yearEnd: null, duels: ws.duels || [] };
+  if (recRes.events.length) summary.recordEvents = recRes.events;
   if (intlSummaryData) summary.intl = intlSummaryData;
   if (p.life.paperScandal) { summary.paperScandal = p.life.paperScandal; p.life.paperScandal = null; } // 週の途中で記事になった
   if (p.life.paperTrade) { summary.paperTrade = p.life.paperTrade; p.life.paperTrade = null; } // 週のあいだに移籍した

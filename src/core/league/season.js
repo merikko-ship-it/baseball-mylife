@@ -8,6 +8,7 @@ import { playGame, gameIter } from "./game.js";
 import { monthForLeagueDay } from "../calendar.js";
 import { DH } from "./lineup.js";
 import { getActiveRoster, populateLeagueFromRoster } from "../roster.js";
+import { initRecords, snapshotGamePlayers, updateGameStreaks, checkSeasonRecords } from "./records.js";
 
 // ---------------------------------------------------------------- 作成
 
@@ -34,6 +35,7 @@ export function createLeague(rng, cfg = CONFIG, roster = undefined) {
   if (pack) {
     populateLeagueFromRoster(L, rng, pack, cfg);
     startSeason(L, cfg);
+    initRecords(L, cfg);
     return L;
   }
   const G = cfg.league.generate, R = cfg.league.roster;
@@ -59,6 +61,7 @@ export function createLeague(rng, cfg = CONFIG, roster = undefined) {
     for (let i = R.activePitchers; i < R.orgPitchers; i++) add({ role: "p", age: rng.int(18, 27), level: G.farmLevel }, "farm");
   }
   startSeason(L, cfg);
+  initRecords(L, cfg);
   return L;
 }
 
@@ -137,11 +140,14 @@ export function* playDayIter(L, rng, opts = {}, cfg = CONFIG) {
   if (isRegularSeasonOver(L, cfg)) return [];
   const results = [];
   const month = opts.month ?? monthForLeagueDay(L.day, cfg);
-  const side = (teamId, level, rot, opp) => ({ players: available(L, teamId, level), rot, teamId, ...(opts.sideFor ? opts.sideFor(teamId, level, opp) : null) });
+  const side = (teamId, level, rot, opp, players = null) => ({ players: players || available(L, teamId, level), rot, teamId, ...(opts.sideFor ? opts.sideFor(teamId, level, opp) : null) });
   for (const [h, a] of L.sched[L.day]) {
     const H = L.teams[h], A = L.teams[a];
     const hooks = opts.hooksFor ? opts.hooksFor(h, a, "active") : null;
-    const res = yield* gameIter(rng, side(h, "active", H.rot, a), side(a, "active", A.rot, h), { stat: "s", hooks, month }, cfg);
+    const hAct = available(L, h, "active"), aAct = available(L, a, "active");
+    const snap = snapshotGamePlayers(hAct, aAct);
+    const res = yield* gameIter(rng, side(h, "active", H.rot, a, hAct), side(a, "active", A.rot, h, aAct), { stat: "s", hooks, month }, cfg);
+    updateGameStreaks(L, snap, cfg);
     H.rot++; A.rot++;
     record(H.rec, A.rec, res);
     results.push({ home: h, away: a, res });
@@ -415,6 +421,7 @@ export function closeRegularSeason(L, cfg = CONFIG) {
     }
   }
 
+  checkSeasonRecords(L, cfg);
   L.awards = awards;
   L.phase = "post";
   return awards;
@@ -604,6 +611,10 @@ function removePlayer(L, p) {
   const T = L.teams[p.teamId];
   T.players.splice(T.players.indexOf(p.id), 1);
   delete L.players[p.id];
+  if (L.streaks) {
+    delete L.streaks.hit?.[p.id];
+    delete L.streaks.scoreless?.[p.id];
+  }
 }
 
 /** 抜けた人数の分だけ新人を入れる。野手は足りない守備位置から */
