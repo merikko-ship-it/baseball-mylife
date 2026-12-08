@@ -47,6 +47,7 @@ import { pickInterview, autoAnswerInterview } from "./hero/interview.js";
 import { giveKeyItem, weeklyFanGift } from "./hero/items.js";
 import { advanceLabMission } from "./hero/hobbyCraftLab.js";
 import { ensureHeroRecordState, weeklyHeroRecords } from "./league/records.js";
+import { ensurePosBattle, startWeekPosBattle, resolvePosBattleWeek, weeklyPosBattle, syncPosBattleAfterOffseason } from "./hero/posBattle.js";
 
 const EXHIBITION_GAMES = 4; // オープン戦の週の試合数
 
@@ -64,6 +65,7 @@ export function newCareer(seed, heroOpts, cfg = CONFIG) {
   const G = { version: 1, seed: String(seed), rng, L, heroId: p.id, week: 0, ws: null, retired: false, log: [] };
   ensureMentor(G, cfg);
   ensureRivals(G, cfg);
+  ensurePosBattle(L, p, 0, cfg);
   return G;
 }
 
@@ -336,6 +338,8 @@ export function startWeek(G, choice, cfg = CONFIG) {
   const p = heroOf(G);
   ensureMentor(G, cfg);
   ensureRivals(G, cfg); // 古いセーブでもここで2人を作る
+  ensurePosBattle(G.L, p, G.week, cfg);
+  const pbStartNews = startWeekPosBattle(G, cfg);
   // ウインターリーグの話に答えないまま始まりの週が来たら、見送ったことにする
   const W = cfg.events.winter;
   const winterStart = W.startPhase ? phaseWeek(W.startPhase, W.startWeekInPhase ?? 0, cfg) : W.startWeek;
@@ -363,7 +367,7 @@ export function startWeek(G, choice, cfg = CONFIG) {
     pitchGames: 0,
     pitchStarts: 0,
     games: [],
-    news: [],
+    news: [...pbStartNews],
     pitchFatigue: 0,
     peakLoseStreak: 0,
     seasonClosed: false,
@@ -764,10 +768,12 @@ export function finishWeek(G, cfg = CONFIG, opts = {}) {
   const interview = pickInterview(G, ws.games, cfg, { recordBreaks: recRes.broken });
   if (interview) rep.interview = interview;
   const trust = weeklyTrust(p, ws.perf, rep, info, cfg, L, ws.perf2);
+  const pbPreNews = resolvePosBattleWeek(G, ws.perf, trust, rep, info, cfg);
   recordWeek(p, L, G.week, ws.perf, ws.perf2);
   const inSeason = info.games === "league" || info.games === "interleague";
   const status = reviewStatus(L, p, { week: G.week, info, perf: ws.perf, perf2: ws.perf2, inSeason }, cfg);
   const news = ws.news.slice();
+  news.push(...pbPreNews);
   news.push(...recRes.news);
   news.push(...docExpired, ...capExpired, ...mcampExpired, ...encExpired);
   if (labMissionRes?.completed) {
@@ -806,6 +812,7 @@ export function finishWeek(G, cfg = CONFIG, opts = {}) {
   news.push(...weeklyFamily(G, rep, rng, cfg)); // 出会い・交際・子ども
   news.push(...weeklyScandal(G, rep, rng, cfg)); // のめりこみ・週刊誌
   news.push(...weeklyDilemma(G, info, cfg)); // 迷うできごと（損得が両方ある選択）
+  news.push(...weeklyPosBattle(G, rep, Rng.fromSeed(`${G.seed}-pb-${L.year}-${G.week}`), cfg, { status, perf: ws.perf, trust, info }));
   // 自主トレの終わり（海外の施設・大物の教え）と、秋季キャンプの終わり（来年の自主トレ先を選べるように）
   if (info.phase.id === "selfTraining" && info.weekInPhase === info.phase.weeks - 1) news.push(...finishCamp(G, rng, cfg));
   const campCfg = cfg.life.camp;
@@ -826,6 +833,8 @@ export function finishWeek(G, cfg = CONFIG, opts = {}) {
   if (intlSummaryData) summary.intl = intlSummaryData;
   if (p.life.paperScandal) { summary.paperScandal = p.life.paperScandal; p.life.paperScandal = null; } // 週の途中で記事になった
   if (p.life.paperTrade) { summary.paperTrade = p.life.paperTrade; p.life.paperTrade = null; } // 週のあいだに移籍した
+  if (p.life.paperPosBattle) { summary.paperPosBattle = p.life.paperPosBattle; p.life.paperPosBattle = null; }
+  if (p.life.paperPosBattleVisit) { summary.paperPosBattleVisit = p.life.paperPosBattleVisit; p.life.paperPosBattleVisit = null; }
   summary.issue = weeklyIssue(G, summary).id;
   if (interview) {
     interview.weeklyIssueId = summary.issue;
@@ -939,6 +948,7 @@ function yearEnd(G, cfg) {
   out.news.push(...rivalsYearEnd(G, cfg));
   out.leagueNews = offseason(L, G.rng, cfg); // 主人公の立場（一軍か二軍か）は次の年に持ち越す
   out.news.push(...rivalsAfterOff(G));
+  syncPosBattleAfterOffseason(G, cfg);
   out.news.push(...lastLesson(G, savedMentor, G.rng, cfg));
   // ファンは1年の評価で増える。特注の道具はその年かぎり
   out.news.push(...yearEndFans(p, p.life.contract && p.life.contract.year === L.year ? p.life.contract.score : 0, cfg));

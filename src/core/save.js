@@ -17,6 +17,7 @@ import { ensurePhase3 } from "./hero/hobbyCraftLab.js";
 import { ensureOuting } from "./hero/outing.js";
 import { absWeekOf } from "./hero/items.js";
 import { ensureRecords, ensureHeroRecordState } from "./league/records.js";
+import { ensurePosBattle } from "./hero/posBattle.js";
 
 export const SAVE_VERSION = 1;
 const EXPORT_PREFIX = "YML1."; // 書き出した文字列の頭につける目印
@@ -93,6 +94,12 @@ function remapCalendarFields(o, cfg = CONFIG) {
   }
   if (life.encounterPending && typeof life.encounterPending.week === "number") {
     life.encounterPending.week = mapW(life.encounterPending.week);
+  }
+  if (life.posBattle && typeof life.posBattle === "object") {
+    const pb = life.posBattle;
+    if (pb.pending && typeof pb.pending.week === "number") pb.pending.week = mapW(pb.pending.week);
+    if (pb.showdown && typeof pb.showdown.week === "number") pb.showdown.week = mapW(pb.showdown.week);
+    if (pb.injuryBoostWeek && typeof pb.injuryBoostWeek.week === "number") pb.injuryBoostWeek.week = mapW(pb.injuryBoostWeek.week);
   }
   if (life.encounters && typeof life.encounters === "object") {
     for (const st of Object.values(life.encounters)) {
@@ -212,6 +219,8 @@ function migrate(o) {
   // T-051：古いセーブにリーグ記録の本を補完（rng は消費しない）
   if (o.L) ensureRecords(o.L, CONFIG);
   if (hero && hero.life) ensureHeroRecordState(hero, o.L?.year ?? null);
+  // T-052：古いセーブにポジション争いを補完（rng は消費しない）
+  if (hero && hero.life) ensurePosBattle(o.L, hero, o.week || 0, CONFIG);
   // T-043：41週時代のセーブを新しい暦へ読み替える（1回限り）
   const calNow = weeksPerYear(CONFIG);
   if (!o.cal || o.cal === 41) {

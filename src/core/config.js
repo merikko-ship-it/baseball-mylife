@@ -2069,6 +2069,53 @@ export const CONFIG = {
       motivation: 15,  // やる気＋
     },
   },
+
+  // チーム内のポジション争い（T-052）
+  posBattle: {
+    intervalMin: 4, // できごとの間隔（最小週数）
+    intervalMax: 6, // できごとの間隔（最大週数）
+    defendMaxDiff: 8, // 守る側：控え・二軍が主人公の評価から −8 以内なら「追う相手」
+    defendKeepBuffer: 4, // いったん決まった追う相手がすぐ消えないための猶予
+    generationHeroAge: 30, // 世代交代：主人公の年齢
+    generationYoungAge: 25, // 世代交代：若手の年齢上限
+    recentWeeks: 4, // 比べる画面の最近4週の成績
+    standing: { evenGap: 5, aheadTrustMargin: 3 },
+    weights: { rivalHot: 2, talk: 2, showdown: 2, generation: 3 },
+    rivalHot: {
+      fatigue: 8,
+      motivation: 4,
+      expF: { tec: 15, str: 10, agi: 10, mnt: 10 },
+      expP: { str: 15, tec: 15, brk: 10, mnt: 10 },
+    },
+    talk: {
+      expF: { agi: 15, tec: 15, mnt: 10 },
+      expP: { tec: 15, brk: 15, mnt: 10 },
+      rivalGain: 1,
+      bondShards: 1,
+      affinity: 8,
+      motivation: 6,
+    },
+    showdown: {
+      allOutMotivation: 4,
+      allOutFatigue: 5,
+      winTrust: 5,
+      winMotivation: 5,
+      loseTrust: -3,
+      drawTrust: 1,
+    },
+    rivalInjury: {
+      trustMul: 1.35,
+      minBonus: 1.5,
+      affinity: 15,
+      motivation: 6,
+    },
+    generation: {
+      rivalGain: 2,
+      bondShardsL: 1,
+      affinity: 15,
+      keepMotivation: 10,
+    },
+  },
 };
 
 /** 球団の正式名（例：札幌オーロラーズ） */

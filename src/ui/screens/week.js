@@ -494,6 +494,11 @@ function newsFace(G, p, n, year, week, rep = null) {
     return personFace(face.kind, { ...face, teamId: p.teamId, expression: "normal", size: 40 });
   }
   if (n.type === "scandal") return personFace("tabloid", { seed: `scandal-${year}-${week}`, expression: "smile", size: 40 });
+  if (n.type === "posBattle") {
+    const r = n.rivalId != null ? G.L?.players?.[n.rivalId] : null;
+    if (r) return avatar(r, { size: 40, condition: 3 });
+    return personFace("manager", { teamId: p.teamId, expression: n.showdown === "lose" || n.outcome === "lost" ? "serious" : "normal", size: 40 });
+  }
   if (n.type === "interview") return personFace("reporter", { seed: `interview-${year}-${week}`, expression: "smile", size: 40 });
   if (n.type === "goal" || n.type === "goalMiss") {
     return personFace("manager", { teamId: p.teamId, expression: n.type === "goalMiss" ? "serious" : "smile", size: 40 });
@@ -547,7 +552,7 @@ export function summaryScreen(app) {
         h("div", {}, h("strong", {}, `${up ? "🎉 " : ""}${s.status.reason}`), h("br"), `${STATUS_ICON[s.status.from]} ${statusLabel(p, CONFIG, s.status.from)} → ${STATUS_ICON[s.status.to]} ${statusLabel(p, CONFIG, s.status.to)}`)));
   }
   // お知らせは大事な順に3つまで。残りは「ほか○件」を押すとその場で開く（新聞 › できごと にも残る）
-  const ORDER = { awaken: 0, injury: 1, record: 2, intl: 2, doctor: 2, mountainCamp: 2, encounter: 2, captain: 3, title: 4, lesson: 5, skill: 6, winter: 7, allStar: 8, coach: 9 };
+  const ORDER = { awaken: 0, injury: 1, record: 2, intl: 2, doctor: 2, mountainCamp: 2, encounter: 2, captain: 3, title: 4, posBattle: 4, lesson: 5, skill: 6, winter: 7, allStar: 8, coach: 9 };
   const news = s.news.filter((n) => n.type !== "status").sort((a, b) => (ORDER[a.type] ?? 9) - (ORDER[b.type] ?? 9));
   const room = s.status ? 2 : 3;
   if (weekScene && weekScene.target === "news" && weekScene.newsItem) {
@@ -560,7 +565,8 @@ export function summaryScreen(app) {
   const matePlayer = rep.mate && rep.mate.id != null ? G.L.players[rep.mate.id] : null;
   const taughtPlayer = rep.taught && rep.taught.fromId != null ? G.L.players[rep.taught.fromId] : null;
   const mentorPlayer = p.life?.mentor && G.L?.players?.[p.life.mentor.id];
-  const summaryContext = [p, matePlayer, taughtPlayer, mentorPlayer].filter(Boolean);
+  const pbRival = p.life?.posBattle?.rivalId != null ? G.L?.players?.[p.life.posBattle.rivalId] : null;
+  const summaryContext = [p, matePlayer, taughtPlayer, mentorPlayer, pbRival].filter(Boolean);
   const banner = (n) => {
     const face = newsFace(G, p, n, s.year, s.week, rep);
     const hasScene = !!(weekScene && weekScene.target === "news" && weekScene.newsItem === n);

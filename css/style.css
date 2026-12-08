@@ -2376,4 +2376,109 @@ body.sheet-open {
 .record-ch-badge { font-size: 11px; color: #9a6700; font-weight: 700; margin-top: 1px; }
 .record-holder-team { font-size: 11px; line-height: 1.2; }
 
+/* チーム内のポジション争い（T-052） */
+.pos-battle-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  background: #f5f8fb;
+  border-color: #cbd8e6;
+  color: var(--ink);
+  font-weight: 600;
+}
+.pb-banner-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pb-badge {
+  flex: none;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  line-height: 1.3;
+}
+.pb-ahead { background: #dff5e8; color: #165b33; border: 1px solid #9bd6b3; }
+.pb-even { background: #fff5d6; color: #7a5700; border: 1px solid #ead086; }
+.pb-behind { background: #fde8e8; color: #981b1b; border: 1px solid #f2b4b4; }
+.pb-compare-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  background: #f8f7f2;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin-bottom: 10px;
+}
+.pb-side {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.pb-side-info { min-width: 0; }
+.pb-side-name {
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pb-vs { font-size: 12px; font-weight: 700; color: var(--muted); }
+.pb-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.pb-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 13px;
+}
+.pb-row-label { color: var(--muted); flex: none; }
+.pb-row-vals { font-weight: 700; text-align: right; min-width: 0; overflow-wrap: anywhere; }
+.pb-manager-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px;
+  background: #f8f7f2;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.pb-manager-body { flex: 1; min-width: 0; }
+.pb-manager-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.pb-manager-text { margin: 0; font-size: 13px; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
+.pb-showdown-note {
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: #fff8de;
+  border: 1px solid #e5be53;
+  color: #5c4308;
+  font-weight: 700;
+}
+
 

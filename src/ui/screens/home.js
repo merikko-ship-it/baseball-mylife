@@ -44,6 +44,7 @@ import { weekTown } from "../../core/hero/teamPrefs.js";
 import { getPrefConfig } from "../../core/hero/outing.js";
 import { interviewCharacter } from "../../core/hero/interview.js";
 import { heroChallenges } from "../../core/league/records.js";
+import { posBattleTodo, posBattleBanner } from "./posBattle.js";
 
 const COND_CHIP = ["red", "red", "gray", "green", "gold"];
 
@@ -396,6 +397,7 @@ export function homeScreen(app) {
   if (life.scandal && life.scandal.pending) todo.unshift(button(todo.length ? "📰 週刊誌" : "📰 週刊誌の記者に答える", () => scandalDialog(app), "btn small"));
   todo.push(...familyTodo(app, p, todo.length > 0)); // 出会い・プロポーズ・結婚式
   todo.push(...dilemmaTodo(app, p, todo.length > 0)); // 迷うできごと
+  todo.push(...posBattleTodo(app, p, todo.length > 0)); // ポジション争いのできごと
   todo.push(...doctorTodo(app, p, todo.length > 0)); // 最先端クリニックの医師
   todo.push(...captainTodo(app, p, todo.length > 0)); // キャプテンの打診
   todo.push(...mountainCampTodo(app, p, todo.length > 0)); // 秘境の特訓
@@ -426,6 +428,8 @@ export function homeScreen(app) {
       onclick: () => app.go("stats", { view: "records" }),
     }, `${topCh.homeLine}${extraTxt}`));
   }
+  const pbBanner = posBattleBanner(app);
+  if (pbBanner) body.push(pbBanner);
 
   if (plan.intl) {
     const sel = previewIntlSelection(G.L, p);

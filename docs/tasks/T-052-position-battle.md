@@ -1,6 +1,6 @@
 # T-052 チーム内のポジション争い
 
-- 状態：未着手
+- 状態：完了報告あり
 - 計画の項目：「すでに作ると決めたもの」の3つ目（docs/brainstorm/gemini-prompt.md）。中身は Claude が決めた（2026-12-09）
 - 担当：Antigravity
 - 前提：T-051 確認済み
@@ -44,12 +44,26 @@
 - 終わったら完了報告を書いてコミット（push しない）
 
 ## 完成の条件（確かめ方）
-- [ ] `npm test` がすべて通る
-- [ ] `npm run sim`：.240／3.800／69.502（変わらない）
-- [ ] `npm run check` が落ちない
+- [x] `npm test` がすべて通る
+- [x] `npm run sim`：.240／3.800／69.502（変わらない）
+- [x] `npm run check` が落ちない
 
 ---
 
 ## 完了報告（Antigravity が書く）
+### 変えたファイル
+- 新規：`src/core/hero/posBattle.js`、`src/ui/screens/posBattle.js`、`tests/posBattle.test.js`
+- 変更：`src/core/config.js`、`src/core/career.js`、`src/core/save.js`、`src/core/batch.js`、`src/core/newspaper.js`、`src/ui/screens/home.js`、`src/ui/screens/week.js`、`src/ui/format.js`、`css/style.css`、`index.html`、`tests/all.js`、`docs/tasks/T-052-position-battle.md`
+
+### 確かめたこと
+- `node scripts/preload.js` 実行済み（`index.html` の modulepreload 更新）
+- `npm test`：424件成功 / 0件失敗（`posBattle.test.js` 9件含む）
+- `npm run sim`（300シーズン）：リーグ打率 `0.240`／1試合の得点 `3.800`／チーム盗塁 `69.502`（不変）
+- `npm run check`：18人×20年（15,300週）完走・圧縮セーブ最大 145KB・エラー/NaNなし（`rivals.js` 起因の既存の「球団の人数 野手31/投手31」警告27件のみ）
+- 375px：未確認（画面なし自動実行のため）
+
+### 確認したいこと
+1. できごと4「相手のケガ」は「架空選手の起用・試合の計算を変えない」方針に合わせ、新しく架空選手を負傷させず `rival.injured` が実際に true のとき発火する設計とした点（現状は `rivals.js` 負傷対象や今後の負傷実装時に発火）
+2. 375px 実機／ブラウザでのホーム1行バナー・比べる画面・できごと選択小窓の見た目確認
 
 ## 確認（Claude が書く）

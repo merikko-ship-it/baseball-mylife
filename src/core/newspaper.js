@@ -449,17 +449,37 @@ export function weeklyIssue(G, sum) {
   } else if (st && up) {
     pr = 4;
     const rp = p.role === "p" && p.life.pitchRole === "rp";
+    const pb = sum.paperPosBattle;
     head = st.to === "bench" ? `${nm} 一軍昇格 「チャンスはつかむ」`
       : st.to === "starter" ? (p.role !== "p" ? `${nm} スタメン抜てき` : rp ? `${nm} 勝ちパターン入り` : `${nm} 先発ローテ入り`)
         : st.to === "core" ? (p.role !== "p" ? `${nm} 中軸に座る` : rp ? `${nm} 守護神に指名` : `${nm} エースの座へ`) : `${nm} 支配下登録`;
-    sub = st.reason;
-    body = [`${nm}が${st.reason.replace("！", "")}。`, pick(rng, ["「ここからが勝負」と表情を引き締めた。", "首脳陣は「結果を出し続ければ使う」と期待を込めた。"])];
+    if (pb && pb.outcome === "won") {
+      sub = `${pb.weeks}週間の${pb.rivalName}との${pb.pos}争いを制す`;
+      body = [
+        `${nm}が${st.reason.replace("！", "")}。`,
+        `${pb.weeks}週間に及んだ${pb.rivalName}とのポジション争いに決着をつけた形だ。`,
+        pick(rng, ["「ずっと意識していた相手。ここからが本当の勝負」と表情を引き締めた。", "首脳陣も「切磋琢磨がチームを強くした」と目を細めた。"]),
+      ];
+    } else {
+      sub = st.reason;
+      body = [`${nm}が${st.reason.replace("！", "")}。`, pick(rng, ["「ここからが勝負」と表情を引き締めた。", "首脳陣は「結果を出し続ければ使う」と期待を込めた。"])];
+    }
     art = compactArt({ kind: "game", id: "allStar", poseId: p.role === "p" ? "pitching" : "batting", teamId: p.teamId });
   } else if (injury || (st && !up)) {
     pr = 7;
+    const pb = sum.paperPosBattle;
     head = injury ? `${nm} 無念の離脱` : `${nm} 二軍で再調整`;
-    sub = injury ? injury.text : st.reason;
-    body = injury ? [`${nm}が${injury.text.replace("ケガ", "けが")}で離脱することになった。`, "「早く戻れるように、できることをやる」と前を向いた。"] : [`${nm}が${st.reason}。`, "「もう一度、はい上がる」と巻き返しを誓った。"];
+    if (!injury && pb && pb.outcome === "lost") {
+      sub = `${pb.weeks}週間続いた${pb.rivalName}との${pb.pos}争いに敗れる`;
+      body = [
+        `${nm}が${st.reason}。`,
+        `${pb.weeks}週間続いた${pb.rivalName}とのポジション争いは、ひとまず相手に軍配が上がった。`,
+        "「このままでは終われない。もう一度はい上がる」と巻き返しを誓った。",
+      ];
+    } else {
+      sub = injury ? injury.text : st.reason;
+      body = injury ? [`${nm}が${injury.text.replace("ケガ", "けが")}で離脱することになった。`, "「早く戻れるように、できることをやる」と前を向いた。"] : [`${nm}が${st.reason}。`, "「もう一度、はい上がる」と巻き返しを誓った。"];
+    }
     art = injury
       ? compactArt({ kind: "scene", id: "clinic", poseId: "down", teamId: p.teamId, expr: "injured" })
       : compactArt({ kind: "scene", id: "farmField", teamId: p.teamId, expr: "sad" });
@@ -506,6 +526,11 @@ export function weeklyIssue(G, sum) {
     } else {
       art = compactArt({ kind: "mascot", id: inRegular ? "allStar" : "farmField", teamId: p.teamId });
     }
+  }
+
+  if (sum.paperPosBattleVisit && Array.isArray(body)) {
+    const v = sum.paperPosBattleVisit;
+    body.push(`なお、${nm}は${v.pos}を争ってきた${v.rivalName}のもとを見舞い、「早くグラウンドでまた競おう」と声をかけたという。`);
   }
 
   const issue = {
