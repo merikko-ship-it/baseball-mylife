@@ -11,6 +11,7 @@ import { ensureItems } from "./items.js";
 import { ensureExp } from "./upgrade.js";
 import { ensureInterview } from "./interview.js";
 import { addAlbum } from "./album.js";
+import { ensureTeamEvents } from "./teamEvents.js";
 import { familyName } from "../names.js";
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -47,6 +48,7 @@ export function ensureLife(p, cfg = CONFIG) {
     if (life.practiceLog.teach == null) life.practiceLog.teach = 0;
   }
   ensureInterview(p);
+  ensureTeamEvents(p);
   return p;
 }
 

@@ -20,6 +20,7 @@ import { ensureRecords, ensureHeroRecordState } from "./league/records.js";
 import { ensurePosBattle } from "./hero/posBattle.js";
 import { ensureAchievements, backfillAchievements } from "./hero/achievements.js";
 import { ensureAlbum, backfillAlbum } from "./hero/album.js";
+import { ensureTeamEvents } from "./hero/teamEvents.js";
 import { ensureManagers } from "./league/managers.js";
 
 export const SAVE_VERSION = 1;
@@ -100,6 +101,9 @@ function remapCalendarFields(o, cfg = CONFIG) {
   }
   if (life.managerInterview && typeof life.managerInterview.week === "number") {
     life.managerInterview.week = mapW(life.managerInterview.week);
+  }
+  if (life.teamEvents?.pending && typeof life.teamEvents.pending.week === "number") {
+    life.teamEvents.pending.week = mapW(life.teamEvents.pending.week);
   }
   if (life.posBattle && typeof life.posBattle === "object") {
     const pb = life.posBattle;
@@ -280,6 +284,7 @@ function migrate(o) {
     } else {
       ensureAlbum(hero);
     }
+    ensureTeamEvents(hero);
   }
   // T-043：41週時代のセーブを新しい暦へ読み替える（1回限り）
   const calNow = weeksPerYear(CONFIG);

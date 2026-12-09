@@ -53,6 +53,13 @@ import { ensurePosBattle, startWeekPosBattle, resolvePosBattleWeek, weeklyPosBat
 import { checkAchievements } from "./hero/achievements.js";
 import { addAlbum, milestoneWeight } from "./hero/album.js";
 import {
+  ensureTeamEvents,
+  rollTeamEvent,
+  autoAnswerTeamEvent,
+  expireTeamEventPending,
+  checkTeamEventProspects,
+} from "./hero/teamEvents.js";
+import {
   applyLegacyRecords,
   sanitizeLegacyForSave,
   applyLegacyInheritance,
@@ -364,6 +371,7 @@ export function startWeek(G, choice, cfg = CONFIG) {
   ensureMentor(G, cfg);
   ensureRivals(G, cfg); // 古いセーブでもここで2人を作る
   ensurePosBattle(G.L, p, G.week, cfg);
+  ensureTeamEvents(p);
   const treatSettled = settlePendingTreatment(G, cfg);
   const pbStartNews = startWeekPosBattle(G, cfg);
   // ウインターリーグの話に答えないまま始まりの週が来たら、見送ったことにする
@@ -381,6 +389,19 @@ export function startWeek(G, choice, cfg = CONFIG) {
   const days = plan.info.games === "league" || plan.info.games === "interleague" ? leagueDaysForWeek(G.week, cfg) : null;
   const intl = plan.intl ? createIntlTournament(G, cfg) : null;
   const gamesLeft = intl ? (intl.heroSelected ? cfg.intl.groupGames : 1) : plan.games;
+  const te = p.life.teamEvents;
+  let wsAnniv = null;
+  if (
+    (plan.info.games === "league" || plan.info.games === "interleague") &&
+    p.level === "active" &&
+    te?.anniversaryActive &&
+    !te.anniversaryActive.used &&
+    te.anniversaryActive.year === G.L.year &&
+    te.anniversaryActive.teamId === p.teamId
+  ) {
+    wsAnniv = { years: te.anniversaryActive.years, teamId: te.anniversaryActive.teamId, played: false };
+    te.anniversaryActive.used = true;
+  }
   G.ws = {
     rep,
     perf: newPerf(p),
@@ -398,6 +419,7 @@ export function startWeek(G, choice, cfg = CONFIG) {
     peakLoseStreak: 0,
     seasonClosed: false,
     intl,
+    anniversary: wsAnniv,
   };
   return rep;
 }
@@ -769,6 +791,10 @@ function* gameGen(G, interactive, live, cfg) {
   out.heroLine = line;
   if (subLine) out.heroSubLine = subLine;
   if ((kind === "league" || kind === "interleague") && out.level === "active" && appeared > 0) {
+    if (ws.anniversary && !ws.anniversary.played) {
+      out.anniversary = { years: ws.anniversary.years, teamId: ws.anniversary.teamId };
+      ws.anniversary.played = true;
+    }
     const nm = familyName(p.name);
     addAlbum(p, {
       year: L.year,
@@ -779,9 +805,11 @@ function* gameGen(G, interactive, live, cfg) {
       text: "憧れの一軍の舞台へ。プロとしての新たな戦いが始まった。",
     }, cfg);
   }
-  if (out.facts) {
+  if (out.facts || out.anniversary) {
     const gIss = gameIssue(G, out);
     if (gIss) out.issueId = gIss.id;
+  }
+  if (out.facts) {
     const nm = familyName(p.name);
     if (out.facts.firstHit) {
       const ballNews = giveKeyItem(G, "rookieBall", { from: "一軍初安打" }, cfg);
@@ -893,6 +921,7 @@ export function finishWeek(G, cfg = CONFIG, opts = {}) {
   const capExpired = expireCaptainOffer(G, cfg);
   const mcampExpired = expireMountainCampOffer(p);
   const encExpired = expireEncounterPending(p, cfg);
+  expireTeamEventPending(p);
   ws.rep.pitchFatigue = ws.pitchFatigue || 0;
   ws.rep.batGames = ws.batGames || 0;
   ws.rep.pitchGames = ws.pitchGames || 0;
@@ -978,8 +1007,12 @@ export function finishWeek(G, cfg = CONFIG, opts = {}) {
   if (legacyComment) news.push(legacyComment);
   const legacyEv = G.legacy ? checkLegacyNewsEvents(G, cfg) : { events: [], news: [] };
   if (legacyEv.news.length) news.push(...legacyEv.news);
+  if (info.phase.id === "offseason" && info.weekInPhase === 0) {
+    news.push(...checkTeamEventProspects(G, cfg));
+  }
   const money = payMonth(G, info, cfg, news);
   const summary = { year: L.year, week: G.week, rep, perf: ws.perf, ...(ws.perf2 ? { perf2: ws.perf2 } : {}), games: ws.games, trust, status, news, money, awakening: ev.awakening, yearEnd: null, duels: ws.duels || [] };
+  if (ws.anniversary) summary.paperAnniversary = ws.anniversary;
   if (legacyEv.events.length) summary.legacyEvents = legacyEv.events;
   if (recRes.events.length) summary.recordEvents = recRes.events;
   if (intlSummaryData) summary.intl = intlSummaryData;
@@ -1035,6 +1068,15 @@ export function finishWeek(G, cfg = CONFIG, opts = {}) {
     if (encRes.mountainCampOffer) summary.mountainCampOffer = encRes.mountainCampOffer;
     if (encRes.pending) summary.encounterPending = encRes.pending;
     if (encRes.news.length) news.push(...encRes.news);
+    const teInv = rollTeamEvent(G, info, cfg);
+    if (teInv) {
+      if (opts.autoTeamEvent) {
+        const teRes = autoAnswerTeamEvent(G, cfg);
+        if (teRes?.news?.length) news.push(...teRes.news);
+      } else {
+        summary.teamEvent = teInv;
+      }
+    }
   }
   for (const e of rep.skillEvents || []) if (e.type !== "cue") news.push({ type: "skill", text: e.text });
   if (rep.taught) news.push({ type: "skill", text: rep.taught.text });
@@ -1108,7 +1150,7 @@ function yearEnd(G, cfg) {
     seriesWinner: L.post ? L.post.champion : null,
     heroTitles: p.titles.filter((t) => t.year === L.year).map((t) => t.name),
     standings: L.history[0] && L.history[0].year === L.year ? L.history[0].standings : null,
-    news: [...closeContract(p), ...expireManagerInterview(G, cfg), ...expireMountainCampOffer(p), ...expireEncounterPending(p, cfg), ...finishWinter(p, cfg), ...nextPitchRole(p, cfg)], // 契約更改の締めと、ウインターリーグの成果（衰えより先に）
+    news: [...closeContract(p), ...expireManagerInterview(G, cfg), ...expireMountainCampOffer(p), ...expireEncounterPending(p, cfg), ...expireTeamEventPending(p), ...finishWinter(p, cfg), ...nextPitchRole(p, cfg)], // 契約更改の締めと、ウインターリーグの成果（衰えより先に）
     decline: heroYearEnd(p, G.rng, cfg, L.year),
     retire, seasonAge, posting,
   };
@@ -1135,6 +1177,7 @@ function yearEnd(G, cfg) {
   // ファンは1年の評価で増える。特注の道具はその年かぎり
   out.news.push(...yearEndFans(p, p.life.contract && p.life.contract.year === L.year ? p.life.contract.score : 0, cfg));
   yearEndLife(p);
+  if (p.life.teamEvents) p.life.teamEvents.anniversaryActive = null;
   settleCamp(p, cfg); // 自主トレ先を決めていなければ地元で
   out.news.push(...socialAward(p, L.year, cfg));
   const yearAchRes = checkAchievements(G, cfg, { year: out.year, week: weeksPerYear(cfg) - 1 });

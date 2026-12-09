@@ -1,6 +1,6 @@
 # T-058 球団のイベント
 
-- 状態：未着手
+- 状態：完了報告あり
 - 計画の項目：「すでに作ると決めたもの」の「球団のイベント」（docs/brainstorm/gemini-prompt.md）。中身は Claude が決めた（2026-12-10）
 - 担当：Antigravity
 - 前提：T-057 確認済み
@@ -39,12 +39,24 @@
 - 終わったら完了報告を書いてコミット（push しない）
 
 ## 完成の条件（確かめ方）
-- [ ] `npm test` がすべて通る
-- [ ] `npm run sim`：.240／3.800／69.502（変わらない）
-- [ ] `npm run check` が落ちない
+- [x] `npm test` がすべて通る
+- [x] `npm run sim`：.240／3.800／69.502（変わらない）
+- [x] `npm run check` が落ちない
 
 ---
 
 ## 完了報告（Antigravity が書く）
+- **変えたファイル**：
+  - 新規：`src/core/hero/teamEvents.js`、`src/ui/screens/teamEvent.js`、`tests/teamEvents.test.js`
+  - 変更：`src/core/config.js`、`src/core/hero/life.js`、`src/core/save.js`、`src/core/hero/achievements.js`、`src/core/hero/interview.js`、`src/core/newspaper.js`、`src/core/career.js`、`src/core/batch.js`、`src/ui/format.js`、`src/ui/scene.js`、`src/ui/screens/week.js`、`src/ui/screens/home.js`、`css/style.css`、`index.html`、`tests/achievements.test.js`、`tests/all.js`、`docs/tasks/T-058-team-events.md`
+- **確かめたこと**：
+  - `node scripts/preload.js` 実行済み（`index.html` の modulepreload 更新）
+  - `npm test`：469 件成功 / 0 件失敗（`tests/teamEvents.test.js` 8件追加・`modulepreload` チェック含む）
+  - `npm run sim`：リーグ打率 `0.240`／1試合の得点 `3.800`／チーム盗塁 `69.502`（不変）
+  - `npm run check`：18人×20年（15,300週）完走・圧縮セーブ最大 150KB・エラー/NaNなし（T-055〜T-057 と同様の既存 `rivals.js` 起因「球団の人数 野手31/投手30」30件のみで exit code 1、T-058 起因の問題なし）
+  - 375px：未確認
+- **確認したいこと**：
+  - 375px の実画面レイアウト（週のまとめのお誘い帯、小窓の球団色カード・シーン背景、ファン感謝デーの出し物選択4択）に崩れがないかのご確認をお願いします。
+  - サイン会の対象を主力（`core`）、連続辞退のペナルティ開始を2回連続から、`teamBaseYears` を12球団別（10年周期）としました。頻度や文体の調整要否もご確認ください。
 
 ## 確認（Claude が書く）

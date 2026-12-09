@@ -81,7 +81,7 @@ export function runWeeks(G, choice, n, cfg = CONFIG) {
       if (isPractice(a) && needsConfirm(p, a.id, cfg)) { c = { action: "rest" }; autoRest++; }
     }
     startWeek(G, c, cfg);
-    const s = finishWeek(G, cfg, { autoInterview: true, autoTreatment: true });
+    const s = finishWeek(G, cfg, { autoInterview: true, autoTreatment: true, autoTeamEvent: true });
     weeks.push(s);
     // 終わったあとに止まるもの
     if (s.yearEnd) { stop = "シーズンが終わった"; break; }

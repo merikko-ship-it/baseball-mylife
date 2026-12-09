@@ -48,6 +48,7 @@ import { posBattleTodo, posBattleBanner } from "./posBattle.js";
 import { injuryTreatmentTodo } from "./injuryTreatment.js";
 import { injuryPlanStatusText } from "../../core/hero/injuryTreatment.js";
 import { managerInterviewTodo } from "./manager.js";
+import { teamEventTodo } from "./teamEvent.js";
 
 const COND_CHIP = ["red", "red", "gray", "green", "gold"];
 
@@ -407,6 +408,7 @@ export function homeScreen(app) {
   todo.push(...captainTodo(app, p, todo.length > 0)); // キャプテンの打診
   todo.push(...mountainCampTodo(app, p, todo.length > 0)); // 秘境の特訓
   todo.push(...encounterTodo(app, p, todo.length > 0)); // 出会いのできごと
+  todo.push(...teamEventTodo(app, p, todo.length > 0)); // 球団からのお誘い
   if (meetingPending(G)) todo.push(button(todo.length ? "🗣️ 面談" : "🗣️ 監督と面談", () => app.go("meeting", { back: "home" }), "btn small"));
   if (life.winterOffer) todo.push(button(todo.length ? "🌏 ウインター" : "🌏 ウインターリーグの誘い", () => winterDialog(app), "btn small"));
   // ケガは赤い帯で。やることの帯と重なるときは、1つの帯にまとめて1画面に収める

@@ -217,6 +217,26 @@ export const SCENE_TEXTS = {
       ],
     },
   },
+  anniversary: {
+    prompts: [
+      "球団の節目となる周年記念試合で見事な勝利を飾りました！ 特別ユニフォームでの試合はいかがでしたか？",
+      "満員のスタンドが祝福する周年記念試合で躍動しました！ 今の気持ちを聞かせてください！",
+    ],
+    answers: {
+      humble: [
+        "球団の歴史を築いてこられた先輩方とファンに、勝利を届けられてホッとしています！",
+        "重みのあるユニフォームを着て、チーム一丸で勝てたことが一番うれしいです！",
+      ],
+      hot: [
+        "この記念の一戦は絶対に勝つと決めていました！ 最高の景色です！",
+        "球団の新しい歴史をここからまた作っていきます！ 応援ありがとうございました！",
+      ],
+      funny: [
+        "記念ユニフォームが似合っていたおかげで、いつもより動きが軽かったです！",
+        "次の10年後もまたこのお立ち台に立てるように、まだまだ頑張りますね！",
+      ],
+    },
+  },
 };
 
 /** 2問目：ファンや今後についての質問 */
@@ -397,16 +417,31 @@ export function detectHeroScene(p, game, cfg = CONFIG) {
     sceneKey = "milestone";
     textKey = "milestone";
     sceneLabel = String(f.milestones[0]);
+  } else if (game.anniversary && ((bLine && bLine.pa > 0) || (pLine && pLine.g > 0))) {
+    sceneKey = "anniversary";
+    textKey = "anniversary";
+    sceneLabel = `${game.anniversary.years}周年記念試合の活躍`;
   }
 
   if (!sceneKey) return null;
   const def = scenes[sceneKey] || { priority: 40, baseFans: 500 };
+  let priority = def.priority;
+  let baseFans = def.baseFans;
+  if (game.anniversary) {
+    if (sceneKey !== "anniversary") {
+      priority += 20;
+      const mul = cfg.teamEvents?.anniversary?.interviewFansMul ?? 1.5;
+      baseFans = Math.round(baseFans * mul);
+      sceneLabel = `${sceneLabel}（${game.anniversary.years}周年記念試合）`;
+    }
+  }
   return {
     sceneKey,
     textKey,
-    priority: def.priority,
-    baseFans: def.baseFans,
+    priority,
+    baseFans,
     sceneLabel,
+    anniversary: game.anniversary || null,
   };
 }
 
@@ -488,6 +523,7 @@ export function pickInterview(G, weekGames, cfg = CONFIG, opts = {}) {
     score: `${mine}-${theirs}`,
     issueId: best.game.issueId ?? null,
     weeklyIssueId: null,
+    anniversary: best.anniversary || null,
     character: char,
     questions: [q1, q2],
     answered: false,
@@ -593,6 +629,18 @@ export function answerInterview(p, choice, cfg = CONFIG) {
       kind: "interviewChar",
       title: `${familyName(p.name)}、「${charUnlocked.name}」の愛称が定着！`,
       text: `お立ち台での受け答えから「${charUnlocked.name}」のキャラクターがファンに親しまれるようになった。`,
+    }, cfg);
+  }
+  if (interview?.anniversary) {
+    const ivYear = (choice && typeof choice === "object" ? (choice.year ?? choice.interview?.year) : null) ?? 1;
+    const ivWeek = (choice && typeof choice === "object" ? (choice.week ?? choice.interview?.week) : null) ?? 0;
+    addAlbum(p, {
+      year: ivYear,
+      age: p.age,
+      week: ivWeek,
+      kind: "anniversaryHero",
+      title: `${familyName(p.name)}、${interview.anniversary.years}周年記念試合のヒーローに！`,
+      text: `記念ユニフォームで臨んだ球団創設${interview.anniversary.years}周年記念試合で勝利に貢献し、満員のスタンドの前でお立ち台に立った。`,
     }, cfg);
   }
 

@@ -1242,6 +1242,26 @@ export function paperArtSceneOpts(issue, hero, opts = {}) {
     };
   }
 
+  if (sceneId === "fanDay") {
+    return {
+      ...base,
+      people: [
+        { kind: "hero", player: heroForTeam, opts: { condition: 4, injured: false } },
+        { kind: "mascot", opts: { teamId, pose: "cheer", seed: `${seed}-mascot`, cfg } },
+      ],
+    };
+  }
+
+  if (sceneId === "baseballClinic") {
+    return {
+      ...base,
+      people: [
+        { pos: "left", kind: "hero", player: heroForTeam, opts: { condition: 3, injured: false } },
+        { pos: "right", kind: "child", opts: { seed: `${seed}-kid`, stage: "elementary", expression: "smile" } },
+      ],
+    };
+  }
+
   if (sceneId === "nursery") {
     const people = spouseScenePeople(heroForTeam, true);
     if (!people.length) people.push({ kind: "hero", player: heroForTeam, opts: { wearCap: false, condition: 3, injured: false } });

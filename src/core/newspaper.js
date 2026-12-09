@@ -273,6 +273,19 @@ export function gameIssue(G, game) {
   // 記録は見出しにならなくても記事に添える
   if (!f.pitched && pr !== 8 && f.milestones && f.milestones.length) body.push(`この日、${f.milestones.join("・")}に到達した。`);
 
+  if (game.anniversary) {
+    const years = game.anniversary.years;
+    if (pr === 9) {
+      head = `${my} 創設${years}周年記念試合${won ? "を勝利で飾る！" : tie ? "は熱戦ドロー" : "は惜敗"}`;
+      sub = `記念ユニフォームに大観衆、${nm}もグラウンドで躍動`;
+      body.unshift(`球団創設${years}周年を記念した特別な一戦が行われ、選手たちは記念ユニフォームでプレーした。`);
+    } else {
+      sub = `【${years}周年記念試合】${sub}`;
+      body.push(`球団創設${years}周年の記念ユニフォームで迎えた大一番で、満員のファンを沸かせた。`);
+    }
+    pr = Math.min(pr, 3);
+  }
+
   const issue = {
     id, kind: "game", year: L.year, week: G.week, pr, head, sub, body, art,
     box: heroBox(p, line, subLine),
@@ -527,6 +540,16 @@ export function weeklyIssue(G, sum) {
       `${nm}「この悔しさを糧にして、また次のチャンスを狙いたい」`,
     ];
     art = compactArt({ kind: "game", id: "allStar", poseId: recMissed.role === "p" ? "pitching" : "batting", teamId: p.teamId, expr: "sad" });
+  } else if (sum.paperAnniversary) {
+    const anniv = sum.paperAnniversary;
+    pr = 4;
+    head = `${my} 創設${anniv.years}周年記念試合を開催`;
+    sub = `記念ユニフォームに包まれた特別な一週間、${nm}も大歓声に応える`;
+    body = [
+      `${my}が球団創設${anniv.years}周年の記念試合を行い、球場は節目を祝うファンで埋め尽くされた。`,
+      `${nm}は「歴史のあるユニフォームを着て戦えて身が引き締まった」と語った。`,
+    ];
+    art = compactArt({ kind: "scene", id: "allStar", poseId: p.role === "p" ? "pitching" : "batting", teamId: p.teamId });
   } else {
     if (rival) return rivalIssue(G, P, id, rng, sum, rival, nm, my, lg);
     // 球団・リーグの話題
@@ -867,6 +890,65 @@ export function managerChangeIssue(G, changes, cfg = CONFIG) {
 
   const issue = {
     id, kind: "manager", year: L.year, week: G.week, pr, head, sub, body, art,
+    box: heroBox(p, null),
+    standings: compactStandings(L, lg),
+    leaders: leaderBox(L, lg, p),
+  };
+  P.issues.push(issue);
+  return issue;
+}
+
+/** 球団のイベント（ファン感謝デー・周年記念・野球教室の子のドラフト指名）の小さな記事（T-058・性別不問） */
+export function teamEventIssue(G, opts = {}, cfg = CONFIG) {
+  if (!G || !G.L) return null;
+  const L = G.L, p = L.players[G.heroId];
+  if (!p) return null;
+  const P = paper(G);
+  const id = ++P.seq;
+  const nm = familyName(p.name);
+  const my = teamShort(p.teamId);
+  const lg = (cfg.teams || CONFIG.teams)[p.teamId].league;
+  const wk = Number.isFinite(opts.week) ? opts.week : G.week;
+  let pr = 7, head, sub, body, art;
+
+  if (opts.kind === "fanDay") {
+    const showName = opts.show?.name || "イベント";
+    const mates = (opts.mates || []).map((m) => familyName(m.name)).filter(Boolean);
+    const mateStr = mates.length ? `${mates.join("・")}らチームメイトと` : "仲間たちと";
+    head = opts.great
+      ? `${my}ファン感謝デー、${nm}の「${showName}」が大喝采！`
+      : `${my}ファン感謝デー、${nm}らがファンと交流`;
+    sub = `${mateStr}スタンドのファンを笑顔に`;
+    body = [
+      `${my}のファン感謝デーが開かれ、${nm}は「${showName}」で会場を盛り上げた。`,
+      opts.great
+        ? `客席からはひときわ大きな拍手が送られ、${nm}も「たくさんの声援が力になった」と笑顔を見せた。`
+        : `${nm}は「オフのあいだにまたしっかり準備して、来季も球場を沸かせたい」と語った。`,
+    ];
+    art = compactArt({ kind: "scene", id: "fanDay", teamId: p.teamId });
+  } else if (opts.kind === "prospectDraft" && opts.prospect) {
+    const prObj = opts.prospect;
+    const yearsAgo = Math.max(1, (L.year || 1) - (prObj.metYear || L.year));
+    head = `あのとき野球教室で会った${prObj.name}がドラフト指名！`;
+    sub = `${yearsAgo}年前の少年野球教室からプロの世界へ`;
+    body = [
+      `ドラフト会議で、${prObj.pos}の${prObj.name}が指名を受けた。`,
+      `${yearsAgo}年前、${my}の${nm}が地域の少年野球教室で指導した際に目を輝かせていた子で、${nm}も「また同じプロの世界で会えるのが楽しみだ」と目を細めた。`,
+    ];
+    art = compactArt({ kind: "scene", id: "baseballClinic", teamId: p.teamId });
+  } else {
+    const years = opts.years || 50;
+    head = `${my} 創設${years}周年記念試合へ`;
+    sub = `記念ユニフォームで${nm}らが出場`;
+    body = [
+      `${my}が球団創設${years}周年を記念した特別試合を開催する。`,
+      `${nm}は「歴史の節目にグラウンドへ立てる喜びをプレーで表したい」と意気込んだ。`,
+    ];
+    art = compactArt({ kind: "scene", id: "allStar", teamId: p.teamId });
+  }
+
+  const issue = {
+    id, kind: "teamEvent", year: L.year, week: wk, pr, head, sub, body, art,
     box: heroBox(p, null),
     standings: compactStandings(L, lg),
     leaders: leaderBox(L, lg, p),

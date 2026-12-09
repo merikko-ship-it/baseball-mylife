@@ -2897,6 +2897,50 @@ body.sheet-open {
   cursor: pointer;
 }
 
+/* === 球団のイベント（T-058・375px 対応） === */
+.team-event-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  margin-bottom: 10px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16);
+}
+.team-event-emblem {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 16px;
+  flex-shrink: 0;
+}
+.team-event-card-meta {
+  min-width: 0;
+  flex: 1;
+}
+.team-event-card-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  opacity: 0.85;
+}
+.team-event-card-title {
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.team-event-card-sub {
+  font-size: 12px;
+  opacity: 0.92;
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+
 
 
 

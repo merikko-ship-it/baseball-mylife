@@ -426,6 +426,22 @@ export const ACHIEVEMENT_DEFS = [
     hidden: true,
     check: (_G, p) => (p.life?.cars || []).includes("super"),
   },
+  {
+    id: "team_event_fanday_5",
+    cat: "life",
+    icon: "🎉",
+    name: "ファンに愛されて",
+    desc: "ファン感謝デーに5回参加する",
+    check: (_G, p) => (p.life?.teamEvents?.counts?.fanDay || 0) >= 5,
+  },
+  {
+    id: "team_event_community_10",
+    cat: "life",
+    icon: "🤝",
+    name: "地域の顔",
+    desc: "地域の少年野球教室と病院・施設の訪問を合わせて10回参加する",
+    check: (_G, p) => ((p.life?.teamEvents?.counts?.youthClinic || 0) + (p.life?.teamEvents?.counts?.hospitalVisit || 0)) >= 10,
+  },
 
   // ---- 📖 物語（10個・うち隠し2個） ----
   {
