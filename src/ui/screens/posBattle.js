@@ -10,6 +10,7 @@ import {
   answerPosBattle,
 } from "../../core/hero/posBattle.js";
 import { statusLabel } from "../../core/hero/trust.js";
+import { managerOf, managerFaceSeed } from "../../core/league/managers.js";
 import { avatar } from "../avatar.js";
 import { personFace } from "../people.js";
 import { sceneView, talk, sceneTime } from "../scene.js";
@@ -130,7 +131,10 @@ export function posBattleCompareSheet(app) {
         h("span", { class: "pb-row-label" }, "監督の信頼度"),
         h("span", { class: "pb-row-vals" }, `${Math.round(p.life.trust)} / 100`))),
     h("div", { class: "pb-manager-box" },
-      personFace("manager", { teamId: p.teamId, expression: mgrExp, size: 42 }),
+      (() => {
+        const mgr = managerOf(G.L, p.teamId);
+        return personFace("manager", { seed: managerFaceSeed(mgr, p.teamId), teamId: p.teamId, age: mgr?.age, expression: mgrExp, size: 42 });
+      })(),
       h("div", { class: "pb-manager-body" },
         h("div", { class: "pb-manager-head" },
           h("span", { class: "small muted" }, `監督の見立て（${st.kind === "chase" ? "挑戦" : "防衛"}・${st.weeks}週目）`),

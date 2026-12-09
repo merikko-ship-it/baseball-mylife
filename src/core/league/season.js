@@ -9,6 +9,7 @@ import { monthForLeagueDay } from "../calendar.js";
 import { DH } from "./lineup.js";
 import { getActiveRoster, populateLeagueFromRoster } from "../roster.js";
 import { initRecords, snapshotGamePlayers, updateGameStreaks, checkSeasonRecords } from "./records.js";
+import { ensureManagers, ageManagers } from "./managers.js";
 
 // ---------------------------------------------------------------- 作成
 
@@ -36,6 +37,7 @@ export function createLeague(rng, cfg = CONFIG, roster = undefined) {
     populateLeagueFromRoster(L, rng, pack, cfg);
     startSeason(L, cfg);
     initRecords(L, cfg);
+    ensureManagers(L, cfg);
     return L;
   }
   const G = cfg.league.generate, R = cfg.league.roster;
@@ -62,6 +64,7 @@ export function createLeague(rng, cfg = CONFIG, roster = undefined) {
   }
   startSeason(L, cfg);
   initRecords(L, cfg);
+  ensureManagers(L, cfg);
   return L;
 }
 
@@ -592,8 +595,13 @@ export function offseason(L, rng, cfg = CONFIG) {
       else if (o < O.weakOvr && p.age >= O.weakAge && !p.rivalKind && rng.chance(O.weakChance)) why = "戦力外"; // ライバルは戦力外にしない
       if (why) {
         removePlayer(L, p);
+        if (why === "引退") {
+          L.retiredAlumni = L.retiredAlumni || [];
+          L.retiredAlumni.unshift({ id: p.id, year: L.year, name: p.name, teamId: T.id, age: p.age, role: p.role });
+          if (L.retiredAlumni.length > 120) L.retiredAlumni.length = 120;
+        }
         if (p.years >= 10 || p.titles.length) {
-          L.retiredNotables.unshift({ year: L.year, name: p.name, teamId: T.id, age: p.age, years: p.years, why, titles: p.titles.length, c: p.c, role: p.role });
+          L.retiredNotables.unshift({ id: p.id, year: L.year, name: p.name, teamId: T.id, age: p.age, years: p.years, why, titles: p.titles.length, c: p.c, role: p.role });
           if (L.retiredNotables.length > 100) L.retiredNotables.length = 100;
           news.push({ type: "retire", playerId: p.id, name: p.name, teamId: T.id, why });
         }
@@ -602,6 +610,7 @@ export function offseason(L, rng, cfg = CONFIG) {
     draftRookies(L, rng, T, cfg);
   }
   L.year++;
+  ageManagers(L);
   resetRosters(L, cfg);
   startSeason(L, cfg);
   return news;

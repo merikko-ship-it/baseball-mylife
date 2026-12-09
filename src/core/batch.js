@@ -15,9 +15,10 @@ import { pendingEncounter } from "./hero/encounters.js";
 import { isIntlWeek } from "./hero/intl.js";
 import { pendingPosBattle } from "./hero/posBattle.js";
 import { pendingTreatment } from "./hero/injuryTreatment.js";
+import { pendingManagerInterview } from "./league/managers.js";
 
 // これが出たら止まる（週のまとめの知らせの種類）
-const STOP_NEWS = new Set(["awaken", "title", "lesson", "winter", "camp", "contract", "danger", "scandal", "love", "retire", "allStar", "intl", "goal", "goalMiss", "trade", "doctor", "captain", "mountainCamp", "encounter"]);
+const STOP_NEWS = new Set(["awaken", "title", "lesson", "winter", "camp", "contract", "danger", "scandal", "love", "retire", "allStar", "intl", "goal", "goalMiss", "trade", "doctor", "captain", "mountainCamp", "encounter", "manager"]);
 
 /** 「やること」（答えが要るもの）が出ているか。出ていればその名前 */
 export function pendingTodo(G) {
@@ -38,6 +39,7 @@ export function pendingTodo(G) {
   if (pendingEncounter(p)) return "出会いのできごと";
   if (pendingPosBattle(p)) return "ポジション争い";
   if (pendingTreatment(p)) return "ケガの治し方";
+  if (pendingManagerInterview(p)) return "新監督との面談";
   return null;
 }
 

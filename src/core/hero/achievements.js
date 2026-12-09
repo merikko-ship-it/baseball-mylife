@@ -520,6 +520,14 @@ export const ACHIEVEMENT_DEFS = [
     hidden: true,
     check: (_G, p) => (p.life?.awake?.count || 0) >= 1,
   },
+  {
+    id: "three_managers",
+    cat: "story",
+    icon: "🧢",
+    name: "3人の監督に仕えた",
+    desc: "所属球団で監督が2回変わる",
+    check: (_G, p) => (p.life?.managerChanges || 0) >= 2,
+  },
 ];
 
 /** `p.life.achievements` を補完して返す */

@@ -47,6 +47,7 @@ import { heroChallenges } from "../../core/league/records.js";
 import { posBattleTodo, posBattleBanner } from "./posBattle.js";
 import { injuryTreatmentTodo } from "./injuryTreatment.js";
 import { injuryPlanStatusText } from "../../core/hero/injuryTreatment.js";
+import { managerInterviewTodo } from "./manager.js";
 
 const COND_CHIP = ["red", "red", "gray", "green", "gold"];
 
@@ -399,6 +400,7 @@ export function homeScreen(app) {
   if (life.scandal && life.scandal.pending) todo.unshift(button(todo.length ? "📰 週刊誌" : "📰 週刊誌の記者に答える", () => scandalDialog(app), "btn small"));
   todo.push(...familyTodo(app, p, todo.length > 0)); // 出会い・プロポーズ・結婚式
   todo.push(...dilemmaTodo(app, p, todo.length > 0)); // 迷うできごと
+  todo.push(...managerInterviewTodo(app, p, todo.length > 0)); // 新監督との面談
   todo.push(...posBattleTodo(app, p, todo.length > 0)); // ポジション争いのできごと
   todo.push(...injuryTreatmentTodo(app, p, todo.length > 0)); // ケガの治し方を選ぶ
   todo.push(...doctorTodo(app, p, todo.length > 0)); // 最先端クリニックの医師

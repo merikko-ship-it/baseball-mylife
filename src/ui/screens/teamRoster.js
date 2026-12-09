@@ -3,6 +3,7 @@ import { h, card } from "../dom.js";
 import { CONFIG } from "../../core/config.js";
 import { heroOf } from "../../core/career.js";
 import { teamDepthChart, pitcherRoleOf } from "../../core/league/lineup.js";
+import { managerOf, managerStyleName, managerTenure } from "../../core/league/managers.js";
 import { team, teamShort, mascotIcon, rank } from "../format.js";
 import { formatVelocity } from "../pitchView.js";
 import { posShort } from "../peek.js";
@@ -90,6 +91,7 @@ export function teamRosterView(app, G, params = {}) {
 
   const lgTeams = CONFIG.teams.filter((t) => t.league === lgId);
   const T = G.L.teams[teamId];
+  const mgr = managerOf(G.L, teamId);
   const depth = teamDepthChart(G.L, teamId, { level: "active" });
 
   const out = [];
@@ -115,7 +117,8 @@ export function teamRosterView(app, G, params = {}) {
     h("div", { class: "team-cell" },
       mascotIcon(teamId, 26),
       h("strong", { style: "font-size:15px" }, team(teamId))),
-    T ? h("div", { class: "muted small", style: "margin-top:4px" }, `一軍 ${recText(T.rec)} ／ 二軍 ${recText(T.farmRec)}`) : null));
+    T ? h("div", { class: "muted small", style: "margin-top:4px" }, `一軍 ${recText(T.rec)} ／ 二軍 ${recText(T.farmRec)}`) : null,
+    mgr ? h("div", { class: "muted small", style: "margin-top:2px" }, `監督：${mgr.name}（${managerStyleName(mgr.style)}・${managerTenure(mgr, G.L.year)}年目）`) : null));
 
   out.push(seg([["lineup", "スタメン・投手"], ["active", "一軍"], ["farm", "二軍"]], sub, (v) => go({ sub: v })));
 

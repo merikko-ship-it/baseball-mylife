@@ -8,6 +8,7 @@ import { weekInfo } from "./calendar.js";
 import { standings, leaders } from "./league/season.js";
 import { avg, f3, era, batStatsOf, pitStatsOf } from "./league/stats.js";
 import { familyName } from "./names.js";
+import { managerStyleName } from "./league/managers.js";
 
 export const PAPER_NAME = "コマイスポーツ";
 const SEASON_MILESTONES = { h: [100, 150, 200], hr: [10, 20, 30, 40, 50, 60], rbi: [100], sb: [30, 50] };
@@ -791,6 +792,55 @@ export function injuryTreatmentIssue(G, opts = {}) {
 
   const issue = {
     id, kind: "injuryTreatment", year: L.year, week: G.week, pr, head, sub, body, art,
+    box: heroBox(p, null),
+    standings: compactStandings(L, lg),
+    leaders: leaderBox(L, lg, p),
+  };
+  P.issues.push(issue);
+  return issue;
+}
+
+/** 監督交代の特別号（T-055）。主人公の球団なら大きく（pr=3）、他球団のみなら pr=6 */
+export function managerChangeIssue(G, changes, cfg = CONFIG) {
+  if (!G || !G.L || !Array.isArray(changes) || !changes.length) return null;
+  const L = G.L, p = L.players[G.heroId];
+  if (!p) return null;
+  const P = paper(G);
+  const id = ++P.seq;
+  const nm = familyName(p.name);
+  const lg = (cfg.teams || CONFIG.teams)[p.teamId].league;
+  const heroCh = changes.find((c) => c.teamId === p.teamId) || null;
+  const main = heroCh || changes[0];
+  const tCfg = (cfg.teams || CONFIG.teams)[main.teamId] || CONFIG.teams[main.teamId];
+  const tShort = tCfg?.nickname || teamShort(main.teamId);
+  const tFull = `${tCfg?.city || ""}${tShort}`;
+  const styleNm = managerStyleName(main.next.style, cfg);
+  const pr = heroCh ? 3 : 6;
+  const head = `${tShort}、新監督に${main.next.name}氏`;
+  const sub = main.fromFormerPlayer
+    ? `球団OBが${styleNm}の野球で新体制へ`
+    : `${styleNm}を掲げ新体制へ`;
+  const body = [
+    `${tFull}は来季の新監督に${main.next.name}氏（${main.next.age}歳）が就任すると発表した。`,
+    main.prev
+      ? `今季限りで退任した${main.prev.name}前監督の後を受け、${styleNm}を軸にチームの立て直しに臨む。`
+      : `${styleNm}を軸に、新たなチームづくりを進める。`,
+  ];
+  const others = changes.filter((c) => c.teamId !== main.teamId);
+  if (others.length) {
+    const otherNames = others.map((c) => `${(cfg.teams || CONFIG.teams)[c.teamId]?.nickname || teamShort(c.teamId)}（${c.next.name}氏）`);
+    body.push(`また、${otherNames.join("・")}でも新監督の就任が決まった。`);
+  }
+  if (heroCh) {
+    body.push(`${nm}も「新しい監督のもとで一からアピールしていきたい」と気を引き締めた。`);
+  }
+
+  const art = heroCh
+    ? compactArt({ kind: "scene", id: "managerRoom", actor: "newManager", teamId: main.teamId, managerName: main.next.name, managerAge: main.next.age, managerSince: main.next.since })
+    : compactArt({ kind: "scene", id: "managerRoom", actor: "otherManager", teamId: main.teamId, managerName: main.next.name, managerAge: main.next.age, managerSince: main.next.since });
+
+  const issue = {
+    id, kind: "manager", year: L.year, week: G.week, pr, head, sub, body, art,
     box: heroBox(p, null),
     standings: compactStandings(L, lg),
     leaders: leaderBox(L, lg, p),

@@ -10,6 +10,7 @@ import { battingRating, fieldingRating, pitchingRating } from "../league/player.
 import { trustBonus } from "../league/skills.js";
 import { isCaptain } from "./captain.js";
 import { itemTrustLossMul } from "./items.js";
+import { managerTrustAdjustment, heroPosEvalBonus } from "../league/managers.js";
 
 export const statusIndex = (id, cfg = CONFIG) => cfg.statuses.findIndex((s) => s.id === id);
 export const statusName = (id, cfg = CONFIG) => cfg.statuses.find((s) => s.id === id).name;
@@ -37,7 +38,7 @@ export function initTrust(p, cfg = CONFIG) {
 // ---------------------------------------------------------------- 成績の集計
 
 export function blankLine() {
-  return { pa: 0, ab: 0, h: 0, d: 0, t: 0, hr: 0, bb: 0, so: 0, rbi: 0, e: 0, clutch: 0, games: 0 };
+  return { pa: 0, ab: 0, h: 0, d: 0, t: 0, hr: 0, bb: 0, so: 0, rbi: 0, sb: 0, e: 0, clutch: 0, games: 0 };
 }
 
 /** 投手の週の成績（第2弾）。リーグの成績（blankPitching）と同じ項目 */
@@ -93,7 +94,7 @@ function recentSubLine(p, level, n) {
 
 // ---------------------------------------------------------------- 信頼度
 
-function batTrust(perf, weights, add, cfg) {
+function batTrust(perf, weights, add, cfg, p = null) {
   const T = cfg.trust;
   for (const lv of Object.keys(weights)) {
     const l = perf[lv];
@@ -102,9 +103,12 @@ function batTrust(perf, weights, add, cfg) {
     const w = weights[lv] * (lv === "farm" && diff < 0 ? T.farmNegMul / T.farmMul : 1) * Math.min(1, l.pa / T.fullPA);
     const v = clamp(diff * T.perOps * w, -T.maxPerWeek, T.maxPerWeek);
     const label = { active: "一軍の成績", post: "ポストシーズンの成績", ex: "オープン戦の成績", farm: "二軍の成績" }[lv];
-    add(`${label}（OPS ${lineOps(l).toFixed(3).replace(/^0/, "")}）`, Math.round(v * 10) / 10);
-    if (l.clutch) add(`チャンスでの一打 ${l.clutch}本`, l.clutch * T.clutch);
-    if (l.e) add(`失策 ${l.e}`, l.e * T.error);
+    add(`${label}（OPS ${lineOps(l).toFixed(3).replace(/^0/, "")}）`, Math.round(v * 10) / 10, "batOps");
+    if (l.clutch) add(`チャンスでの一打 ${l.clutch}本`, l.clutch * T.clutch, "clutch");
+    if (l.sb && T.steal) add(`盗塁 ${l.sb}`, Math.round(l.sb * T.steal * 10) / 10, "steal");
+    const goodField = l.goodField || (lv === "active" && (l.games || 0) >= 4 && !l.e && p && (p.ab?.fielding ?? 0) >= 70 && p.life?.playPos !== DH ? 1 : 0);
+    if (goodField && T.goodDefense) add("好守で貢献", Math.round(goodField * T.goodDefense * 10) / 10, "goodField");
+    if (l.e) add(`失策 ${l.e}`, l.e * T.error, "error");
   }
 }
 
@@ -116,38 +120,53 @@ function batTrust(perf, weights, add, cfg) {
  */
 export function weeklyTrust(p, perf, rep, info, cfg = CONFIG, L = null, perf2 = null) {
   const T = cfg.trust;
-  const reasons = [];
-  const add = (text, value) => { if (value) reasons.push({ text, value }); };
+  const tagged = [];
+  const add = (text, value, tag = null) => { if (value) tagged.push({ text, value, tag }); };
 
   const weights = { active: 1, post: 1, ex: 0.8, farm: T.farmMul };
   if (p.role === "p") {
     pitchTrust(perf, weights, add, cfg);
-    if (p.twoWay && perf2) batTrust(perf2, weights, add, cfg);
+    if (p.twoWay && perf2) batTrust(perf2, weights, add, cfg, p);
   } else {
-    batTrust(perf, weights, add, cfg);
+    batTrust(perf, weights, add, cfg, p);
     if (p.twoWay && perf2) pitchTrust(perf2, weights, add, cfg);
   }
-  if (rep.action === "special") add(p.role === "p" ? "ブルペン特訓" : "特打・特守", T.special);
+  if (rep.action === "special") add(p.role === "p" ? "ブルペン特訓" : "特打・特守", T.special, "special");
   if (info.phase.id === "springCamp" || info.phase.id === "fallCamp") {
-    if (rep.practiced ?? Boolean(rep.spin)) add("キャンプでのアピール", T.campPractice);
-    else if (!rep.forcedRest) add("キャンプで休んだ", T.campRest);
+    if (rep.practiced ?? Boolean(rep.spin)) add("キャンプでのアピール", T.campPractice, "campPractice");
+    else if (!rep.forcedRest) add("キャンプで休んだ", T.campRest, "campRest");
   }
   // 休養が続く（ケガの休養と、試合に出ている週の休養は数えない）
   if (rep.action === "rest" && !rep.forcedRest && !rep.games) p.life.restStreak++;
   else p.life.restStreak = 0;
-  if (p.life.restStreak >= T.restStreak) add("休養が続いている", T.restStreakPenalty);
-  if (rep.injury) add(`ケガ（${rep.injury.name}）`, T.injury);
-  if (trustBonus(p, cfg)) add("チームの太陽", trustBonus(p, cfg));
+  if (p.life.restStreak >= T.restStreak) add("休養が続いている", T.restStreakPenalty, "restStreak");
+  if (rep.injury) add(`ケガ（${rep.injury.name}）`, T.injury, "injury");
+  if (trustBonus(p, cfg)) add("チームの太陽", trustBonus(p, cfg), "sun");
   // 練習での評価：二軍・一軍ベンチの選手が、同じポジションのスタメンと互角以上の力を見せている
-  if (L && (p.life.status === "farm" || p.life.status === "bench") && !p.life.injury && (p.role === "p" ? matchesRivalPitcher(L, p, cfg) : matchesRival(L, p, cfg)).ok) add("練習での評価", T.ability);
+  if (L && (p.life.status === "farm" || p.life.status === "bench") && !p.life.injury && (p.role === "p" ? matchesRivalPitcher(L, p, cfg) : matchesRival(L, p, cfg)).ok) add("練習での評価", T.ability, "ability");
 
-  let delta = reasons.reduce((s, r) => s + r.value, 0);
+  const reasons = tagged.map(({ text, value }) => ({ text, value }));
+  let delta = tagged.reduce((s, r) => s + r.value, 0);
+
+  const mgrAdj = managerTrustAdjustment(p, tagged, rep, info, L, cfg);
+  if (mgrAdj.styleAdj !== 0) {
+    reasons.push({ text: `監督の方針（${mgrAdj.styleName}）`, value: mgrAdj.styleAdj });
+    delta = Math.round((delta + mgrAdj.styleAdj) * 10) / 10;
+  }
+  if (mgrAdj.appealActive && delta > 0) {
+    const extra = Math.round(delta * (mgrAdj.appealMul - 1) * 10) / 10;
+    if (extra > 0) {
+      reasons.push({ text: `新監督アピール期間（×${mgrAdj.appealMul}）`, value: extra });
+      delta = Math.round((delta + extra) * 10) / 10;
+    }
+  }
+
   if (delta > 0 && isCaptain(p)) {
     const mul = cfg.captain?.trustMul ?? 1.1;
     const extra = Math.round(delta * (mul - 1) * 10) / 10;
     if (extra > 0) {
       reasons.push({ text: `キャプテン（×${mul}）`, value: extra });
-      delta += extra;
+      delta = Math.round((delta + extra) * 10) / 10;
     }
   } else if (delta < 0) {
     const lossMul = itemTrustLossMul(p, cfg);
@@ -174,13 +193,13 @@ function pitchTrust(perf, weights, add, cfg) {
     const w = weights[lv] * (lv === "farm" && diff < 0 ? T.farmNegMul / T.farmMul : 1) * Math.min(1, l.out / P.fullOuts);
     const v = clamp(diff * P.perRun * w, -T.maxPerWeek, T.maxPerWeek);
     const label = { active: "一軍の投球", post: "ポストシーズンの投球", ex: "オープン戦の投球", farm: "二軍の投球" }[lv];
-    add(`${label}（${Math.floor(l.out / 3)}回${l.out % 3 ? `${l.out % 3}/3` : ""}・${l.r}失点）`, Math.round(v * 10) / 10);
+    add(`${label}（${Math.floor(l.out / 3)}回${l.out % 3 ? `${l.out % 3}/3` : ""}・${l.r}失点）`, Math.round(v * 10) / 10, "pitchPerf");
     if (lv === "farm" || lv === "ex") continue; // 勝ち星・セーブは一軍の試合だけ
-    if (l.w) add(`勝ち ${l.w}`, l.w * P.win);
-    if (l.l) add(`負け ${l.l}`, l.l * P.loss);
-    if (l.sv) add(`セーブ ${l.sv}`, l.sv * P.save);
-    if (l.hld) add(`ホールド ${l.hld}`, l.hld * P.hold);
-    if (l.bs) add(`リードを守れず ${l.bs}`, l.bs * P.blown);
+    if (l.w) add(`勝ち ${l.w}`, l.w * P.win, "pitchPerf");
+    if (l.l) add(`負け ${l.l}`, l.l * P.loss, "pitchPerf");
+    if (l.sv) add(`セーブ ${l.sv}`, l.sv * P.save, "pitchPerf");
+    if (l.hld) add(`ホールド ${l.hld}`, l.hld * P.hold, "pitchPerf");
+    if (l.bs) add(`リードを守れず ${l.bs}`, l.bs * P.blown, "pitchPerf");
   }
 }
 
@@ -212,7 +231,8 @@ export function matchesRival(L, p, cfg = CONFIG) {
   const lu = buildLineup(others, 0, cfg);
   const m = cfg.trust.abilityMargin;
   const atPos = lu.lineup.find((e) => e.pos === p.pos);
-  if (!atPos || positionValue(p, p.pos, cfg) >= positionValue(atPos.p, p.pos, cfg) - m) return { ok: true, pos: p.pos, rival: atPos ? atPos.p : null };
+  const posBonus = heroPosEvalBonus(p, p.pos, L?.year, cfg);
+  if (!atPos || positionValue(p, p.pos, cfg) + posBonus >= positionValue(atPos.p, p.pos, cfg) - m) return { ok: true, pos: p.pos, rival: atPos ? atPos.p : null };
   const dh = lu.lineup.find((e) => e.pos === DH);
   if (!dh || battingRating(p) >= battingRating(dh.p) - m) return { ok: true, pos: DH, rival: dh ? dh.p : null };
   return { ok: false, pos: p.pos, rival: atPos.p };
@@ -369,7 +389,8 @@ export function matchesRivalPitcher(L, p, cfg = CONFIG) {
   if (rot.length < R.rotation) rot = others.slice(0, R.rotation);
   const pen = others.filter((x) => !rot.includes(x)).sort((a, b) => pitchingRating(b) - pitchingRating(a));
   const rival = role === "sp" ? rot[rot.length - 1] : pen[Math.min(P.setupRank, pen.length) - 1];
-  return { ok: !rival || pitchingRating(p) >= pitchingRating(rival) - m, role, rival: rival || null };
+  const bonus = heroPosEvalBonus(p, role === "sp" ? "先発" : "中継ぎ", L?.year, cfg);
+  return { ok: !rival || pitchingRating(p) + bonus >= pitchingRating(rival) - m, role, rival: rival || null };
 }
 
 /** 投手の週末の起用の見直し（野手の reviewStatus と同じ形。失点の少なさで見る） */

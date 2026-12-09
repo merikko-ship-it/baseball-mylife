@@ -11,6 +11,8 @@ import { fitPitches } from "../league/pitches.js";
 import { matchesRival, matchesRivalPitcher, decidePitchRole, lineOps } from "./trust.js";
 import { addAbility } from "./abilities.js";
 import { addExp, addShard } from "./upgrade.js";
+import { managerOf, heroPosEvalBonus } from "../league/managers.js";
+import { familyName } from "../names.js";
 
 const isChasingStatus = (st) => st === "ikusei" || st === "farm" || st === "bench";
 const isDefendingStatus = (st) => st === "starter" || st === "core";
@@ -276,39 +278,41 @@ function rivalRecentText(L, rival, pb, cfg = CONFIG) {
   return line.pa > 0 ? f3(ops(line)) : "—";
 }
 
-function makeManagerView(kind, standing, p, pos, rival) {
+function makeManagerView(kind, standing, p, pos, rival, managerName = null) {
   const nm = rival.name;
   const isP = p.role === "p";
+  const prefix = managerName ? `${familyName(managerName)}監督` : "";
+  const quote = (s) => `${prefix}${s}`;
   if (kind === "chase") {
     if (standing === "ahead") {
-      return p.level === "farm"
+      return quote(p.level === "farm"
         ? `「力はもう一軍レベルだ。二軍で結果を出し続ければ呼ぶぞ」`
         : isP
           ? `「先発の力は${nm}と互角以上だ。ローテ入りも目の前だな」`
-          : `「${pos}のレギュラーは目の前だ。このままアピールを続けろ」`;
+          : `「${pos}のレギュラーは目の前だ。このままアピールを続けろ」`);
     }
     if (standing === "even") {
-      return isP
+      return quote(isP
         ? `「${nm}との差は紙一重だ。信頼と投球内容しだいで先発を任せる」`
-        : `「${nm}といい勝負をしている。もうひと押しで定位置をつかめるぞ」`;
+        : `「${nm}といい勝負をしている。もうひと押しで定位置をつかめるぞ」`);
     }
-    return isP
+    return quote(isP
       ? `「先発枠に入るには、まず${nm}に負けない力と結果を見せてくれ」`
-      : `「いまの${pos}は${nm}が一歩前だ。練習と打席で差を詰めてこい」`;
+      : `「いまの${pos}は${nm}が一歩前だ。練習と打席で差を詰めてこい」`);
   }
   if (standing === "ahead") {
-    return isP
+    return quote(isP
       ? `「ローテの座は安定している。ただ、${nm}も虎視眈々と狙っているぞ」`
-      : `「${pos}の定位置は譲らないな。${nm}の突き上げもいい刺激だ」`;
+      : `「${pos}の定位置は譲らないな。${nm}の突き上げもいい刺激だ」`);
   }
   if (standing === "even") {
-    return isP
+    return quote(isP
       ? `「${nm}が背後に迫っている。今週の登板しだいでは入れ替えもあるぞ」`
-      : `「${nm}が調子を上げている。油断すれば定位置が入れ替わるぞ」`;
+      : `「${nm}が調子を上げている。油断すれば定位置が入れ替わるぞ」`);
   }
-  return isP
+  return quote(isP
     ? `「最近の内容がよくない。${nm}にローテの枠を譲ることになりかねないぞ」`
-    : `「このままでは${nm}に定位置を奪われかねない。踏ん張りどころだ」`;
+    : `「このままでは${nm}に定位置を奪われかねない。踏ん張りどころだ」`);
 }
 
 /**
@@ -319,7 +323,8 @@ export function battleStanding(L, p, cfg = CONFIG, curWeek = null) {
   if (!target) return null;
   const { rival, kind, pos } = target;
   const isPitcher = p.role === "p";
-  const heroVal = Math.round(evalValue(p, pos, isPitcher, cfg) * 10) / 10;
+  const bonus = heroPosEvalBonus(p, isPitcher ? "先発" : pos, L?.year, cfg);
+  const heroVal = Math.round((evalValue(p, pos, isPitcher, cfg) + bonus) * 10) / 10;
   const rivalVal = Math.round(evalValue(rival, pos, isPitcher, cfg) * 10) / 10;
   const diff = Math.round((heroVal - rivalVal) * 10) / 10;
 
@@ -352,6 +357,7 @@ export function battleStanding(L, p, cfg = CONFIG, curWeek = null) {
   const standingLabel = standing === "ahead" ? "優勢" : standing === "even" ? "互角" : "劣勢";
   const pb = p.life.posBattle;
   const weeks = curWeek != null && pb?.since != null ? Math.max(1, absWeek(L.year, curWeek, cfg) - pb.since + 1) : 1;
+  const mgr = managerOf(L, p.teamId);
 
   return {
     rival,
@@ -367,7 +373,9 @@ export function battleStanding(L, p, cfg = CONFIG, curWeek = null) {
     rivalRecentText: rivalRecentText(L, rival, pb, cfg),
     standing,
     standingLabel,
-    viewText: makeManagerView(kind, standing, p, pos, rival),
+    managerName: mgr?.name || null,
+    managerStyle: mgr?.style || null,
+    viewText: makeManagerView(kind, standing, p, pos, rival, mgr?.name || null),
     weeks,
     showdownActive: !!(pb && pb.showdown),
   };

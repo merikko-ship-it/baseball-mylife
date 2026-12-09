@@ -22,8 +22,9 @@ import { matesCandidates } from "./hero/mates.js";
 import { initTrust, weeklyTrust, reviewStatus, recordWeek, blankLine, blankPitchLine, tallyPA, decidePitchRole } from "./hero/trust.js";
 import { ensureMentor, weeklyEvents, finishWinter, lastLesson } from "./hero/events.js";
 import { openContract, closeContract, contractStartWeek } from "./hero/contract.js";
-import { gameIssue, weeklyIssue, archiveSeason, milestonesCrossed, pitchMilestonesCrossed } from "./newspaper.js";
+import { gameIssue, weeklyIssue, archiveSeason, milestonesCrossed, pitchMilestonesCrossed, managerChangeIssue } from "./newspaper.js";
 import { addShard } from "./hero/upgrade.js";
+import { initManagers, ensureManagers, runPostseasonManagerChanges, expireManagerInterview } from "./league/managers.js";
 
 /** 節目の記録1つで栄光のかけら（小）。一覧はそのまま返す（フェーズ1） */
 function gloryForMilestones(p, list) {
@@ -69,6 +70,7 @@ export function newCareer(seed, heroOpts, cfg = CONFIG) {
   const p = createHero(L, rng, heroOpts, cfg);
   initTrust(p, cfg);
   ensureAllCaptains(L, cfg);
+  initManagers(L, cfg, seed);
   const G = { version: 1, seed: String(seed), rng, L, heroId: p.id, week: 0, ws: null, retired: false, log: [] };
   ensureMentor(G, cfg);
   ensureRivals(G, cfg);
@@ -343,6 +345,7 @@ export function weekPlan(G, cfg = CONFIG) {
 export function startWeek(G, choice, cfg = CONFIG) {
   if (G.ws) throw new Error("前の週が終わっていない");
   const p = heroOf(G);
+  ensureManagers(G.L, cfg, G.seed);
   ensureMentor(G, cfg);
   ensureRivals(G, cfg); // 古いセーブでもここで2人を作る
   ensurePosBattle(G.L, p, G.week, cfg);
@@ -541,6 +544,8 @@ function* gameGen(G, interactive, live, cfg) {
     ps: batPs ? batPs.g : 0,
     se: batS ? batS.e : 0,
     fe: batFs ? batFs.e : 0,
+    ssb: batS ? batS.sb : 0,
+    fsb: batFs ? batFs.sb : 0,
   };
 
   if (isIntl) {
@@ -674,6 +679,7 @@ function* gameGen(G, interactive, live, cfg) {
   }
   if (batLine) {
     batLine.e = (batS ? batS.e - before.se : 0) + (batFs ? batFs.e - before.fe : 0);
+    batLine.sb = (batS ? batS.sb - before.ssb : 0) + (batFs ? batFs.sb - before.fsb : 0);
     batLine.games = batAppeared;
   }
   if (pitLine) pitLine.games = pitAppeared;
@@ -864,7 +870,18 @@ export function finishWeek(G, cfg = CONFIG, opts = {}) {
   if (p.life.paperTrade) { summary.paperTrade = p.life.paperTrade; p.life.paperTrade = null; } // 週のあいだに移籍した
   if (p.life.paperPosBattle) { summary.paperPosBattle = p.life.paperPosBattle; p.life.paperPosBattle = null; }
   if (p.life.paperPosBattleVisit) { summary.paperPosBattleVisit = p.life.paperPosBattleVisit; p.life.paperPosBattleVisit = null; }
+  const mgrChangesRes = (info.phase.id === "postseason" && info.weekInPhase === info.phase.weeks - 1 && L.post && L.post.done)
+    ? runPostseasonManagerChanges(G, cfg)
+    : { changes: [], news: [], heroChanged: false };
+  if (mgrChangesRes.news.length) news.push(...mgrChangesRes.news);
+  if (mgrChangesRes.changes.length && !mgrChangesRes.heroChanged) {
+    managerChangeIssue(G, mgrChangesRes.changes, cfg);
+  }
   summary.issue = weeklyIssue(G, summary).id;
+  if (mgrChangesRes.changes.length && mgrChangesRes.heroChanged) {
+    const mgrIss = managerChangeIssue(G, mgrChangesRes.changes, cfg);
+    if (mgrIss) summary.issue = mgrIss.id;
+  }
   if (interview) {
     interview.weeklyIssueId = summary.issue;
     if (opts.autoInterview) {
@@ -974,7 +991,7 @@ function yearEnd(G, cfg) {
     seriesWinner: L.post ? L.post.champion : null,
     heroTitles: p.titles.filter((t) => t.year === L.year).map((t) => t.name),
     standings: L.history[0] && L.history[0].year === L.year ? L.history[0].standings : null,
-    news: [...closeContract(p), ...expireMountainCampOffer(p), ...expireEncounterPending(p, cfg), ...finishWinter(p, cfg), ...nextPitchRole(p, cfg)], // 契約更改の締めと、ウインターリーグの成果（衰えより先に）
+    news: [...closeContract(p), ...expireManagerInterview(G, cfg), ...expireMountainCampOffer(p), ...expireEncounterPending(p, cfg), ...finishWinter(p, cfg), ...nextPitchRole(p, cfg)], // 契約更改の締めと、ウインターリーグの成果（衰えより先に）
     decline: heroYearEnd(p, G.rng, cfg, L.year),
     retire, seasonAge, posting,
   };
@@ -991,6 +1008,10 @@ function yearEnd(G, cfg) {
   archiveSeason(G); // 新聞は節目の号だけ残す
   out.news.push(...rivalsYearEnd(G, cfg));
   out.leagueNews = offseason(L, G.rng, cfg); // 主人公の立場（一軍か二軍か）は次の年に持ち越す
+  if (savedMentor && !L.players[savedMentor.id]) {
+    p.life.pastMentorIds = p.life.pastMentorIds || [];
+    if (!p.life.pastMentorIds.includes(savedMentor.id)) p.life.pastMentorIds.push(savedMentor.id);
+  }
   out.news.push(...rivalsAfterOff(G));
   syncPosBattleAfterOffseason(G, cfg);
   out.news.push(...lastLesson(G, savedMentor, G.rng, cfg));

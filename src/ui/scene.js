@@ -6,6 +6,7 @@ import { lookOf, normalizeLook } from "../core/look.js";
 import { presidentOf } from "../core/hero/president.js";
 import { getEncounterDef } from "../core/encounters/index.js";
 import { resolveEncounterProfile } from "../core/hero/encounters.js";
+import { managerFaceSeed } from "../core/league/managers.js";
 import { sceneSvg, poseSvg } from "./svg/index.js";
 import { teamArt, toSvgLook, expressionOf, renderMascotSvg } from "./svgBridge.js";
 import { avatarSvg, numberOf } from "./avatar.js";
@@ -675,10 +676,14 @@ export function pickWeekScene(G, s, p) {
   }
 
   // 8. 監督・コーチのできごと
-  const mgrIdx = findIdx((n) => n.type === "goal" || n.type === "goalMiss" || n.type === "coach" || (n.type === "dilemma" && String(n.text || "").includes("監督")));
+  const mgrIdx = findIdx((n) => n.type === "goal" || n.type === "goalMiss" || n.type === "coach" || n.type === "manager" || (n.type === "dilemma" && String(n.text || "").includes("監督")));
   if (mgrIdx >= 0) {
     const n = news[mgrIdx];
     const isCoach = n.type === "coach";
+    const mTeam = n.teamId ?? p.teamId;
+    const mOpts = n.type === "manager" && n.managerName
+      ? { teamId: mTeam, seed: managerFaceSeed({ name: n.managerName, since: n.managerSince }, mTeam), ...(n.managerAge ? { age: n.managerAge } : {}), expression: "normal" }
+      : { teamId: p.teamId, expression: n.type === "goalMiss" ? "serious" : isCoach ? "normal" : "smile" };
     return {
       target: "news",
       newsIndex: mgrIdx,
@@ -686,12 +691,12 @@ export function pickWeekScene(G, s, p) {
       sceneOpts: {
         sceneId: "managerRoom",
         time,
-        teamId: p.teamId,
+        teamId: mTeam,
         people: [
           {
             pos: "left",
             kind: isCoach ? "coach" : "manager",
-            opts: { teamId: p.teamId, expression: n.type === "goalMiss" ? "serious" : isCoach ? "normal" : "smile" },
+            opts: mOpts,
           },
           { pos: "right", kind: "hero", player: p, opts: { condition: p.life?.condition ?? 2 } },
         ],
@@ -1121,18 +1126,35 @@ export function paperArtSceneOpts(issue, hero, opts = {}) {
   }
 
   if (sceneId === "managerRoom") {
+    const mSeed = art.managerName ? managerFaceSeed({ name: art.managerName, since: art.managerSince }, teamId) : undefined;
+    const mBase = { teamId, ...(mSeed ? { seed: mSeed } : {}), ...(art.managerAge ? { age: art.managerAge } : {}) };
     if (art.poseId === "captain") {
       return {
         ...base,
-        people: [{ pos: "left", kind: "manager", opts: { teamId, expression: "smile" } }],
+        people: [{ pos: "left", kind: "manager", opts: { ...mBase, expression: "smile" } }],
         pose: { poseId: "captain", hero: heroForTeam, teamId, expression: art.expr || "smile", injured: false, pos: "right" },
+      };
+    }
+    if (art.actor === "otherManager") {
+      return {
+        ...base,
+        people: [{ pos: "center", kind: "manager", opts: { ...mBase, expression: "normal" } }],
+      };
+    }
+    if (art.actor === "newManager") {
+      return {
+        ...base,
+        people: [
+          { pos: "left", kind: "manager", opts: { ...mBase, expression: "normal" } },
+          { pos: "right", kind: "hero", player: heroForTeam, opts: { condition: 3, injured: false } },
+        ],
       };
     }
     const isSad = art.actor === "managerSad";
     return {
       ...base,
       people: [
-        { pos: "left", kind: "manager", opts: { teamId, expression: isSad ? "serious" : "smile" } },
+        { pos: "left", kind: "manager", opts: { ...mBase, expression: isSad ? "serious" : "smile" } },
         { pos: "right", kind: "hero", player: heroForTeam, opts: { condition: isSad ? 1 : 3, injured: false } },
       ],
     };

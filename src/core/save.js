@@ -19,6 +19,7 @@ import { absWeekOf } from "./hero/items.js";
 import { ensureRecords, ensureHeroRecordState } from "./league/records.js";
 import { ensurePosBattle } from "./hero/posBattle.js";
 import { ensureAchievements, backfillAchievements } from "./hero/achievements.js";
+import { ensureManagers } from "./league/managers.js";
 
 export const SAVE_VERSION = 1;
 const EXPORT_PREFIX = "YML1."; // 書き出した文字列の頭につける目印
@@ -95,6 +96,9 @@ function remapCalendarFields(o, cfg = CONFIG) {
   }
   if (life.encounterPending && typeof life.encounterPending.week === "number") {
     life.encounterPending.week = mapW(life.encounterPending.week);
+  }
+  if (life.managerInterview && typeof life.managerInterview.week === "number") {
+    life.managerInterview.week = mapW(life.managerInterview.week);
   }
   if (life.posBattle && typeof life.posBattle === "object") {
     const pb = life.posBattle;
@@ -223,6 +227,8 @@ function migrate(o) {
   }
   // 第2弾 2f T-029：古いセーブでも全12球団に1人ずつキャプテンを補完（rng は消費しない）
   if (o.L && Array.isArray(o.L.teams)) ensureAllCaptains(o.L, CONFIG);
+  // T-055：古いセーブに全12球団の監督を補完（since はその年、rng 非消費）
+  if (o.L && Array.isArray(o.L.teams)) ensureManagers(o.L, CONFIG, o.seed);
   // 第2弾 2f T-032：国際大会の履歴を補完
   if (o.L && !Array.isArray(o.L.intlHistory)) o.L.intlHistory = [];
   // T-051：古いセーブにリーグ記録の本を補完（rng は消費しない）

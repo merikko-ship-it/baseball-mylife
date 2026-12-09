@@ -467,6 +467,8 @@ export const CONFIG = {
     campPractice: 1, // キャンプで練習した週（アピール）
     campRest: -1, // キャンプで休んだ週
     clutch: 2, // チャンスでの一打（7回以降、2点差以内で打点のつく安打）
+    steal: 0.5, // 盗塁1つごと
+    goodDefense: 0.5, // 好守・無失策の活躍
     error: -1, // 失策1つごと
     restStreak: 2, restStreakPenalty: -2, // 休養がこの週数続くと下がる（ケガの休養は除く）
     injury: -5, // ケガをした週
@@ -2153,6 +2155,79 @@ export const CONFIG = {
       record:   { kind: "rainbow", size: "s", count: 1 }, // 画面表示は「万能のかけら」
       life:     { kind: "town",    size: "s", count: 1 },
       story:    { kind: "bond",    size: "s", count: 1 },
+    },
+  },
+
+  // 監督と、監督の交代（T-055）
+  managers: {
+    styleOrder: ["youth", "veteran", "offense", "defense", "pitching", "practice"],
+    styles: {
+      youth: {
+        id: "youth",
+        name: "若手重視",
+        desc: "25歳以下の伸びしろに期待する（25歳以下の信頼度増 ×1.3・30歳以上 ×0.85）",
+        greeting: "若い力にどんどんチャンスをやる。ベテランも結果で示してくれ。",
+        youngMaxAge: 25,
+        youngUpMul: 1.3,
+        vetMinAge: 30,
+        vetUpMul: 0.85,
+      },
+      veteran: {
+        id: "veteran",
+        name: "実績重視",
+        desc: "一軍の主力・スタメンへの信頼が厚い（主力・スタメンの低下 ×0.7・二軍や控えの上昇 ×0.85）",
+        greeting: "これまでチームを支えてきた実績を重んじる。控えは一軍の壁を越えてみせろ。",
+        coreDownMul: 0.7,
+        subUpMul: 0.85,
+      },
+      offense: {
+        id: "offense",
+        name: "打撃重視",
+        desc: "打線の破壊力を最優先に評価する（打撃OPSの分 ×1.25・失策の低下 ×1.5）",
+        greeting: "打ち勝つ野球を目指す。打席での結果と、守りのミスには厳しく見るぞ。",
+        batOpsMul: 1.25,
+        errorMul: 1.5,
+      },
+      defense: {
+        id: "defense",
+        name: "守備・走塁重視",
+        desc: "堅実な守備と足を評価する（特守・好守・盗塁の分 ×1.4・打撃/投球成績の分 ×0.9）",
+        greeting: "守り勝つ野球が基本だ。細かい走塁と堅い守備を疎かにするなよ。",
+        defRunMul: 1.4,
+        perfMul: 0.9,
+      },
+      pitching: {
+        id: "pitching",
+        name: "投手重視",
+        desc: "投手陣の働きを細かく見ている（投手の成績の分 ×1.25）",
+        greeting: "勝負はピッチャーからだ。マウンドでの一球一球を誰よりもしっかり見ている。",
+        pitchPerfMul: 1.25,
+      },
+      practice: {
+        id: "practice",
+        name: "練習の虫",
+        desc: "練習熱心な選手を好む（特打/特守・キャンプ練習 ×1.5・休養続きの低下 ×1.5）",
+        greeting: "グラウンドで汗を流した分だけ裏切らない。練習への姿勢は必ず見ているぞ。",
+        practiceMul: 1.5,
+        restPenaltyMul: 1.5,
+      },
+    },
+    ageRange: [45, 62],
+    changeChance: {
+      last: 0.6,
+      fifth: 0.25,
+      fourth: 0,
+      tenureMinYears: 6,
+      tenureChance: 0.15,
+    },
+    formerPlayerChance: 0.3,
+    formerPlayerBondTrust: 10,
+    trustPullCenter: 50,
+    trustPullKeepRate: 0.5,
+    appealMul: 1.5,
+    interview: {
+      anywhereTrust: 3,
+      posEvalBonus: 2,
     },
   },
 };

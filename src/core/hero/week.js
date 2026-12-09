@@ -190,7 +190,7 @@ export function practiceWeek(p, rng, o, cfg = CONFIG) {
   const mode = resolveMode(o, a, cfg);
   const extra = isPractice(a) && mode === "hard";
   const rep = {
-    week: o.week, phase: info.phase.name, action: a.id, mode: isPractice(a) ? mode : null, extra, forcedRest: wasInjured,
+    week: o.week, phase: info.phase.name, action: a.id, target: o.target || null, mode: isPractice(a) ? mode : null, extra, forcedRest: wasInjured,
     practiced: false, great: false, insight: false, mate: null, taught: null, gains: {}, gainFrac: {}, cost: 0,
     fatigueBefore: life.fatigue, conditionBefore: life.condition, motivationBefore: life.motivation,
     mentorBefore: life.mentor ? { id: life.mentor.id, affinity: life.mentor.affinity } : null, // 先輩との親密度の変化を週のまとめに出す

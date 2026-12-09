@@ -1,6 +1,6 @@
 # T-055 監督と、監督の交代
 
-- 状態：未着手
+- 状態：完了報告あり
 - 計画の項目：「すでに作ると決めたもの」の「監督の交代」（docs/brainstorm/gemini-prompt.md）。中身は Claude が決めた（2026-12-10）
 - 担当：Antigravity
 - 前提：T-054 確認済み
@@ -46,12 +46,25 @@
 - 終わったら完了報告を書いてコミット（push しない）
 
 ## 完成の条件（確かめ方）
-- [ ] `npm test` がすべて通る
-- [ ] `npm run sim`：.240／3.800／69.502（変わらない）
-- [ ] `npm run check` が落ちない
+- [x] `npm test` がすべて通る
+- [x] `npm run sim`：.240／3.800／69.502（変わらない）
+- [x] `npm run check` が落ちない
 
 ---
 
 ## 完了報告（Antigravity が書く）
+- **変えたファイル**：
+  - 新規：`src/core/league/managers.js`、`src/ui/screens/manager.js`、`tests/managers.test.js`
+  - 変更：`src/core/config.js`、`src/core/league/season.js`、`src/core/hero/week.js`、`src/core/hero/trust.js`、`src/core/hero/posBattle.js`、`src/core/hero/dilemmas.js`、`src/core/hero/achievements.js`、`src/core/newspaper.js`、`src/core/career.js`、`src/core/save.js`、`src/core/batch.js`、`src/ui/screens/home.js`、`src/ui/screens/teamRoster.js`、`src/ui/screens/posBattle.js`、`src/ui/format.js`、`src/ui/scene.js`、`index.html`、`tests/all.js`、`tests/achievements.test.js`、`docs/tasks/T-055-manager-change.md`
+- **確かめたこと**：
+  - `node scripts/preload.js` 実行済み（`index.html` の modulepreload 更新）
+  - `npm test`：448 件成功 / 0 件失敗（`tests/managers.test.js` 6件追加・`tests/achievements.test.js` の総数47へ更新・`modulepreload` チェック含む）
+  - `npm run sim`：打率 `.240`／1試合の得点 `3.800`／チーム盗塁 `69.502`（不変）
+  - `npm run check`：18人×20年（15,300週）完走・圧縮セーブ最大 148KB・エラー/NaN なし（既存の `rivals.js` 起因「球団の人数 野手31/投手30」警告30件のみ）
+  - 375px：未確認
+- **確認したいこと**：
+  - 4位の交代確率：カードに「最下位：60%／5位：25%／Aクラス：在任6年目から毎年15%」とあるため、4位は交代確率 `0%`（`CONFIG.managers.changeChance.fourth: 0`）としています。4位にも在任年数や別確率を付ける場合は config の値だけで変更できます。
+  - 「守備・走塁重視」と好守・盗塁：特守（野手で守備/肩/走力を指定した特打・特守）、盗塁（`l.sb`）、好守（`l.goodField`、または一軍非DHで4試合以上・0失策・守備力70以上）に `×1.4` を掛ける形にしています。
+  - 375px の実画面レイアウト（球団タブの監督行、ホーム「やること」ボタン、新監督面談小窓、T-052 見立て小窓、新聞紙面）に崩れがないかのご確認をお願いします。
 
 ## 確認（Claude が書く）
