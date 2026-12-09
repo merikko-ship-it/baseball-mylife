@@ -10,6 +10,7 @@ import { addToHall, loadHall } from "../storage.js";
 import { careerMilestones } from "../svgBridge.js";
 import { personFace } from "../people.js";
 import { sceneView, talk } from "../scene.js";
+import { buildHallAlbum } from "../../core/hero/album.js";
 
 const DECOYS = ["ヒットメーカー", "長距離砲", "韋駄天", "名手", "いぶし銀", "大黒柱", "新星", "努力の人", "職人", "スター"];
 const DECOYS_P = ["大エース", "守護神", "剛腕", "精密機械", "鉄腕", "ブルペンの柱", "新星", "努力の人", "職人", "スター"];
@@ -59,6 +60,7 @@ export function retireScreen(app, params) {
     key: `${G.seed}-${r.name}`, name: r.name, teamId: r.teamId, team: team(r.teamId), pos: r.pos, age: r.age, years: r.years, honor: r.honor,
     line: careerLine(r),
     titles: Object.entries(r.titles).map(([k, v]) => (v > 1 ? `${k}${v}回` : k)).slice(0, 6),
+    album: buildHallAlbum(p, CONFIG),
     date: Date.now(),
   });
   const view = params.view || "career";
@@ -179,7 +181,13 @@ export function retireScreen(app, params) {
   return {
     title: "引退",
     sub: `${r.year}年目のオフ`,
-    body: [tabs, ...body, h("div", { class: "sticky-cta" }, button("殿堂に入って、次の人生へ", () => app.toTitle()))],
+    body: [
+      tabs,
+      ...body,
+      h("div", { class: "sticky-cta" },
+        button("📷 アルバムをもう一度見る", () => app.go("album", { mode: "retire", page: 0 }), "btn secondary", { style: "margin-bottom:8px" }),
+        button("殿堂に入って、次の人生へ", () => app.toTitle())),
+    ],
   };
 }
 
@@ -195,6 +203,10 @@ export function hallScreen(app) {
     x.titles.length
       ? h("div", { class: "title-badges compact", style: "margin-top:4px" }, x.titles.map((t) =>
         h("span", { class: "title-badge muted small" }, titleIcon(t, 16, { teamId: x.teamId }), h("span", {}, t))))
+      : null,
+    Array.isArray(x.album) && x.album.length
+      ? h("div", { style: "margin-top:6px" },
+        button(`📷 アルバム（${x.album.length}件）`, () => app.go("album", { mode: "hall", hallKey: x.key, backPage: page }), "btn small secondary hall-album-btn"))
       : null));
   const body = list.length ? rows : [card(null, h("p", { class: "muted" }, "まだ誰もいません。引退した選手がここに残ります。"))];
   if (pages > 1) body.push(h("div", { class: "btn-row" },

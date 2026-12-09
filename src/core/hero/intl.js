@@ -11,6 +11,8 @@ import { gameIter } from "../league/game.js";
 import { blankLine, blankPitchLine, decidePitchRole } from "./trust.js";
 import { addFans } from "./life.js";
 import { giveKeyItem } from "./items.js";
+import { addAlbum } from "./album.js";
+import { familyName } from "../names.js";
 
 const PLACEMENT_LABELS = {
   champion: "優勝",
@@ -634,6 +636,15 @@ export function finalizeIntlTournament(G, intl, cfg = CONFIG) {
     if (placement === "champion") {
       const medalNews = giveKeyItem(G, "intlMedal", { year: intl.year, week: G.week ?? null, from: "国際大会優勝" }, cfg);
       if (medalNews) news.push(medalNews);
+      addAlbum(p, {
+        year: intl.year,
+        age: p.age,
+        week: G.week ?? 8,
+        kind: "intlChamp",
+        title: `${familyName(p.name)}、日本代表で世界一！`,
+        text: `${intl.year}年目の国際大会で世界の頂点に立ち、金メダルを手にした。`,
+        scene: "intlCeremony",
+      }, cfg);
     }
   } else {
     news.push({

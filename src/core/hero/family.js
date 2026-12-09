@@ -8,6 +8,7 @@ import { familyName } from "../names.js";
 import { childStageOf } from "../look.js";
 import { addFans, addImage } from "./life.js";
 import { addShard } from "./upgrade.js";
+import { addAlbum } from "./album.js";
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const LV = (cfg) => cfg.life.love;
@@ -81,6 +82,14 @@ export function weeklyFamily(G, rep, rng, cfg = CONFIG) {
               ? `${k.name}から手作りのお守りをもらった！ ${giftWeeks}週のあいだ、経験点が${mul}倍`
               : `${k.name}から「ケガしないでね」とお守りをもらった！ ${giftWeeks}週のあいだ、経験点が${mul}倍`;
         news.push({ type: "family", childGift: true, text: giftText });
+        addAlbum(p, {
+          year: L.year,
+          age: p.age,
+          week: G.week,
+          kind: "childCharm",
+          title: `${k.name}からもらった大切なお守り`,
+          text: `${L.year}年の春、${k.name}からの贈り物を胸にグラウンドへ向かった。`,
+        }, cfg);
       }
     }
     const since = life.lastBirthWeek == null ? Infinity : (L.year * 100 + G.week) - life.lastBirthWeek;
@@ -90,6 +99,15 @@ export function weeklyFamily(G, rep, rng, cfg = CONFIG) {
       life.lastBirthWeek = L.year * 100 + G.week; // 年をまたぐ比べ方は粗くてよい（40週あける目安）
       motivate(p, F.childMotivation, cfg);
       addFans(p, F.childFans, cfg);
+      const ord = ["第一子", "第二子", "第三子"][kids.length - 1] || "子ども";
+      addAlbum(p, {
+        year: L.year,
+        age: p.age,
+        week: G.week,
+        kind: "childBirth",
+        title: `${ord}・${name}が誕生！`,
+        text: `新しい家族を迎え、親としての責任と喜びが胸に広がった。`,
+      }, cfg);
       news.push({ type: "family", text: `${["第一子", "第二子", "第三子"][kids.length - 1]}の${name}が生まれた！ ${p.gender === "female" ? "母親" : "父親"}としての自覚がわいてきた` });
     } else if ((info.games === "postseason" || info.games === "allStar") && !life.familyCheered?.[`${L.year}-${info.games}`]) {
       life.familyCheered = { ...(life.familyCheered || {}), [`${L.year}-${info.games}`]: true };
@@ -297,6 +315,16 @@ export function holdWedding(G, weddingId, cfg = CONFIG) {
   const lines = [`${w.name}を挙げ、${x.name}さんと結婚した！`];
   if (w.id === "grand") lines.push("豪華な式はニュースでも大きく取り上げられた");
   if (life.home === "dorm") { life.home = "mansion"; lines.push("寮を出て、ふたりでマンションに住むことにした"); }
+  const chapelVar = w.id === "small" ? "plain" : w.id === "grand" ? "gorgeous" : "normal";
+  addAlbum(p, {
+    year: G.L.year,
+    age: p.age,
+    week: G.week ?? 44,
+    kind: "married",
+    title: `${familyName(p.name)}、${x.name}さんと結婚！`,
+    text: `${w.name}を挙げ、生涯のパートナーと新たな一歩を踏み出した。`,
+    scene: `chapel:${chapelVar}`,
+  }, cfg);
   return lines.join("\n");
 }
 

@@ -9,6 +9,8 @@ import { ensureLife } from "./life.js";
 import { ensurePhase3 } from "./hobbyCraftLab.js";
 import { ensureOuting } from "./outing.js";
 import { lookFromSeed, normalizeLook } from "../look.js";
+import { familyName } from "../names.js";
+import { addAlbum } from "./album.js";
 
 /** 区分の一覧（画面で選ぶ用） */
 /** 年齢で中身が変わる区分（育成の高卒・大卒・社会人）の、その年齢の値 */
@@ -107,11 +109,20 @@ export function createHero(L, rng, o, cfg = CONFIG) {
     cues: {}, // 特殊能力のきっかけ
     injuries: 0,
     achievements: {},
+    album: [],
   };
   ensureLife(p, cfg);
   const p3Rng = Rng.fromSeed(`p3-${p.id}`);
   ensurePhase3(p, cfg, () => p3Rng.next());
   ensureOuting(p);
+  addAlbum(p, {
+    year: L.year,
+    age: p.age,
+    week: 0,
+    kind: "draft",
+    title: `${familyName(p.name)}、${cfg.teams[teamId].nickname}に入団！`,
+    text: `${dc.name}でプロの世界へ。背番号${p.number}を背負って一歩を踏み出した。`,
+  }, cfg);
   return p;
 }
 

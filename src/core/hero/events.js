@@ -10,6 +10,8 @@ import { breakWall, highValueMul } from "./slot.js";
 import { heroKeys, abilityLabel, addAbility, learnPitch, learnablePitches, forteGrowthMul } from "./abilities.js";
 import { grantLegendNote } from "./mountainCamp.js";
 import { addShard } from "./upgrade.js";
+import { addAlbum } from "./album.js";
+import { familyName } from "../names.js";
 
 const abilityName = (k, cfg) => abilityLabel(k, cfg);
 const room = (p, k, cfg = CONFIG) => Math.max(0, cfg.ability.max - p.ab[k]); // 最大値（100）までの残り
@@ -208,7 +210,16 @@ export function weeklyEvents(G, rep, perf, info, rng, cfg = CONFIG) {
     if (clutch > 0 || lessonThisWeek || rng.chance(A.fallbackChance)) {
       awakening = awaken(p, rng, cfg);
       const hasExp = awakening.some((c) => c.exp && Object.keys(c.exp).length > 0);
-      news.push({ type: "awaken", text: `覚醒！ ${awakening.map((c) => (c.pitch ? `新球種「${c.pitch}」` : `${c.name} ${Math.floor(c.before)}→${Math.floor(c.after)}`)).join("、")}${hasExp ? "（経験点も獲得）" : ""}` });
+      const awText = awakening.map((c) => (c.pitch ? `新球種「${c.pitch}」` : `${c.name} ${Math.floor(c.before)}→${Math.floor(c.after)}`)).join("、");
+      addAlbum(p, {
+        year: L.year,
+        age: p.age,
+        week: G.week,
+        kind: "awaken",
+        title: `${familyName(p.name)}、秘めた力が覚醒！`,
+        text: `${awText}と、一気に壁を突き破る手ごたえをつかんだ。`,
+      }, cfg);
+      news.push({ type: "awaken", text: `覚醒！ ${awText}${hasExp ? "（経験点も獲得）" : ""}` });
     }
   }
 

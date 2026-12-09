@@ -805,7 +805,7 @@ export function yearEndScreen(app) {
       h("h2", {}, "🧢 引退を勧められた"),
       h("p", { class: "small" }, `${y.seasonAge}歳。${y.retire.reason}。現役を続けるか、ここでユニフォームを脱ぐか。`),
       h("div", { class: "btn-row" },
-        button("引退する", () => { chooseRetire(G, "自ら引退を決めた", y.seasonAge); app.save().then(() => app.go("retire")); }, "btn small secondary"),
+        button("引退する", () => { chooseRetire(G, "自ら引退を決めた", y.seasonAge); app.save().then(() => app.go("album", { mode: "retire", page: 0 })); }, "btn small secondary"),
         button("現役を続ける", () => { y.retire = null; app.refresh(); }, "btn small"))));
   } else if (y.posting && !heroOf(G).life.postingAsked) {
     const pres = presidentOf(p.teamId);
@@ -898,7 +898,7 @@ export function yearEndScreen(app) {
 
   const offerOpen = y.retire && y.retire.type === "offer" && !G.retired;
   body.push(h("div", { class: "sticky-cta" }, G.retired
-    ? button("引退へ", () => { app.S.flow = null; app.go("retire"); })
+    ? button("📷 アルバムをめくる", () => { app.S.flow = null; app.go("album", { mode: "retire", page: 0 }); })
     : button(`${G.L.year}年目へ（${p.age}歳）`, () => { app.S.flow = null; app.go("home"); }, "btn", { disabled: !!offerOpen })));
   return { title: "シーズン終了", sub: `${y.year}年目`, body };
 }

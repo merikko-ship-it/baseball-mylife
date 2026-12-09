@@ -5,6 +5,8 @@ import { seasonDays } from "../league/schedule.js";
 import { addShard } from "./upgrade.js";
 import { hasKeyItem } from "./items.js";
 import { interviewCharacter } from "./interview.js";
+import { addAlbum } from "./album.js";
+import { familyName } from "../names.js";
 
 export const ACHIEVEMENT_CATS = [
   { id: "baseball", icon: "⚾", name: "野球" },
@@ -570,6 +572,16 @@ export function checkAchievements(G, cfg = CONFIG, opts = {}) {
         rewardText: reward.label,
         text: `実績「${def.name}」を達成！（${reward.label}）`,
       });
+    }
+    if (!legacy && def.hidden) {
+      addAlbum(p, {
+        year,
+        age: p.age,
+        week,
+        kind: "hiddenAch",
+        title: `${familyName(p.name)}、「${def.name}」を達成！`,
+        text: def.desc || `特別な条件を満たし、「${def.name}」の足跡を刻んだ。`,
+      }, cfg);
     }
     unlocked.push({ def, record, reward });
   }

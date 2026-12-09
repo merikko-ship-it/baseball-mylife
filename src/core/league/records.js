@@ -7,6 +7,8 @@ import { avg, era, f3, batStatsOf, pitStatsOf } from "./stats.js";
 import { seasonDays } from "./schedule.js";
 import { addFans, fansText } from "../hero/life.js";
 import { giveKeyItem } from "../hero/items.js";
+import { addAlbum } from "../hero/album.js";
+import { familyName } from "../names.js";
 
 export const RECORD_DEFS = [
   // シーズン記録（打者）
@@ -574,6 +576,15 @@ export function weeklyHeroRecords(G, cfg = CONFIG, opts = {}) {
 
     const ballNews = giveKeyItem(G, "recordBall", { from: `${b.name} ${valText}` }, cfg);
     if (ballNews) news.push(ballNews);
+
+    addAlbum(p, {
+      year: L.year,
+      age: p.age,
+      week: G.week ?? 30,
+      kind: "recordBreak",
+      title: `${familyName(p.name)}、${b.name}の新記録！`,
+      text: `${b.name}で${valText}を達成し、リーグ記録を塗りかえた。`,
+    }, cfg);
 
     news.push({
       type: "record",

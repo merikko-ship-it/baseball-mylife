@@ -60,7 +60,7 @@ export function interviewScreen(app) {
       if (st.submitting) return;
       st.submitting = true;
       st.q2 = choice;
-      const res = answerInterview(p, { interview: iv, q1: st.q1, q2: choice });
+      const res = answerInterview(p, { interview: iv, q1: st.q1, q2: choice, year: s.year, week: s.week });
       if (res.quote) attachInterviewQuote(G, iv, res.quote);
       if (res.trustDelta) {
         s.trust.delta += res.trustDelta;

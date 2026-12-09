@@ -9,6 +9,8 @@ import { absWeekOf } from "./items.js";
 import { addExp } from "./upgrade.js";
 import { addAbility, abilityLabel } from "./abilities.js";
 import { injuryTreatmentIssue } from "../newspaper.js";
+import { addAlbum } from "./album.js";
+import { familyName } from "../names.js";
 
 function unwrapHero(GOrP) {
   if (GOrP && GOrP.L && GOrP.L.players) {
@@ -297,6 +299,14 @@ export function onInjuryHealed(p, inj, meta = {}, cfg = CONFIG) {
     const E = cfg.injuryTreatment.early;
     const riskUntilWeek = curAbs + E.riskWeeks;
     p.life.injuryRiskUntilWeek = riskUntilWeek;
+    addAlbum(p, {
+      year,
+      age: p.age,
+      week,
+      kind: "injuryReturn",
+      title: `${familyName(p.name)}、痛みをおして早期復帰！`,
+      text: `${inj.name}からいち早く戦列に戻り、チームの勝利のためにグラウンドへ立った。`,
+    }, cfg);
     return {
       plan: "early",
       riskUntilWeek,
@@ -323,6 +333,14 @@ export function onInjuryHealed(p, inj, meta = {}, cfg = CONFIG) {
       }
     }
     p.life.surgeryReturnYear = year;
+    addAlbum(p, {
+      year,
+      age: p.age,
+      week,
+      kind: "injuryReturn",
+      title: `${familyName(p.name)}、手術とリハビリを経て復帰！`,
+      text: `${inj.name}の手術を乗り越え、万全を目指して再びグラウンドへ戻ってきた。`,
+    }, cfg);
     return {
       plan: "surgery",
       restored,

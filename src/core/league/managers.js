@@ -5,6 +5,8 @@ import { Rng } from "../rng.js";
 import { randomName } from "./names.js";
 import { clamp } from "./player.js";
 import { DH } from "./lineup.js";
+import { familyName } from "../names.js";
+import { addAlbum } from "../hero/album.js";
 
 export const MANAGER_STYLE_IDS = ["youth", "veteran", "offense", "defense", "pitching", "practice"];
 
@@ -277,6 +279,14 @@ export function applyHeroManagerChange(G, change, cfg = CONFIG) {
 
   const teamShort = cfg?.teams?.[p.teamId]?.nickname || "";
   const bondMsg = bondBonus > 0 ? `（知り合いの元選手で信頼度 +${bondBonus}）` : "";
+  addAlbum(p, {
+    year: L.year || 1,
+    age: p.age,
+    week: G.week ?? 42,
+    kind: "newManager",
+    title: `${teamShort}に${familyName(nextMgr.name)}新監督が就任`,
+    text: `${styleDef.name}を掲げる新指揮官のもとで、新たなアピールが始まった。`,
+  }, cfg);
   return [{
     type: "manager",
     teamId: p.teamId,

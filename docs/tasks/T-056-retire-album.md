@@ -1,6 +1,6 @@
 # T-056 思い出のアルバム（引退のときにめくる）
 
-- 状態：未着手
+- 状態：完了報告あり
 - 計画の項目：「すでに作ると決めたもの」の「引退時のアルバム」（docs/brainstorm/gemini-prompt.md）。中身は Claude が決めた（2026-12-10）
 - 担当：Antigravity
 - 前提：T-055 確認済み
@@ -39,12 +39,24 @@
 - 終わったら完了報告を書いてコミット（push しない）
 
 ## 完成の条件（確かめ方）
-- [ ] `npm test` がすべて通る
-- [ ] `npm run sim`：.240／3.800／69.502（変わらない）
-- [ ] `npm run check` が落ちない・圧縮セーブ最大 158KB 以内
+- [x] `npm test` がすべて通る
+- [x] `npm run sim`：.240／3.800／69.502（変わらない）
+- [x] `npm run check` が落ちない・圧縮セーブ最大 158KB 以内
 
 ---
 
 ## 完了報告（Antigravity が書く）
+- **変えたファイル**：
+  - 新規：`src/core/hero/album.js`、`src/ui/screens/album.js`、`tests/album.test.js`
+  - 変更：`src/core/config.js`、`src/core/hero/create.js`、`src/core/career.js`、`src/core/hero/intl.js`、`src/core/league/records.js`、`src/core/hero/posBattle.js`、`src/core/hero/interview.js`、`src/core/hero/injuryTreatment.js`、`src/core/league/managers.js`、`src/core/hero/family.js`、`src/core/hero/dilemmas.js`、`src/core/hero/life.js`、`src/core/hero/events.js`、`src/core/hero/mountainCamp.js`、`src/core/hero/achievements.js`、`src/core/save.js`、`src/ui/app.js`、`src/ui/screens/interview.js`、`src/ui/screens/money.js`、`src/ui/screens/week.js`、`src/ui/screens/retire.js`、`src/ui/screens/tabs.js`、`css/style.css`、`index.html`、`tests/all.js`、`docs/tasks/T-056-retire-album.md`
+- **確かめたこと**：
+  - `node scripts/preload.js` 実行済み（`index.html` の modulepreload 更新）
+  - `npm test`：455 件成功 / 0 件失敗（`tests/album.test.js` 7件追加・`modulepreload` チェック含む）
+  - `npm run sim`：打率 `.240`／1試合の得点 `3.800`／チーム盗塁 `69.502`（不変）
+  - `npm run check`：18人×20年（15,300週）完走・圧縮セーブ最大 150KB（148KB から +2KB、158KB 以内）・エラー/NaNなし（既存の `rivals.js` 起因「球団の人数 野手31/投手30」警告30件のみ）
+  - 375px：未確認（CSS で 375px 幅のレイアウト対応済み）
+- **確認したいこと**：
+  - 375px の実画面レイアウト（成績「自分」の実績＋アルバム横並びボタン、めくる画面の挿絵・球団色カード・スワイプ操作、最終ページ「これまでの数字」＋3つのひと言、殿堂からの見出し一覧）に崩れがないかのご確認をお願いします。
+  - 古いセーブの補完では年が確定している記録のみ生成し、年不明のもの（`life.home` のみ残る豪邸購入など）は除外しています。
 
 ## 確認（Claude が書く）

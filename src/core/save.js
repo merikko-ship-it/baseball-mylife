@@ -19,6 +19,7 @@ import { absWeekOf } from "./hero/items.js";
 import { ensureRecords, ensureHeroRecordState } from "./league/records.js";
 import { ensurePosBattle } from "./hero/posBattle.js";
 import { ensureAchievements, backfillAchievements } from "./hero/achievements.js";
+import { ensureAlbum, backfillAlbum } from "./hero/album.js";
 import { ensureManagers } from "./league/managers.js";
 
 export const SAVE_VERSION = 1;
@@ -142,6 +143,11 @@ function remapCalendarFields(o, cfg = CONFIG) {
       if (rec && typeof rec.week === "number") rec.week = mapW(rec.week);
     }
   }
+  if (Array.isArray(life.album)) {
+    for (const e of life.album) {
+      if (e && typeof e.week === "number") e.week = mapW(e.week);
+    }
+  }
 }
 
 /** 選手生活をセーブ用のただのオブジェクトにする（週の途中ではセーブしない） */
@@ -242,6 +248,12 @@ function migrate(o) {
       backfillAchievements({ L: o.L, heroId: o.heroId, week: o.week || 0, paper: o.paper || null }, CONFIG);
     } else {
       ensureAchievements(hero);
+    }
+    // T-056：古いセーブは年が分かる記録からアルバムを補完（rng 非消費）
+    if (!Array.isArray(hero.life.album)) {
+      backfillAlbum({ L: o.L, heroId: o.heroId, week: o.week || 0 }, CONFIG);
+    } else {
+      ensureAlbum(hero);
     }
   }
   // T-043：41週時代のセーブを新しい暦へ読み替える（1回限り）

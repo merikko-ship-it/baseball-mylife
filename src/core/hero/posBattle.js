@@ -13,6 +13,7 @@ import { addAbility } from "./abilities.js";
 import { addExp, addShard } from "./upgrade.js";
 import { managerOf, heroPosEvalBonus } from "../league/managers.js";
 import { familyName } from "../names.js";
+import { addAlbum } from "./album.js";
 
 const isChasingStatus = (st) => st === "ikusei" || st === "farm" || st === "bench";
 const isDefendingStatus = (st) => st === "starter" || st === "core";
@@ -545,9 +546,25 @@ const EVENTS = {
         addShard(p, "bond", "l", C.bondShardsL);
         addRivalAffinity(p, d.rivalId, C.affinity, cfg);
         p.life.mentored = { id: d.rivalId, name: d.rivalName, year: G.L.year, pos: d.pos };
+        addAlbum(p, {
+          year: G.L.year,
+          age: p.age,
+          week: G.week ?? 20,
+          kind: "generation",
+          title: `${familyName(p.name)}、若手・${familyName(d.rivalName)}に技を託す`,
+          text: `${d.pos}の経験を惜しみなく伝え、次の世代へバトンをつないだ。`,
+        }, cfg);
         return [{ type: "posBattle", rivalId: d.rivalId, text: `若手の${d.rivalName}に自分の経験を伝えた（絆のかけら大+${C.bondShardsL}・${d.rivalName}が成長）` }];
       }
       p.life.motivation = clamp(p.life.motivation + C.keepMotivation, cfg.motivation.min, cfg.motivation.max);
+      addAlbum(p, {
+        year: G.L.year,
+        age: p.age,
+        week: G.week ?? 20,
+        kind: "generation",
+        title: `${familyName(p.name)}、${d.pos}の定位置を死守する決意`,
+        text: `若手の突き上げを受け、「この座はまだ譲らない」と闘志を燃やした。`,
+      }, cfg);
       return [{ type: "posBattle", rivalId: d.rivalId, text: `「この座はまだ譲らない」と${d.rivalName}の前で闘志を燃やした（やる気 +${C.keepMotivation}）` }];
     },
   },
@@ -752,6 +769,14 @@ export function weeklyPosBattle(G, rep, rng, cfg = CONFIG, opts = {}) {
       const posLabel = pb.pos || (p.role === "p" ? "先発" : p.pos);
       pb.wins = (pb.wins || 0) + 1;
       p.life.paperPosBattle = { outcome: "won", rivalName: rName, pos: posLabel, weeks };
+      addAlbum(p, {
+        year: L.year,
+        age: p.age,
+        week: G.week ?? 20,
+        kind: "posBattleWin",
+        title: `${familyName(p.name)}、${posLabel}の定位置を奪取！`,
+        text: `${weeks}週間に及んだ${rName}との争いを制し、レギュラーの座をつかみ取った。`,
+      }, cfg);
       news.push({
         type: "posBattle",
         rivalId: pb.rivalId,

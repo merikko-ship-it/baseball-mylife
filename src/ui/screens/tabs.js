@@ -293,15 +293,25 @@ export function statsScreen(app, params) {
   if (hint) body.push(hint);
   if (view === "me") {
     const sub = params.sub || "season";
-    const prog = achievementProgress(heroOf(G));
+    const hero = heroOf(G);
+    const prog = achievementProgress(hero);
+    const albumCount = Array.isArray(hero?.life?.album) ? hero.life.album.length : 0;
     body.push(seg([["season", "今季"], ["years", "年度別"]], sub, (v) => go({ sub: v })));
-    body.push(h("button", {
-      type: "button",
-      class: "ach-entry-btn",
-      onclick: () => app.go("achievements", { back: "stats", backParams: { view: "me", sub } }),
-    },
-    h("span", {}, `🏅 実績 ${prog.unlocked}/${prog.total}`),
-    h("span", { class: "ach-entry-arrow" }, "›")));
+    body.push(h("div", { class: "me-entry-row" },
+      h("button", {
+        type: "button",
+        class: "ach-entry-btn",
+        onclick: () => app.go("achievements", { back: "stats", backParams: { view: "me", sub } }),
+      },
+      h("span", {}, `🏅 実績 ${prog.unlocked}/${prog.total}`),
+      h("span", { class: "ach-entry-arrow" }, "›")),
+      h("button", {
+        type: "button",
+        class: "ach-entry-btn album-entry-btn",
+        onclick: () => app.go("album", { mode: "browse", page: 0, back: "stats", backParams: { view: "me", sub } }),
+      },
+      h("span", {}, `📷 アルバム ${albumCount}`),
+      h("span", { class: "ach-entry-arrow" }, "›"))));
     body.push(...(sub === "years" ? yearlyStats(G) : myStats(G)));
   } else if (view === "skills") {
     const p = heroOf(G);

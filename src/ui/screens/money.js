@@ -125,7 +125,7 @@ function openRealtorDialog(app) {
     const x = L.homes.find((item) => item.id === pickedId);
     if (!x) return;
     let msg;
-    try { msg = moveHome(p, x.id); } catch (e) { await alertDialog(String(e.message)); return; }
+    try { msg = moveHome(p, x.id, CONFIG, { year: G.L.year, week: G.week }); } catch (e) { await alertDialog(String(e.message)); return; }
     overlay.remove();
     await app.save();
     await realtorResultDialog(p, x, msg, fast);

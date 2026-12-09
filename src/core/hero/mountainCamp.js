@@ -7,6 +7,8 @@ import { heroKeys, abilityLabel, addAbility, forteGrowthMul } from "./abilities.
 import { mountainCampIssue } from "../newspaper.js";
 import { pickOldMasterResultLine } from "../encounters/oldMaster.js";
 import { hasKeyItem, giveKeyItem, removeKeyItem } from "./items.js";
+import { addAlbum } from "./album.js";
+import { familyName } from "../names.js";
 
 /** 伝説の練習ノートを持っているか */
 export function hasLegendNote(p) {
@@ -292,6 +294,8 @@ export function answerMountainCamp(GOrP, choiceOrOpts, rng = null, cfg = CONFIG)
   if (success) {
     p.life.mountainCampWins = (p.life.mountainCampWins || 0) + 1;
     const plan = isPlanStillValid(p, offer.plan, cfg) ? offer.plan : pickMountainCampPlan(p, useRng, cfg);
+    const campYear = G?.L?.year ?? offer.year ?? 1;
+    const campWeek = G?.week ?? offer.week ?? 45;
 
     if (plan.reward === "ability") {
       const key = plan.key;
@@ -342,6 +346,15 @@ export function answerMountainCamp(GOrP, choiceOrOpts, rng = null, cfg = CONFIG)
         news: [{ type: "mountainCamp", action: "success", text: "秘境の特訓をやり抜き、士気が大きく高まった！" }],
       };
     }
+    addAlbum(p, {
+      year: campYear,
+      age: p.age,
+      week: campWeek,
+      kind: "mountainCamp",
+      title: `${familyName(p.name)}、秘境の特訓を突破！`,
+      text: result.news?.[0]?.text || "山奥の過酷な特訓をやり抜き、新たな境地にたどり着いた。",
+      scene: "mountainCamp:success",
+    }, cfg);
   } else {
     const downCand = lowerCandidates(p, cfg);
     const pickInjury = downCand.length === 0 || useRng.chance(M.failInjuryChance);

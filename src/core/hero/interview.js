@@ -5,6 +5,8 @@ import { Rng } from "../rng.js";
 import { clamp } from "../league/player.js";
 import { addFans, addImage } from "./life.js";
 import { attachInterviewQuote } from "../newspaper.js";
+import { addAlbum } from "./album.js";
+import { familyName } from "../names.js";
 
 export const TONE_IDS = ["humble", "hot", "funny"];
 export const TONE_LABELS = {
@@ -581,6 +583,18 @@ export function answerInterview(p, choice, cfg = CONFIG) {
 
   const charAfter = interviewCharacter(p, cfg);
   const charUnlocked = charAfter && (!charBefore || charBefore.id !== charAfter.id) ? charAfter : null;
+  if (charUnlocked) {
+    const ivYear = (choice && typeof choice === "object" ? (choice.year ?? choice.interview?.year) : null) ?? 1;
+    const ivWeek = (choice && typeof choice === "object" ? (choice.week ?? choice.interview?.week) : null) ?? 0;
+    addAlbum(p, {
+      year: ivYear,
+      age: p.age,
+      week: ivWeek,
+      kind: "interviewChar",
+      title: `${familyName(p.name)}、「${charUnlocked.name}」の愛称が定着！`,
+      text: `お立ち台での受け答えから「${charUnlocked.name}」のキャラクターがファンに親しまれるようになった。`,
+    }, cfg);
+  }
 
   const parts = [];
   if (fansDelta !== 0 || rawFans === 0) parts.push(`ファン ${fansDelta >= 0 ? "+" : "−"}${Math.abs(fansDelta).toLocaleString("ja-JP")}`);
@@ -622,7 +636,7 @@ export function autoAnswerInterview(G, interview, cfg = CONFIG) {
   const tone = char ? char.id : "humble";
   const q1 = interview.questions?.[0]?.choices?.find((c) => c.tone === tone) || tone;
   const q2 = interview.questions?.[1]?.choices?.find((c) => c.tone === tone) || tone;
-  const res = answerInterview(p, { interview, q1, q2 }, cfg);
+  const res = answerInterview(p, { interview, q1, q2, year: G.L?.year ?? 1, week: G.week ?? 0 }, cfg);
   interview.auto = true;
   if (res.quote) attachInterviewQuote(G, interview, res.quote);
   return res;

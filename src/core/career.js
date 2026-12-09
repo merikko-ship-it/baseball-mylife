@@ -51,6 +51,8 @@ import { advanceLabMission } from "./hero/hobbyCraftLab.js";
 import { ensureHeroRecordState, weeklyHeroRecords } from "./league/records.js";
 import { ensurePosBattle, startWeekPosBattle, resolvePosBattleWeek, weeklyPosBattle, syncPosBattleAfterOffseason } from "./hero/posBattle.js";
 import { checkAchievements } from "./hero/achievements.js";
+import { addAlbum, milestoneWeight } from "./hero/album.js";
+import { familyName } from "./names.js";
 
 const EXHIBITION_GAMES = 4; // オープン戦の週の試合数
 
@@ -624,9 +626,32 @@ function* gameGen(G, interactive, live, cfg) {
       closeRegularSeason(L, cfg);
       ws.seasonClosed = true;
       // タイトル・MVP・新人王・ベストナイン・守備の名手賞
-      for (const t of p.titles) if (t.year === L.year) {
+      const yearTitles = p.titles.filter((t) => t.year === L.year);
+      for (const t of yearTitles) {
         ws.news.push({ type: "title", text: `${t.name}を獲得！` });
         addShard(p, cfg.expGrowth.titleShard.kind, cfg.expGrowth.titleShard.size); // フェーズ1：タイトル・表彰で栄光のかけら（大）
+      }
+      const nm = familyName(p.name);
+      const nonMvp = yearTitles.find((t) => t.name && t.name !== "MVP");
+      if (nonMvp) {
+        addAlbum(p, {
+          year: L.year,
+          age: p.age,
+          week: G.week,
+          kind: "firstTitle",
+          title: `${nm}、初のタイトル「${nonMvp.name}」`,
+          text: `${L.year}年目のシーズンで${nonMvp.name}に輝き、球界に名を刻んだ。`,
+        }, cfg);
+      }
+      if (yearTitles.some((t) => t.name === "MVP")) {
+        addAlbum(p, {
+          year: L.year,
+          age: p.age,
+          week: G.week,
+          kind: "mvp",
+          title: `${nm}、リーグMVPに輝く！`,
+          text: `${L.year}年目の圧倒的な働きが認められ、最高の栄誉を手にした。`,
+        }, cfg);
       }
       startPostseason(L, cfg);
     }
@@ -653,6 +678,15 @@ function* gameGen(G, interactive, live, cfg) {
     if (L.post.done && L.post.champion === p.teamId) {
       const ringNews = giveKeyItem(G, "championRing", { from: `${L.year}年日本一` }, cfg);
       if (ringNews) ws.news.push(ringNews);
+      const teamNick = cfg.teams?.[p.teamId]?.nickname || "チーム";
+      addAlbum(p, {
+        year: L.year,
+        age: p.age,
+        week: G.week,
+        kind: "japanChamp",
+        title: `${teamNick}、悲願の日本一！`,
+        text: `${L.year}年目の頂上決戦を制し、仲間と歓喜の瞬間を迎えた。`,
+      }, cfg);
     }
     out = { kind, level: "post", games, result: null };
   }
@@ -721,15 +755,80 @@ function* gameGen(G, interactive, live, cfg) {
   }
   out.heroLine = line;
   if (subLine) out.heroSubLine = subLine;
+  if ((kind === "league" || kind === "interleague") && out.level === "active" && appeared > 0) {
+    const nm = familyName(p.name);
+    addAlbum(p, {
+      year: L.year,
+      age: p.age,
+      week: G.week,
+      kind: "firstActive",
+      title: `${nm}、一軍初出場！`,
+      text: "憧れの一軍の舞台へ。プロとしての新たな戦いが始まった。",
+    }, cfg);
+  }
   if (out.facts) {
     const gIss = gameIssue(G, out);
     if (gIss) out.issueId = gIss.id;
+    const nm = familyName(p.name);
     if (out.facts.firstHit) {
       const ballNews = giveKeyItem(G, "rookieBall", { from: "一軍初安打" }, cfg);
       if (ballNews) ws.news.push(ballNews);
+      addAlbum(p, {
+        year: L.year,
+        age: p.age,
+        week: G.week,
+        kind: "firstHit",
+        title: `${nm}、プロ初安打！`,
+        text: "一軍の舞台で放った記念すべき第一歩の一打。",
+      }, cfg);
     } else if (out.facts.firstWin || out.facts.firstSave) {
       const ballNews = giveKeyItem(G, "rookieBall", { from: out.facts.firstWin ? "一軍初勝利" : "一軍初セーブ" }, cfg);
       if (ballNews) ws.news.push(ballNews);
+      if (out.facts.firstWin) {
+        addAlbum(p, {
+          year: L.year,
+          age: p.age,
+          week: G.week,
+          kind: "firstWin",
+          title: `${nm}、プロ初勝利！`,
+          text: "マウンドでつかみ取った、生涯忘れられない初白星。",
+        }, cfg);
+      }
+    }
+    if (out.facts.firstHr) {
+      addAlbum(p, {
+        year: L.year,
+        age: p.age,
+        week: G.week,
+        kind: "firstHr",
+        title: `${nm}、プロ初本塁打！`,
+        text: "スタンドへ飛び込んだ記念のアーチ。大歓声の中を駆け抜けた。",
+      }, cfg);
+    }
+    if (out.facts.perfect || out.facts.noHitter) {
+      const baseW = cfg?.album?.weights?.noHitter ?? 98;
+      addAlbum(p, {
+        year: L.year,
+        age: p.age,
+        week: G.week,
+        kind: "noHitter",
+        title: out.facts.perfect ? `${nm}、伝説の完全試合！` : `${nm}、ノーヒットノーラン達成！`,
+        text: out.facts.perfect ? "一人の走者も許さない完璧な投球で球史に名を刻んだ。" : "相手打線を無安打に封じ込めた歴史的快投。",
+        weight: out.facts.perfect ? baseW + 1 : baseW,
+      }, cfg);
+    }
+    for (const ms of out.facts.milestones || []) {
+      if (String(ms).startsWith("通算")) {
+        addAlbum(p, {
+          year: L.year,
+          age: p.age,
+          week: G.week,
+          kind: "milestone",
+          title: `${nm}、${ms}を達成！`,
+          text: `日々の積み重ねが実り、${ms}という大きな節目に到達した。`,
+          weight: milestoneWeight(ms, cfg),
+        }, cfg);
+      }
     }
   }
   ws.gamesLeft--;

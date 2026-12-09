@@ -22,11 +22,12 @@ import { batchScreen } from "./screens/batch.js";
 import { retireScreen, hallScreen } from "./screens/retire.js";
 import { meetingScreen } from "./screens/meeting.js";
 import { achievementsScreen } from "./screens/achievements.js";
+import { albumScreen } from "./screens/album.js";
 
 const SCREENS = {
   title: titleScreen, slots: slotsScreen, manage: manageScreen,
   create: createScreen, draft: draftScreen, reveal: revealScreen,
-  home: homeScreen, actions: actionsScreen, contract: contractScreen, money: moneyScreen, upgrade: upgradeScreen, phase3: phase3Screen, outing: outingScreen, batch: batchScreen, retire: retireScreen, hall: hallScreen, meeting: meetingScreen, achievements: achievementsScreen,
+  home: homeScreen, actions: actionsScreen, contract: contractScreen, money: moneyScreen, upgrade: upgradeScreen, phase3: phase3Screen, outing: outingScreen, batch: batchScreen, retire: retireScreen, hall: hallScreen, meeting: meetingScreen, achievements: achievementsScreen, album: albumScreen,
   games: gamesScreen, live: liveScreen, interview: interviewScreen, summary: summaryScreen, yearEnd: yearEndScreen, awaken: awakenScreen,
   stats: statsScreen, news: newsScreen, settings: settingsScreen,
 };

@@ -15,6 +15,8 @@ import { maybeOfferDoctor } from "./doctor.js";
 import { ensureMentor } from "./events.js";
 import { stripCaptainOnTrade } from "./captain.js";
 import { breakWall } from "./slot.js";
+import { addAlbum } from "./album.js";
+import { familyName } from "../names.js";
 
 const D = (cfg) => cfg.dilemmas;
 const nick = (id, cfg) => cfg.teams[id].nickname;
@@ -278,7 +280,20 @@ const KINDS = {
     },
     answer(G, d, choice, rng, cfg) {
       if (choice === "accept") {
-        const res = becomeTwoWay(hero(G), rng, cfg);
+        const hp = hero(G);
+        const res = becomeTwoWay(hp, rng, cfg);
+        if (res.ok) {
+          addAlbum(hp, {
+            year: G.L.year,
+            age: hp.age,
+            week: G.week ?? 40,
+            kind: "twoWay",
+            title: `${familyName(hp.name)}、二刀流への挑戦！`,
+            text: res.pitch
+              ? `投打の両立を宣言し、新たな武器「${res.pitch.name}」を手に二刀流が始まった。`
+              : "投打の二刀流として新たな挑戦に踏み出した。",
+          }, cfg);
+        }
         return [{ type: "dilemma", text: res.pitch ? `二刀流への挑戦が始まった！ 変化球「${res.pitch.name}」を覚えた` : "二刀流への挑戦が始まった！" }];
       }
       return [{ type: "dilemma", text: "二刀流の打診を断り、今の役割に専念することにした" }];

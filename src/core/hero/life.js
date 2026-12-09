@@ -10,6 +10,8 @@ import { ensureIntl } from "./intl.js";
 import { ensureItems } from "./items.js";
 import { ensureExp } from "./upgrade.js";
 import { ensureInterview } from "./interview.js";
+import { addAlbum } from "./album.js";
+import { familyName } from "../names.js";
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const round10 = (v) => Math.round(v / 10) * 10;
@@ -189,7 +191,7 @@ export function canMove(p, id, cfg = CONFIG) {
 }
 
 /** 住まいを移る。できごとの文を返す */
-export function moveHome(p, id, cfg = CONFIG) {
+export function moveHome(p, id, cfg = CONFIG, meta = {}) {
   const ok = canMove(p, id, cfg);
   if (!ok.ok) throw new Error(ok.reason);
   const from = home(p, cfg), to = homeDef(id, cfg);
@@ -203,6 +205,19 @@ export function moveHome(p, id, cfg = CONFIG) {
     const ms = addFans(p, to.fans || 0, cfg);
     if (to.fans) lines.push(`ファンが増えた（${fansText(p.life.fans)}）`);
     for (const x of ms) lines.push(`ファンが${fansText(x)}を超えた！`);
+    const houseMap = { house1: "house", house2: "mansion", house3: "estate" };
+    const yr = Number.isFinite(meta.year) ? meta.year : 1;
+    const wk = Number.isFinite(meta.week) ? meta.week : 0;
+    if (Number.isFinite(meta.year)) p.life.homeBoughtYear = meta.year;
+    addAlbum(p, {
+      year: yr,
+      age: p.age,
+      week: wk,
+      kind: "buyHome",
+      title: `${familyName(p.name)}、${to.name}を購入！`,
+      text: `${to.name}を手に入れ、野球に打ち込む理想の暮らしを整えた。`,
+      scene: `house:${houseMap[id] || "house"}`,
+    }, cfg);
   } else lines.push(to.id === "dorm" ? "寮に戻った" : `${to.name}に引っ越した`);
   return lines.join("\n");
 }
