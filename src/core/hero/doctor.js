@@ -21,7 +21,7 @@ export function healedWeeksAfterDoctor(weeksLeft) {
 export function pendingDoctor(p) {
   const offer = p?.life?.doctorOffer;
   const inj = p?.life?.injury;
-  if (!offer || !offer.pending || !inj || !(inj.weeksLeft > 0)) return null;
+  if (!offer || !offer.pending || !inj || !(inj.weeksLeft > 0) || inj.plan === "surgery") return null;
   return offer;
 }
 
@@ -41,6 +41,10 @@ export function canAcceptDoctor(p, cfg = CONFIG) {
 export function maybeOfferDoctor(p, rng, cfg = CONFIG, meta = {}) {
   const inj = p?.life?.injury;
   if (!inj || inj.doctorChecked || inj.doctorDone || pendingDoctor(p)) return null;
+  if (inj.plan === "surgery") {
+    inj.doctorChecked = true;
+    return null;
+  }
   const D = cfg.doctor;
   const weeks = inj.weeksLeft ?? inj.weeks ?? 0;
   inj.doctorChecked = true;

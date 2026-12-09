@@ -45,6 +45,8 @@ import { getPrefConfig } from "../../core/hero/outing.js";
 import { interviewCharacter } from "../../core/hero/interview.js";
 import { heroChallenges } from "../../core/league/records.js";
 import { posBattleTodo, posBattleBanner } from "./posBattle.js";
+import { injuryTreatmentTodo } from "./injuryTreatment.js";
+import { injuryPlanStatusText } from "../../core/hero/injuryTreatment.js";
 
 const COND_CHIP = ["red", "red", "gray", "green", "gold"];
 
@@ -398,6 +400,7 @@ export function homeScreen(app) {
   todo.push(...familyTodo(app, p, todo.length > 0)); // 出会い・プロポーズ・結婚式
   todo.push(...dilemmaTodo(app, p, todo.length > 0)); // 迷うできごと
   todo.push(...posBattleTodo(app, p, todo.length > 0)); // ポジション争いのできごと
+  todo.push(...injuryTreatmentTodo(app, p, todo.length > 0)); // ケガの治し方を選ぶ
   todo.push(...doctorTodo(app, p, todo.length > 0)); // 最先端クリニックの医師
   todo.push(...captainTodo(app, p, todo.length > 0)); // キャプテンの打診
   todo.push(...mountainCampTodo(app, p, todo.length > 0)); // 秘境の特訓
@@ -406,10 +409,10 @@ export function homeScreen(app) {
   if (life.winterOffer) todo.push(button(todo.length ? "🌏 ウインター" : "🌏 ウインターリーグの誘い", () => winterDialog(app), "btn small"));
   // ケガは赤い帯で。やることの帯と重なるときは、1つの帯にまとめて1画面に収める
   if (life.injury && !todo.length && !life.winter) {
-    body.push(h("div", { class: "banner red one-line" }, `🩹 ケガ（${life.injury.name}）で離脱中・あと${life.injury.weeksLeft}週は休養のみ`));
+    body.push(h("div", { class: "banner red one-line" }, injuryPlanStatusText(life.injury, false)));
   }
   const left = life.injury && (todo.length || life.winter)
-    ? (todo.length > 1 ? `🩹${life.injury.weeksLeft}週` : `🩹 ケガ あと${life.injury.weeksLeft}週`)
+    ? (todo.length > 1 ? `🩹${life.injury.weeksLeft}週` : injuryPlanStatusText(life.injury, true))
     : life.winter
       ? `🌏 ウインター中 あと${life.winter.weeksLeft}週・手ごたえ${life.winter.score}`
       : todo.length > 1 ? "" : "やること";

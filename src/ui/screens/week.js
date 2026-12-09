@@ -21,6 +21,8 @@ import { avatar } from "../avatar.js";
 import { personFace } from "../people.js";
 import { duelCard } from "./rivals.js";
 import { doctorBanner } from "./doctor.js";
+import { injuryTreatmentBanner, injuryTreatmentDialog } from "./injuryTreatment.js";
+import { pendingTreatment } from "../../core/hero/injuryTreatment.js";
 import { captainBanner } from "./captain.js";
 import { mountainCampBanner } from "./mountainCamp.js";
 import { encounterBanner } from "./encounter.js";
@@ -587,6 +589,8 @@ export function summaryScreen(app) {
   };
   for (const n of news.slice(0, room)) body.push(banner(n));
   if (news.length > room) body.push(h("details", { class: "more-news" }, h("summary", {}, `ほか${news.length - room}件のできごと`), ...news.slice(room).map(banner)));
+  const treatPrompt = injuryTreatmentBanner(app, { summary: s });
+  if (treatPrompt) body.push(treatPrompt);
   const docPrompt = doctorBanner(app, { summary: s });
   if (docPrompt) body.push(docPrompt);
   const capPrompt = captainBanner(app, { summary: s });
@@ -678,6 +682,11 @@ export function summaryScreen(app) {
       playPracticeSfx(cutins[0].kind);
     }
   };
+  const openTreatment = () => {
+    if (flow.injuryTreatmentShown || !rep.injury || !pendingTreatment(p)) return;
+    flow.injuryTreatmentShown = true;
+    injuryTreatmentDialog(app, { summary: s });
+  };
   const injuryEv = rep.injury || s.news.find((n) => n.type === "injury") || null;
   if (!flow.injuryFxShown && injuryEv) {
     flow.injuryFxShown = true;
@@ -685,15 +694,20 @@ export function summaryScreen(app) {
       fast,
       reducedMotion: prefersReducedMotion(),
       onShow: () => playSfx("strikeout"),
-      onDone: runPracticeCutin,
+      onDone: () => {
+        runPracticeCutin();
+        openTreatment();
+      },
     });
     if (injOv && typeof document !== "undefined" && document.body) {
       document.body.append(injOv);
     } else {
       runPracticeCutin();
+      openTreatment();
     }
   } else {
     runPracticeCutin();
+    openTreatment();
   }
   if (!flow.summaryHrFlashed) {
     const plan = planSummaryHrFlash(s, p, {

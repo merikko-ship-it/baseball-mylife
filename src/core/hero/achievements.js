@@ -490,6 +490,19 @@ export const ACHIEVEMENT_DEFS = [
     check: (_G, p) => hasRivalWin(p),
   },
   {
+    id: "surgery_comeback",
+    cat: "story",
+    icon: "🩹",
+    name: "不屈のカムバック",
+    desc: "手術から復帰して、その年に一軍に戻る",
+    check: (G, p) => {
+      const sy = p.life?.surgeryReturnYear;
+      if (sy == null) return false;
+      if (G?.L?.year != null && G.L.year !== sy) return false;
+      return !p.life?.injury && (["bench", "starter", "core"].includes(p.life?.status) || p.level === "active");
+    },
+  },
+  {
     id: "become_twoway",
     cat: "story",
     icon: "🌗",

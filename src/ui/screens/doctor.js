@@ -3,6 +3,7 @@ import { h, button, alertDialog } from "../dom.js";
 import { CONFIG } from "../../core/config.js";
 import { heroOf } from "../../core/career.js";
 import { pendingDoctor, canAcceptDoctor, answerDoctor, healedWeeksAfterDoctor } from "../../core/hero/doctor.js";
+import { pendingTreatment } from "../../core/hero/injuryTreatment.js";
 import { money } from "../format.js";
 import { personFace } from "../people.js";
 import { sceneView, talk } from "../scene.js";
@@ -10,13 +11,14 @@ import { pickDialog, finish } from "./family.js";
 
 /** ホームの「やること」に出すボタン */
 export function doctorTodo(app, p, short) {
-  if (!pendingDoctor(p)) return [];
+  if (pendingTreatment(p) || !pendingDoctor(p)) return [];
   return [button(short ? "🩺 医師" : "🩺 最先端クリニック", () => doctorDialog(app), "btn small")];
 }
 
 /** 週のまとめ・まとめて進める画面に出す案内帯 */
 export function doctorBanner(app, opts = {}) {
   const p = heroOf(app.S.G);
+  if (pendingTreatment(p)) return null;
   const offer = pendingDoctor(p);
   if (!offer) return null;
   const check = canAcceptDoctor(p);

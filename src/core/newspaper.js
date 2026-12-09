@@ -748,6 +748,57 @@ export function contractIssue(G, opts = {}) {
   return issue;
 }
 
+/** ケガの治し方を選んだときの小さな見出し（T-054） */
+export function injuryTreatmentIssue(G, opts = {}) {
+  const L = G.L, p = L.players[G.heroId];
+  const P = paper(G);
+  const id = ++P.seq;
+  const nm = familyName(p.name);
+  const my = teamShort(p.teamId);
+  const lg = CONFIG.teams[p.teamId].league;
+  const injuryName = opts.injuryName || "けが";
+  const weeksAfter = opts.weeksAfter ?? p.life?.injury?.weeksLeft ?? 1;
+  let pr = 8, head, sub, body, art;
+
+  if (opts.plan === "early") {
+    pr = 7;
+    head = `${nm}、痛みをおして早期復帰へ`;
+    sub = `${injuryName}の離脱を短縮（残り${weeksAfter}週の見込み）`;
+    body = [
+      `${my}の${nm}は${injuryName}の治療にあたり、早期復帰の方針を選択した。`,
+      `${nm}「チームのために一日でも早くグラウンドへ戻りたい」`,
+    ];
+    art = compactArt({ kind: "scene", id: "clinic", poseId: "down", teamId: p.teamId, expr: "injured" });
+  } else if (opts.plan === "surgery") {
+    pr = 7;
+    head = `${nm}が手術を決断`;
+    sub = `完治を優先し長期離脱へ（残り${weeksAfter}週の見込み）`;
+    body = [
+      `${my}の${nm}は${injuryName}を根治するため、手術に踏み切ることを決めた。`,
+      `${nm}「しっかり治して、万全の状態で戻ってきたい」`,
+    ];
+    art = compactArt({ kind: "scene", id: "clinic", teamId: p.teamId, expr: "normal" });
+  } else {
+    pr = 8;
+    head = `${nm}、じっくり完治を目指す`;
+    sub = `無理をせずリハビリ専念（残り${weeksAfter}週）`;
+    body = [
+      `${my}の${nm}は${injuryName}について、焦らず通常の療養で完治を目指す方針を選んだ。`,
+      `${nm}「今のうちにできることを積み重ねて、復帰に備えたい」`,
+    ];
+    art = compactArt({ kind: "scene", id: "clinic", teamId: p.teamId, expr: "normal" });
+  }
+
+  const issue = {
+    id, kind: "injuryTreatment", year: L.year, week: G.week, pr, head, sub, body, art,
+    box: heroBox(p, null),
+    standings: compactStandings(L, lg),
+    leaders: leaderBox(L, lg, p),
+  };
+  P.issues.push(issue);
+  return issue;
+}
+
 /** シーズンの終わり：節目の号（見出しの優先度が高い号）だけ残し、今季の号を片づける */
 export function archiveSeason(G, keepPriority = 5, maxArchive = 80) {
   const P = paper(G);

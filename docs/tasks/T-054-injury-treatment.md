@@ -1,6 +1,6 @@
 # T-054 ケガの治し方を選ぶ
 
-- 状態：未着手
+- 状態：完了報告あり
 - 計画の項目：「すでに作ると決めたもの」の「ケガの治し方の選択」（docs/brainstorm/gemini-prompt.md）。中身は Claude が決めた（2026-12-10）
 - 担当：Antigravity
 - 前提：T-053 確認済み
@@ -43,12 +43,24 @@
 - 終わったら完了報告を書いてコミット（push しない）
 
 ## 完成の条件（確かめ方）
-- [ ] `npm test` がすべて通る
-- [ ] `npm run sim`：.240／3.800／69.502（変わらない）
-- [ ] `npm run check` が落ちない
+- [x] `npm test` がすべて通る
+- [x] `npm run sim`：.240／3.800／69.502（変わらない）
+- [x] `npm run check` が落ちない
 
 ---
 
 ## 完了報告（Antigravity が書く）
+- **変えたファイル**：
+  - 新規：`src/core/hero/injuryTreatment.js`、`src/ui/screens/injuryTreatment.js`、`tests/injuryTreatment.test.js`
+  - 変更：`src/core/config.js`、`src/core/hero/week.js`、`src/core/hero/doctor.js`、`src/core/career.js`、`src/core/batch.js`、`src/core/newspaper.js`、`src/core/hero/achievements.js`、`src/core/save.js`、`src/ui/screens/home.js`、`src/ui/screens/week.js`、`src/ui/screens/doctor.js`、`css/style.css`、`index.html`、`tests/all.js`、`tests/achievements.test.js`、`docs/tasks/T-054-injury-treatment.md`
+- **確かめたこと**：
+  - `node scripts/preload.js` 実行済み（`index.html` の modulepreload 更新）
+  - `npm test`：442 件成功 / 0 件失敗（`tests/injuryTreatment.test.js` 11件追加・`tests/achievements.test.js` の総数46へ更新・`modulepreload` チェック含む）
+  - `npm run sim`：打率 `.240`／1試合の得点 `3.800`／チーム盗塁 `69.502`（不変）
+  - `npm run check`：18人×20年（15,300週）完走・圧縮セーブ最大 144KB・エラー/NaNなし（T-052・T-053 と同様の既存 `rivals.js` 起因の「球団の人数 野手31/投手30」警告27件のみ）
+  - 375px：未確認
+- **確認したいこと**：
+  - 375px の実画面レイアウト（選択小窓・状況の一行・ホームのケガ表示）に崩れがないかのご確認をお願いします。
+  - ケガ発生週のまとめで治し方選択（T-054）を先に表示し、手術を選んだ場合は海外医師の案内（T-028）を消して出さない流れとしている点をご確認ください。
 
 ## 確認（Claude が書く）

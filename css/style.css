@@ -2630,5 +2630,23 @@ body.sheet-open {
   .ach-toast { animation: none; }
 }
 
+/* ケガの治し方選択（T-054） */
+.injury-treat-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.injury-context-line {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid #f2b4b4;
+  background: #fff5f5;
+  color: #981b1b;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+
 
 

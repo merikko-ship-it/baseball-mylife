@@ -261,6 +261,35 @@ export const CONFIG = {
     costUnit: 10,        // 費用の丸め単位（万円）
     successChance: 0.6,  // 成功率（成功で残りの週が半分・切り上げ）
   },
+  // ケガの治し方の選択（T-054）：中程度・重傷のときに治し方を選ぶ
+  injuryTreatment: {
+    minWeeks: 3,                 // 治し方を選べる最小週数（中程度・重傷）
+    rest: {
+      rehabExp: { mnt: 3 },      // 休んでいる間、毎週入る経験点（心 +3）
+    },
+    early: {
+      weeksMul: 0.5,             // 残り週数の倍率（切り上げ、最低1週）
+      riskWeeks: 8,              // 復帰後、ケガしやすい期間（週）
+      riskInjuryMul: 1.8,        // その期間のケガのしやすさ倍率
+      oldInjuryChance: {
+        moderate: 0.3,           // 中程度で「古傷」が付く確率
+        major: 0.5,              // 重傷で「古傷」が付く確率
+      },
+      returnConditionDelta: -1,  // 復帰した週に調子が1段下がる
+    },
+    surgery: {
+      weeksMul: 1.25,            // 残り週数の倍率（切り上げ）
+      costRate: 0.05,            // 費用：年俸の5%
+      minCost: 200,              // 最低費用：200万円
+      costUnit: 10,              // 費用の丸め単位（万円）
+      cureOldInjuryChance: 0.5,  // 古傷を持っているときに消える確率
+    },
+    context: {
+      pennantMaxGb: 3,           // 優勝争い：首位と3ゲーム差以内
+      pennantMaxWeeksLeft: 10,   // 優勝争い：公式戦の残り10週以内
+      titleRaceTopN: 3,          // タイトル争い：リーグ上位3位以内
+    },
+  },
 
   // キャプテン（T-029）：各球団に1人。春季キャンプで指名・継続を見直す
   captain: {

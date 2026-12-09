@@ -200,6 +200,9 @@ function migrate(o) {
     const baseLook = lookFromSeed(hero.id, { gender: hero.gender, age: hero.age, role: hero.role }, CONFIG);
     hero.look = hero.look ? normalizeLook({ ...hero.look, gender: hero.gender }, baseLook, CONFIG) : baseLook;
     if (hero.life && hero.life.doctorOffer && !hero.life.injury) hero.life.doctorOffer = null;
+    if (hero.life && hero.life.injuryRiskUntilWeek != null && !Number.isFinite(hero.life.injuryRiskUntilWeek)) {
+      hero.life.injuryRiskUntilWeek = null;
+    }
     if (hero.life) {
       const my = hero.life.multiYear;
       if (!my || typeof my !== "object" || !my.years || !my.left || my.left <= 0) {

@@ -12,7 +12,7 @@ import { gameIter } from "./league/game.js";
 import { choosePitch, applyDirect, narrate, resultText, pitcherType, tacticsAvailable } from "./league/atbat.js";
 import { avg as batAvg, f3, ensureTwoWayStats, batStatsOf, pitStatsOf } from "./league/stats.js";
 import { DH } from "./league/lineup.js";
-import { twoWayPitchMode, canTwoWayBat, twoWayBatPos, twoWayBatTier } from "./hero/abilities.js";
+import { twoWayPitchMode, canTwoWayBat, twoWayBatPos, twoWayBatTier, abilityLabel } from "./hero/abilities.js";
 import { sortedPitches } from "./league/pitches.js";
 import { pitchFatigueMul } from "./league/skills.js";
 import { createHero } from "./hero/create.js";
@@ -37,6 +37,7 @@ import { weeklyScandal } from "./hero/scandal.js";
 import { weeklyGoals } from "./hero/goals.js";
 import { weeklyDilemma } from "./hero/dilemmas.js";
 import { maybeOfferDoctor, expireDoctorOffer } from "./hero/doctor.js";
+import { pendingTreatment, applyTreatment, settlePendingTreatment } from "./hero/injuryTreatment.js";
 import { expireMountainCampOffer } from "./hero/mountainCamp.js";
 import { weeklyEncounters, expireEncounterPending } from "./hero/encounters.js";
 import { ensureAllCaptains, reviewSpringCampCaptains, expireCaptainOffer, checkCaptainLoseStreak } from "./hero/captain.js";
@@ -345,6 +346,7 @@ export function startWeek(G, choice, cfg = CONFIG) {
   ensureMentor(G, cfg);
   ensureRivals(G, cfg); // 古いセーブでもここで2人を作る
   ensurePosBattle(G.L, p, G.week, cfg);
+  const treatSettled = settlePendingTreatment(G, cfg);
   const pbStartNews = startWeekPosBattle(G, cfg);
   // ウインターリーグの話に答えないまま始まりの週が来たら、見送ったことにする
   const W = cfg.events.winter;
@@ -373,7 +375,7 @@ export function startWeek(G, choice, cfg = CONFIG) {
     pitchGames: 0,
     pitchStarts: 0,
     games: [],
-    news: [...pbStartNews],
+    news: [...(treatSettled?.news || []), ...pbStartNews],
     pitchFatigue: 0,
     peakLoseStreak: 0,
     seasonClosed: false,
@@ -778,6 +780,7 @@ export function finishWeek(G, cfg = CONFIG, opts = {}) {
   ws.rep.pitchGames = ws.pitchGames || 0;
   ws.rep.pitchStarts = ws.pitchStarts || 0;
   ws.rep.year = L.year; // T-042：アンチエイジングのケガ倍率で使う
+  ws.rep.seed = G.seed;
   // tickPhase3Week で weeksLeft が 0 になり消える前に、今週の試合結果をミッションへ加算する
   const labMissionRes = advanceLabMission(p, buildLabWeekStats(p, ws.perf, ws.perf2), cfg);
   const rep = finishHeroWeek(p, rng, ws.rep, ws.gamesPlayed, cfg);
@@ -790,6 +793,15 @@ export function finishWeek(G, cfg = CONFIG, opts = {}) {
   const inSeason = info.games === "league" || info.games === "interleague";
   const status = reviewStatus(L, p, { week: G.week, info, perf: ws.perf, perf2: ws.perf2, inSeason }, cfg);
   const news = ws.news.slice();
+  if (rep.healed && rep.healResult?.plan === "surgery") {
+    const restoredText = Object.entries(rep.healResult.restored || {})
+      .map(([k, v]) => `${abilityLabel(k, cfg)}+${Math.round(v * 10) / 10}`)
+      .join("・");
+    const parts = [restoredText ? `能力が回復（${restoredText}）` : null, rep.healResult.curedOldInjury ? "古傷も消えた！" : null].filter(Boolean);
+    news.push({ type: "injury", text: `手術からのリハビリを終えて復帰！${parts.length ? `（${parts.join("・")}）` : ""}` });
+  } else if (rep.healed && rep.healResult?.plan === "early") {
+    news.push({ type: "injury", text: `痛みをおして復帰した（今後${cfg.injuryTreatment?.early?.riskWeeks ?? 8}週は再発に注意・調子ダウン）` });
+  }
   news.push(...pbPreNews);
   news.push(...recRes.news);
   news.push(...docExpired, ...capExpired, ...mcampExpired, ...encExpired);
@@ -874,6 +886,10 @@ export function finishWeek(G, cfg = CONFIG, opts = {}) {
   }
   if (rep.injury) {
     news.push({ type: "injury", text: `ケガ（${rep.injury.name}・${rep.injury.weeks}週）` });
+    if (opts.autoTreatment && pendingTreatment(p, cfg)) {
+      const tr = applyTreatment(G, "rest", null, cfg);
+      news.push(...tr.news);
+    }
     const docRng = Rng.fromSeed(`${G.seed}-doc-offer-${L.year}-${G.week}-${p.life.injuries || 0}`);
     const docOffer = maybeOfferDoctor(p, docRng, cfg, { year: L.year, week: G.week });
     if (docOffer) {

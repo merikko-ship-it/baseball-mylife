@@ -14,6 +14,7 @@ import { mateBestKey, mateMatch, addMateAffinity, tryTeachSkill, isMateRival, ap
 import { itemGrowthMul, itemInjuryMul, itemMotivationDropMul, tickItemEffects } from "./items.js";
 import { tickPhase3Week } from "./hobbyCraftLab.js";
 import { executeOuting, getPrefConfig } from "./outing.js";
+import { treatmentInjuryMul, grantRehabExp, onInjuryHealed } from "./injuryTreatment.js";
 
 export function actionById(id, cfg = CONFIG) {
   const a = cfg.actions.find((x) => x.id === id);
@@ -346,13 +347,25 @@ export function finishHeroWeek(p, rng, rep, games, cfg = CONFIG) {
     const I = cfg.injury;
     if (life.fatigue > I.threshold) {
       const modeInj = rep.practiced && rep.mode && cfg.practice.modes[rep.mode] ? (cfg.practice.modes[rep.mode].injuryMul || 1) : 1;
-      const chance = (I.base + (life.fatigue - I.threshold) * I.perFatigue) * (a.injuryMul || 1) * modeInj * injuryMul(p, cfg) * lifeInjuryMul(p, cfg) * campInjuryMul(p, rep.week, cfg) * itemInjuryMul(p, cfg) * antiAgingInjuryMul(p, rep.year, cfg);
+      const chance = (I.base + (life.fatigue - I.threshold) * I.perFatigue) * (a.injuryMul || 1) * modeInj * injuryMul(p, cfg) * lifeInjuryMul(p, cfg) * campInjuryMul(p, rep.week, cfg) * itemInjuryMul(p, cfg) * antiAgingInjuryMul(p, rep.year, cfg) * treatmentInjuryMul(p, rep.year, rep.week, cfg);
       if (rng.chance(chance)) rep.injury = injure(p, rng, cfg);
     }
   }
   if (wasInjured) {
+    if (life.injury.plan === "rest") {
+      const rehab = grantRehabExp(p, cfg);
+      if (Object.keys(rehab).length) {
+        rep.rehabExp = rehab;
+        rep.exp = rep.exp || {};
+        for (const [k, v] of Object.entries(rehab)) rep.exp[k] = (rep.exp[k] || 0) + v;
+      }
+    }
     life.injury.weeksLeft -= 1 + (a.healBonus || 0); // 治療院に通うと1週早く治る
-    if (life.injury.weeksLeft <= 0) { life.injury = null; rep.healed = true; }
+    if (life.injury.weeksLeft <= 0) {
+      rep.healResult = onInjuryHealed(p, life.injury, { year: rep.year ?? 1, week: rep.week ?? 0, seed: rep.seed }, cfg);
+      life.injury = null;
+      rep.healed = true;
+    }
   }
 
   // 子どもの「手づくりのお守り」（経験点3倍）の残り週
@@ -361,6 +374,9 @@ export function finishHeroWeek(p, rng, rep, games, cfg = CONFIG) {
 
   // ---- 体調とやる気 ----
   updateCondition(p, rng, a, cfg);
+  if (rep.healResult?.conditionDelta) {
+    life.condition = clamp(life.condition + rep.healResult.conditionDelta, 0, cfg.condition.levels.length - 1);
+  }
   const M = cfg.motivation;
   // 住まいによっては、やる気が高いときに下がりにくい
   life.motivation += (M.center - life.motivation) * M.drift * (life.motivation > M.center ? keepMotivationMul(p, cfg) * familyKeepMul(p, cfg) * itemMotivationDropMul(p, cfg) : 1);
@@ -388,7 +404,15 @@ export function injure(p, rng, cfg = CONFIG) {
       loss[k] = addAbility(p, k, -d, cfg);
     }
   }
-  p.life.injury = { id: sev.id, name: sev.name, weeksLeft: weeks, weeks };
+  const minTreat = cfg.injuryTreatment?.minWeeks ?? 3;
+  p.life.injury = {
+    id: sev.id,
+    name: sev.name,
+    weeksLeft: weeks,
+    weeks,
+    ...(Object.keys(loss).length ? { loss } : {}),
+    ...(weeks >= minTreat ? { pendingPlan: true } : {}),
+  };
   p.life.injuries++;
   p.life.motivation += cfg.motivation.injury;
   return { id: sev.id, name: sev.name, weeks, loss };
