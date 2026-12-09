@@ -2444,7 +2444,7 @@ export const CONFIG = {
       {
         id: "ob_kazama",
         kind: "ob",
-        name: "風間 俊一",
+        name: "風見 陽一",
         title: "球団OB・元盗塁王",
         seed: "guest-ob-kazama",
         lines: {
