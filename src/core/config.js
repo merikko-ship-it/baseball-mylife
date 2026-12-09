@@ -2216,7 +2216,7 @@ export const CONFIG = {
     changeChance: {
       last: 0.6,
       fifth: 0.25,
-      fourth: 0,
+      fourth: 0.1,        // 4位（Bクラス）。在任6年目からは Aクラスと同じ15%のほうを使う
       tenureMinYears: 6,
       tenureChance: 0.15,
     },

@@ -126,8 +126,9 @@ export function changeProbability(rank, tenure, isChampion, cfg = CONFIG) {
   if (rank >= 6) return C.last ?? 0.6;
   if (rank === 5) return C.fifth ?? 0.25;
   if (rank <= 3) return tenure >= (C.tenureMinYears ?? 6) ? (C.tenureChance ?? 0.15) : 0;
-  // 4位は B クラスだが、カード定義（最下位・5位・Aクラス6年目〜）に従い現状は0（設定で調整可能）
-  return C.fourth ?? 0;
+  // 4位（Bクラス）：10%。長く続けている監督は Aクラスと同じ在任の確率と比べて高いほう
+  const tenureP = tenure >= (C.tenureMinYears ?? 6) ? (C.tenureChance ?? 0.15) : 0;
+  return Math.max(C.fourth ?? 0.1, tenureP);
 }
 
 function leagueTeamRanks(L, cfg = CONFIG) {
