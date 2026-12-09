@@ -2755,11 +2755,15 @@ body.sheet-open {
   gap: 8px;
   margin-top: 10px;
 }
-.album-nav-btn {
+.album-nav-btn,
+.btn.secondary.album-nav-btn,
+.album-nav .btn + .btn {
   width: 100%;
   margin: 0;
-  padding: 10px 8px;
-  font-size: 13px;
+  min-height: 52px;
+  height: 52px;
+  padding: 0 8px;
+  font-size: 15px;
 }
 .album-hint {
   margin: 8px 0 0;
