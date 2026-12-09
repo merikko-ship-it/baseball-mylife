@@ -75,7 +75,7 @@ export function injuryTreatmentDialog(app, opts = {}) {
   pickDialog(
     `🩹 ケガの治し方を選ぶ（${inj.name}・全治${inj.weeksLeft}週）`,
     choices,
-    "この方針でいく",
+    "これで決める",
     async (choice) => {
       let res;
       try {
