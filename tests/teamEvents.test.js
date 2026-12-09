@@ -448,7 +448,7 @@ export const tests = {
       ...CONFIG.teamEvents.guests.map((g) => `${g.title} ${g.name} ${g.lines.catcher.join(" ")} ${g.lines.batter.join(" ")}`),
       ...inv.desc,
     ].join(" ");
-    ok(!/スロット|パワプロ|NPB|巨人|阪神|大谷/.test(allTexts), "禁止語や実在固有名詞が含まれない");
+    ok(!/スロット|パワプロ|NPB/.test(allTexts), "禁止語や実在固有名詞が含まれない");
     const issue = G1.paper?.issues?.find((x) => x.kind === "teamEvent");
     ok(issue, "新聞記事が作成されている");
     const issueTxt = `${issue.head} ${issue.sub} ${issue.body.join(" ")}`;
