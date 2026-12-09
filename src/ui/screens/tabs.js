@@ -27,6 +27,9 @@ import { interviewCharacter } from "../../core/hero/interview.js";
 import { familyName } from "../../core/names.js";
 import { RECORD_DEFS, RECORD_GROUPS, ensureRecords, heroChallenges, formatRecordValue } from "../../core/league/records.js";
 import { achievementProgress } from "../../core/hero/achievements.js";
+import { compareWithParentAtAge, formatCareerCompareLine } from "../../core/hero/legacy.js";
+import { avatar } from "../avatar.js";
+import { fansText } from "../../core/hero/life.js";
 
 // ---------------------------------------------------------------- 成績
 
@@ -241,16 +244,18 @@ function recordsView(G) {
     const rows = defs.map((def) => {
       const r = recs[def.id] || { value: 0, holder: "—", teamId: null, year: null };
       const isHero = r.heroId != null && r.heroId === p.id;
+      const isParent = !!r.parentHolder && !isHero;
       const ch = chalMap.get(def.id);
-      const cls = [isHero ? "me record-hero" : "", ch ? "record-challenging" : ""].filter(Boolean).join(" ");
-      const pid = isHero ? p.id : (r.holder && r.teamId != null ? findPlayerIdByName(G.L, r.holder, r.teamId) : null);
-      const holderEl = pid ? peekName(pid, r.holder) : (r.holder || "—");
+      const cls = [isHero ? "me record-hero" : "", isParent ? "record-parent" : "", ch ? "record-challenging" : ""].filter(Boolean).join(" ");
+      const pid = isHero ? p.id : (!isParent && r.holder && r.teamId != null ? findPlayerIdByName(G.L, r.holder, r.teamId) : null);
+      const holderEl = isParent ? `${r.holder}（親）` : (pid ? peekName(pid, r.holder) : (r.holder || "—"));
       const tmText = r.teamId != null && CONFIG.teams[r.teamId] ? teamShort(r.teamId) : "";
-      const yearText = r.year ? `${r.year}年目` : "歴代";
+      const yearText = r.year ? `${r.year}年目` : (isParent ? "親の時代" : "歴代");
+      const chLabel = ch ? (isParent ? `🔥 親の記録に挑戦中 ${ch.remainText}` : `🔥 挑戦中 ${ch.remainText}`) : null;
       return h("tr", { class: cls },
         h("td", {},
           h("div", {}, def.shortName),
-          ch ? h("div", { class: "record-ch-badge" }, `🔥 挑戦中 ${ch.remainText}`) : null),
+          chLabel ? h("div", { class: "record-ch-badge" }, chLabel) : null),
         h("td", { class: "record-val" }, formatRecordValue(def.id, r.value)),
         h("td", {},
           h("div", {}, holderEl),
@@ -262,7 +267,119 @@ function recordsView(G) {
         h("thead", {}, h("tr", {}, ["記録", "値", "持ち主", "年"].map((x) => h("th", {}, x)))),
         h("tbody", {}, rows)))));
   }
-  out.push(h("p", { class: "muted small", style: "margin:0 4px" }, "緑の行はあなたが持つ記録です。現役の選手名は長押しで能力が見られます"));
+  out.push(h("p", { class: "muted small", style: "margin:0 4px" }, G.legacy
+    ? "緑の行はあなたが持つ記録、黄色の行は親の記録です。現役の選手名は長押しで能力が見られます"
+    : "緑の行はあなたが持つ記録です。現役の選手名は長押しで能力が見られます"));
+  return out;
+}
+
+function parentCompareView(G) {
+  const cmp = compareWithParentAtAge(G, CONFIG);
+  if (!cmp) return [card(null, h("p", { class: "muted" }, "親の記録はありません。"))];
+  const out = [];
+  const legacy = G.legacy;
+  const inh = legacy.inherited;
+  const inhParts = [];
+  if (inh?.abilities?.length) inhParts.push(`能力+${CONFIG.legacy?.abilityBonus ?? 3}（${inh.abilities.map(abilityName).join("・")}）`);
+  if (inh?.skill) inhParts.push(`${inh.skill.name}${typeof inh.skill.value === "string" ? ` ${inh.skill.value}` : ""}`);
+  if (inh?.gear) inhParts.push(inh.gear.label);
+  if (inh?.fans > 0) inhParts.push(`ファン+${fansText(inh.fans)}`);
+
+  const pFace = avatar({
+    id: "legacy-parent",
+    name: cmp.parentName,
+    teamId: cmp.parentTeamId,
+    age: 48,
+    look: legacy.parentLook,
+  }, { size: 48, wearCap: false, condition: 3 });
+
+  out.push(card("👪 親のプロフィール",
+    h("div", { class: "legacy-parent-head" },
+      pFace,
+      h("div", { class: "legacy-parent-meta" },
+        h("div", { class: "legacy-parent-name" }, `${cmp.parentName}さん（親・${cmp.generation}世代）`),
+        h("div", { class: "muted small" }, `${team(cmp.parentTeamId)}・${cmp.parentRole === "p" ? "投手" : "野手"}・プロ${legacy.parentYears || 0}年`),
+        legacy.parentHonor ? h("div", { class: "small", style: "color:#7c3aed;font-weight:700" }, `「${legacy.parentHonor}」`) : null)),
+    inhParts.length ? h("p", { class: "muted small", style: "margin:8px 0 0" }, `引き継ぎ：${inhParts.join(" ／ ")}`) : null));
+
+  const isPit = heroOf(G).role === "p";
+  const fmtAvg = (v) => (v == null ? "—" : f3(v));
+  const fmtEra = (v) => (v == null ? "—" : v.toFixed(2));
+  if (cmp.sameRole) {
+    const hs = cmp.season.hero;
+    const ps = cmp.season.parent;
+    const hc = cmp.cumAtAge.hero;
+    const pc = cmp.cumAtAge.parent;
+    const seasonRows = isPit
+      ? [
+          ["登板", hs.g, ps ? ps.g : "—"],
+          ["勝利", hs.w, ps ? ps.w : "—"],
+          ["セーブ", hs.sv, ps ? ps.sv : "—"],
+          ["防御率", fmtEra(hs.era), ps ? fmtEra(ps.era) : "—"],
+        ]
+      : [
+          ["試合", hs.g, ps ? ps.g : "—"],
+          ["打率", fmtAvg(hs.avg), ps ? fmtAvg(ps.avg) : "—"],
+          ["安打", hs.h, ps ? ps.h : "—"],
+          ["本塁打", hs.hr, ps ? ps.hr : "—"],
+        ];
+    out.push(card(`📊 ${cmp.age}歳シーズンの比較`,
+      ps ? null : h("p", { class: "muted small", style: "margin:0 0 6px" }, `親の${cmp.age}歳時点の一軍記録はありません`),
+      h("div", { class: "table-scroll" }, h("table", { class: "table legacy-compare-table" },
+        h("thead", {}, h("tr", {}, h("th", {}, "項目"), h("th", {}, "自分"), h("th", {}, `${familyName(cmp.parentName)}（親）`))),
+        h("tbody", {}, seasonRows.map(([lbl, hv, pv]) =>
+          h("tr", {}, h("td", {}, lbl), h("td", { class: "me" }, hv), h("td", {}, pv))))))));
+
+    const cumRows = isPit
+      ? [
+          ["通算勝利", hc.w, pc ? pc.w : "—"],
+          ["通算セーブ", hc.sv, pc ? pc.sv : "—"],
+        ]
+      : [
+          ["通算安打", hc.h, pc ? pc.h : "—"],
+          ["通算本塁打", hc.hr, pc ? pc.hr : "—"],
+        ];
+    out.push(card(`📈 ${cmp.age}歳までの通算比較`,
+      h("div", { class: "table-scroll" }, h("table", { class: "table legacy-compare-table" },
+        h("thead", {}, h("tr", {}, h("th", {}, "項目"), h("th", {}, "自分"), h("th", {}, `${familyName(cmp.parentName)}（親）`))),
+        h("tbody", {}, cumRows.map(([lbl, hv, pv]) =>
+          h("tr", {}, h("td", {}, lbl), h("td", { class: "me" }, hv), h("td", {}, pv))))))));
+  } else {
+    out.push(card(`📊 ${cmp.age}歳時点の比較`,
+      h("p", { class: "muted small", style: "margin:0" }, `親は${cmp.parentRole === "p" ? "投手" : "野手"}のため、同じ役割の年別比較はありません。下の生涯通算やリーグ記録を目標に挑もう。`)));
+  }
+
+  const careerLines = [];
+  if (cmp.career.bat) {
+    careerLines.push(h("div", { class: "legacy-career-block" },
+      h("div", { class: "muted small" }, "打撃通算（自分）"),
+      h("div", { class: "small" }, formatCareerCompareLine(cmp.career.bat.hero, "f")),
+      h("div", { class: "muted small", style: "margin-top:4px" }, `打撃通算（${cmp.parentName}さん・親）`),
+      h("div", { class: "small" }, formatCareerCompareLine(cmp.career.bat.parent, "f"))));
+  }
+  if (cmp.career.pit) {
+    careerLines.push(h("div", { class: "legacy-career-block" },
+      h("div", { class: "muted small" }, "投手通算（自分）"),
+      h("div", { class: "small" }, formatCareerCompareLine(cmp.career.pit.hero, "p")),
+      h("div", { class: "muted small", style: "margin-top:4px" }, `投手通算（${cmp.parentName}さん・親）`),
+      h("div", { class: "small" }, formatCareerCompareLine(cmp.career.pit.parent, "p"))));
+  }
+  const pTitles = Object.entries(cmp.parentTitles || {});
+  out.push(card("🏆 親の生涯通算・タイトル",
+    ...careerLines,
+    pTitles.length
+      ? h("div", { class: "title-badges compact", style: "margin-top:8px" }, pTitles.map(([k, v]) =>
+        h("span", { class: "title-badge muted small" }, titleIcon(k, 16, { teamId: cmp.parentTeamId }), h("span", {}, v > 1 ? `${k}${v}回` : k))))
+      : h("p", { class: "muted small", style: "margin:6px 0 0" }, "獲得タイトルなし")));
+
+  if (cmp.parentAlbumTitles.length) {
+    out.push(h("details", { class: "card legacy-album-details" },
+      h("summary", { class: "legacy-album-summary" }, `📷 ${cmp.parentName}さん（親）のアルバム（${cmp.parentAlbumTitles.length}件）`),
+      h("ul", { class: "album-hall-list", style: "margin-top:8px" }, cmp.parentAlbumTitles.map((x) =>
+        h("li", { class: "album-hall-row" },
+          h("span", { class: "album-hall-when" }, `${x.year}年目${x.age != null ? `(${x.age}歳)` : ""}`),
+          h("span", { class: "album-hall-title" }, x.title))))));
+  }
   return out;
 }
 
@@ -292,11 +409,14 @@ export function statsScreen(app, params) {
   const hint = peekHintBanner(app);
   if (hint) body.push(hint);
   if (view === "me") {
-    const sub = params.sub || "season";
+    const hasLegacy = !!G.legacy;
+    const sub = params.sub === "years" || (hasLegacy && params.sub === "parent") ? params.sub : "season";
     const hero = heroOf(G);
     const prog = achievementProgress(hero);
     const albumCount = Array.isArray(hero?.life?.album) ? hero.life.album.length : 0;
-    body.push(seg([["season", "今季"], ["years", "年度別"]], sub, (v) => go({ sub: v })));
+    const meTabs = [["season", "今季"], ["years", "年度別"]];
+    if (hasLegacy) meTabs.push(["parent", "👪 親との比較"]);
+    body.push(seg(meTabs, sub, (v) => go({ sub: v })));
     body.push(h("div", { class: "me-entry-row" },
       h("button", {
         type: "button",
@@ -312,7 +432,7 @@ export function statsScreen(app, params) {
       },
       h("span", {}, `📷 アルバム ${albumCount}`),
       h("span", { class: "ach-entry-arrow" }, "›"))));
-    body.push(...(sub === "years" ? yearlyStats(G) : myStats(G)));
+    body.push(...(sub === "parent" ? parentCompareView(G) : sub === "years" ? yearlyStats(G) : myStats(G)));
   } else if (view === "skills") {
     const p = heroOf(G);
     const m = p.life.mentor;

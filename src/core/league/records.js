@@ -586,11 +586,12 @@ export function weeklyHeroRecords(G, cfg = CONFIG, opts = {}) {
       text: `${b.name}で${valText}を達成し、リーグ記録を塗りかえた。`,
     }, cfg);
 
+    const prevLabel = b.prev?.parentHolder ? `${b.prev.holder}（親）` : (b.prev?.holder || "歴代");
     news.push({
       type: "record",
       kind: "broken",
       recordId: b.id,
-      text: `【新記録】${b.name}で${valText}を達成し、リーグ記録を更新！（旧記録：${b.prev?.holder || "歴代"} ${prevValText}）`,
+      text: `【新記録】${b.name}で${valText}を達成し、リーグ記録を更新！（旧記録：${prevLabel} ${prevValText}）`,
     });
     events.push({
       kind: "broken",
@@ -600,7 +601,7 @@ export function weeklyHeroRecords(G, cfg = CONFIG, opts = {}) {
       role: recordDef(b.id)?.role || "f",
       value: b.value,
       valText,
-      prevHolder: b.prev?.holder || "歴代選手",
+      prevHolder: b.prev?.parentHolder ? `${b.prev.holder}（親）` : (b.prev?.holder || "歴代選手"),
       prevTeamId: b.prev?.teamId ?? null,
       prevYear: b.prev?.year ?? null,
       prevValue: b.prev?.value ?? null,

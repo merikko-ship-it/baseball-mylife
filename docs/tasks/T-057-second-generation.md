@@ -1,6 +1,6 @@
 # T-057 二世選手（子どもがプロを目指す）
 
-- 状態：未着手
+- 状態：完了報告あり
 - 計画の項目：「すでに作ると決めたもの」の「二世選手」（docs/brainstorm/gemini-prompt.md）。中身は Claude が決めた（2026-12-10）
 - 担当：Antigravity
 - 前提：T-056 確認済み
@@ -39,12 +39,25 @@
 - 終わったら完了報告を書いてコミット（push しない）
 
 ## 完成の条件（確かめ方）
-- [ ] `npm test` がすべて通る
-- [ ] `npm run sim`：.240／3.800／69.502（変わらない）
-- [ ] `npm run check` が落ちない
+- [x] `npm test` がすべて通る
+- [x] `npm run sim`：.240／3.800／69.502（変わらない）
+- [x] `npm run check` が落ちない
 
 ---
 
 ## 完了報告（Antigravity が書く）
+- **変えたファイル**：
+  - 新規：`src/core/hero/legacy.js`、`tests/legacy.test.js`
+  - 変更：`src/core/config.js`、`src/core/hero/create.js`、`src/core/career.js`、`src/core/league/records.js`、`src/core/league/managers.js`、`src/core/newspaper.js`、`src/core/hero/achievements.js`、`src/core/save.js`、`src/ui/format.js`、`src/ui/screens/retire.js`、`src/ui/screens/create.js`、`src/ui/screens/tabs.js`、`src/ui/screens/teamRoster.js`、`src/ui/screens/week.js`、`css/style.css`、`index.html`、`tests/achievements.test.js`、`tests/all.js`、`docs/tasks/T-057-second-generation.md`
+- **確かめたこと**：
+  - `node scripts/preload.js` 実行済み（`index.html` の modulepreload 更新）
+  - `npm test`：461 件成功 / 0 件失敗（`tests/legacy.test.js` 6件追加・`modulepreload` チェック含む）
+  - `npm run sim`：リーグ打率 `.240`／1試合の得点 `3.800`／チーム盗塁 `69.502`（不変）
+  - `npm run check`：18人×20年（15,300週）完走・圧縮セーブ最大 150KB・エラー/NaNなし（T-055・T-056 と同様の既存 `rivals.js` 起因「球団の人数 野手31/投手30」警告30件のみ）
+  - 375px：未確認
+- **確認したいこと**：
+  - 375px の実画面レイアウト（引退画面の二世ボタンと複数子選択小窓、作成画面の二世バナー、成績「自分」の3タブと「👪 親との比較」、記録表の親レコード行）に崩れがないかのご確認をお願いします。
+  - 特殊能力の引き継ぎは「同じ役割のときだけ」とし、段階型は1段下で D（効果0）より上に残る B・A のみを対象としています。
+  - 二世開始時は親を殿堂入りさせたうえで現在のセーブ枠を上書きする流れで問題ないかご確認ください。
 
 ## 確認（Claude が書く）

@@ -118,7 +118,7 @@ export function teamRosterView(app, G, params = {}) {
       mascotIcon(teamId, 26),
       h("strong", { style: "font-size:15px" }, team(teamId))),
     T ? h("div", { class: "muted small", style: "margin-top:4px" }, `一軍 ${recText(T.rec)} ／ 二軍 ${recText(T.farmRec)}`) : null,
-    mgr ? h("div", { class: "muted small", style: "margin-top:2px" }, `監督：${mgr.name}（${managerStyleName(mgr.style)}・${managerTenure(mgr, G.L.year)}年目）`) : null));
+    mgr ? h("div", { class: "muted small", style: "margin-top:2px" }, `監督：${mgr.name}（${managerStyleName(mgr.style)}${mgr.parentJunior ? "・親の後輩" : ""}・${managerTenure(mgr, G.L.year)}年目）`) : null));
 
   out.push(seg([["lineup", "スタメン・投手"], ["active", "一軍"], ["farm", "二軍"]], sub, (v) => go({ sub: v })));
 

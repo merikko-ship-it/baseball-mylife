@@ -320,6 +320,8 @@ export function weeklyIssue(G, sum) {
   const injury = news.find((n) => n.type === "injury");
   const awaken = news.find((n) => n.type === "awaken");
   const cap = sum.paperCaptain || news.find((n) => n.type === "captain" && (n.action === "appointed" || n.action === "removed"));
+  const legacyEvs = Array.isArray(sum.legacyEvents) ? sum.legacyEvents : [];
+  const legacyEv = legacyEvs[0] || null;
   const scandal = sum.paperScandal || news.find((n) => n.type === "scandal" && n.text.startsWith("週刊誌に「")); // 記事になった週だけ
   const rival = news.find((n) => n.type === "rival" && n.big); // 宿命の一発・連続三振・ライバルの球団とのシリーズ
   const up = st && CONFIG.statuses.findIndex((x) => x.id === st.to) > CONFIG.statuses.findIndex((x) => x.id === st.from);
@@ -440,6 +442,28 @@ export function weeklyIssue(G, sum) {
     art = appointed
       ? compactArt({ kind: "scene", id: "managerRoom", poseId: "captain", teamId: p.teamId })
       : compactArt({ kind: "scene", id: "managerRoom", teamId: p.teamId, actor: "managerSad" });
+  } else if (legacyEv) {
+    pr = 4;
+    if (legacyEv.kind === "combined") {
+      const unitShort = legacyEv.stat === "hr" ? "本塁打" : legacyEv.stat === "h" ? "安打" : legacyEv.stat === "w" ? "勝" : "S";
+      const unitBody = legacyEv.stat === "hr" ? "本塁打" : legacyEv.stat === "h" ? "安打" : legacyEv.stat === "w" ? "勝" : "セーブ";
+      head = `${nm} 親子で通算${legacyEv.milestone}${unitShort}`;
+      sub = `${legacyEv.parentName}さん（親）と刻んだ節目の数字`;
+      body = [
+        `${my}の${nm}が、${legacyEv.parentName}さん（親）との親子通算で${legacyEv.milestone}${unitBody}に到達した。`,
+        `親の通算${legacyEv.parentVal}に自身の${legacyEv.heroVal}を重ね、合計${legacyEv.total}とした。`,
+        `${nm}「親の背中を追いながら、ひとつの大きな数字に届いてうれしい」`,
+      ];
+      art = compactArt({ kind: "game", id: "allStar", poseId: p.role === "p" ? "pitching" : legacyEv.stat === "hr" ? "homerun" : "batting", teamId: p.teamId });
+    } else {
+      head = `${nm} 親の${legacyEv.age}歳を超えた！`;
+      sub = `今季${legacyEv.heroVal}${legacyEv.unit}、${legacyEv.parentName}さん（親）の記録を上回る`;
+      body = [
+        `${my}の${nm}が${legacyEv.age}歳のシーズンで${legacyEv.label}${legacyEv.heroVal}${legacyEv.unit}をマークし、${legacyEv.parentName}さん（親）が同じ年齢で残した${legacyEv.parentVal}${legacyEv.unit}を超えた。`,
+        `${nm}「同じ年の親の数字を意識していた。さらに上を目指したい」`,
+      ];
+      art = compactArt({ kind: "game", id: "allStar", poseId: p.role === "p" ? "pitching" : legacyEv.stat === "hr" ? "homerun" : "batting", teamId: p.teamId });
+    }
   } else if (scandal) {
     pr = 6;
     const what = scandal.text.match(/「(.+?)」/)[1];
@@ -819,7 +843,9 @@ export function managerChangeIssue(G, changes, cfg = CONFIG) {
   const head = `${tShort}、新監督に${main.next.name}氏`;
   const sub = main.fromFormerPlayer
     ? `球団OBが${styleNm}の野球で新体制へ`
-    : `${styleNm}を掲げ新体制へ`;
+    : (main.next?.parentJunior && G.legacy)
+      ? `${G.legacy.parentName}さん（親）の後輩が${styleNm}の野球で新体制へ`
+      : `${styleNm}を掲げ新体制へ`;
   const body = [
     `${tFull}は来季の新監督に${main.next.name}氏（${main.next.age}歳）が就任すると発表した。`,
     main.prev

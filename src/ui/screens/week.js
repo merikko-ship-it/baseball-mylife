@@ -519,6 +519,15 @@ function newsFace(G, p, n, year, week, rep = null) {
   if (n.type === "family") {
     return p.life.spouse ? personFace("spouse", { seed: p.life.spouse.name, variant: p.life.spouse.kind, teamId: p.teamId, expression: "smile", size: 40 }) : null;
   }
+  if (n.type === "legacy" && G.legacy) {
+    return avatar({
+      id: "legacy-parent",
+      name: G.legacy.parentName,
+      teamId: G.legacy.parentTeamId,
+      age: 48,
+      look: G.legacy.parentLook,
+    }, { size: 40, wearCap: false, condition: n.tone === "advice" ? 1 : 4 });
+  }
   if (n.type === "dilemma") {
     if (txt.includes("密着") || txt.includes("取材")) return personFace("reporter", { seed: `rep-${year}-${week}`, expression: "smile", size: 40 });
     if (txt.includes("監督")) return personFace("manager", { teamId: p.teamId, expression: "normal", size: 40 });
@@ -555,7 +564,7 @@ export function summaryScreen(app) {
         h("div", {}, h("strong", {}, `${up ? "🎉 " : ""}${s.status.reason}`), h("br"), `${STATUS_ICON[s.status.from]} ${statusLabel(p, CONFIG, s.status.from)} → ${STATUS_ICON[s.status.to]} ${statusLabel(p, CONFIG, s.status.to)}`)));
   }
   // お知らせは大事な順に3つまで。残りは「ほか○件」を押すとその場で開く（新聞 › できごと にも残る）
-  const ORDER = { awaken: 0, injury: 1, record: 2, intl: 2, doctor: 2, mountainCamp: 2, encounter: 2, captain: 3, title: 4, posBattle: 4, achievement: 5, lesson: 5, skill: 6, winter: 7, allStar: 8, coach: 9 };
+  const ORDER = { awaken: 0, injury: 1, record: 2, intl: 2, doctor: 2, mountainCamp: 2, encounter: 2, captain: 3, title: 4, posBattle: 4, achievement: 5, lesson: 5, legacy: 5, skill: 6, winter: 7, allStar: 8, coach: 9 };
   const news = s.news.filter((n) => n.type !== "status").sort((a, b) => (ORDER[a.type] ?? 9) - (ORDER[b.type] ?? 9));
   const room = s.status ? 2 : 3;
   if (weekScene && weekScene.target === "news" && weekScene.newsItem) {

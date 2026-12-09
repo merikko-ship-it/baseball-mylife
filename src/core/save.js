@@ -163,6 +163,7 @@ export function toSaveObject(G) {
     week: G.week,
     retired: !!G.retired,
     retirement: G.retirement || null,
+    ...(G.legacy ? { legacy: G.legacy } : {}),
     log: G.log || [],
     paper: G.paper || null,
     savedAt: Date.now(),
@@ -173,7 +174,20 @@ export function toSaveObject(G) {
 export function fromSaveObject(o) {
   if (!o || typeof o !== "object" || !o.L || !Array.isArray(o.rng)) throw new Error("セーブデータの形が正しくありません");
   const m = migrate(o);
-  return { version: 1, seed: m.seed, rng: new Rng(m.rng), L: m.L, heroId: m.heroId, week: m.week, ws: null, retired: m.retired, retirement: m.retirement || null, log: m.log || [], paper: m.paper || null };
+  return {
+    version: 1,
+    seed: m.seed,
+    rng: new Rng(m.rng),
+    L: m.L,
+    heroId: m.heroId,
+    week: m.week,
+    ws: null,
+    retired: m.retired,
+    retirement: m.retirement || null,
+    ...(m.legacy ? { legacy: m.legacy } : {}),
+    log: m.log || [],
+    paper: m.paper || null,
+  };
 }
 
 /** 古いセーブを今の形に直す（版が上がったらここに足す） */
@@ -245,9 +259,20 @@ function migrate(o) {
   // T-053：古いセーブは読み込み時点で取れている実績をまとめて付ける（ごほうびなし・rng 非消費）
   if (hero && hero.life) {
     if (!hero.life.achievements || typeof hero.life.achievements !== "object" || Array.isArray(hero.life.achievements)) {
-      backfillAchievements({ L: o.L, heroId: o.heroId, week: o.week || 0, paper: o.paper || null }, CONFIG);
+      backfillAchievements({ L: o.L, heroId: o.heroId, week: o.week || 0, paper: o.paper || null, legacy: o.legacy || null }, CONFIG);
     } else {
       ensureAchievements(hero);
+    }
+    if (o.legacy && typeof o.legacy === "object") {
+      if (!o.legacy.reported || typeof o.legacy.reported !== "object") {
+        o.legacy.reported = { combined: {}, ageSurpass: {} };
+      } else {
+        o.legacy.reported.combined = o.legacy.reported.combined || {};
+        o.legacy.reported.ageSurpass = o.legacy.reported.ageSurpass || {};
+      }
+      if (!o.legacy.commentState || typeof o.legacy.commentState !== "object") {
+        o.legacy.commentState = { year: 0, count: 0, lastWeek: -99 };
+      }
     }
     // T-056：古いセーブは年が分かる記録からアルバムを補完（rng 非消費）
     if (!Array.isArray(hero.life.album)) {

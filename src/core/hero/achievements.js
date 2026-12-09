@@ -6,6 +6,7 @@ import { addShard } from "./upgrade.js";
 import { hasKeyItem } from "./items.js";
 import { interviewCharacter } from "./interview.js";
 import { addAlbum } from "./album.js";
+import { hasSurpassedParentCareer } from "./legacy.js";
 import { familyName } from "../names.js";
 
 export const ACHIEVEMENT_CATS = [
@@ -529,6 +530,35 @@ export const ACHIEVEMENT_DEFS = [
     name: "3人の監督に仕えた",
     desc: "所属球団で監督が2回変わる",
     check: (_G, p) => (p.life?.managerChanges || 0) >= 2,
+  },
+  {
+    id: "legacy_duo_titles",
+    cat: "record",
+    icon: "🏆",
+    name: "親子二代のタイトル",
+    desc: "親も自分もタイトルや表彰を獲得する",
+    check: (G, p) => {
+      const pt = G?.legacy?.parentTitles;
+      const parentHas = pt && Object.values(pt).some((v) => v > 0);
+      return Boolean(parentHas && (p.titles || []).length >= 1);
+    },
+  },
+  {
+    id: "legacy_surpass_parent",
+    cat: "story",
+    icon: "🌟",
+    name: "親を超えた",
+    desc: "通算の本塁打・安打・勝利のどれかで親を上回る",
+    check: (G, p) => hasSurpassedParentCareer(G, p),
+  },
+  {
+    id: "legacy_third_gen",
+    cat: "story",
+    icon: "🌳",
+    name: "三代目",
+    desc: "三世選手としてプロ入りする",
+    hidden: true,
+    check: (G) => (G?.legacy?.generation || 1) >= 3,
   },
 ];
 

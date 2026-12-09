@@ -11,6 +11,7 @@ import { ensureOuting } from "./outing.js";
 import { lookFromSeed, normalizeLook } from "../look.js";
 import { familyName } from "../names.js";
 import { addAlbum } from "./album.js";
+import { pickLegacyDraftTeam } from "./legacy.js";
 
 /** 区分の一覧（画面で選ぶ用） */
 /** 年齢で中身が変わる区分（育成の高卒・大卒・社会人）の、その年齢の値 */
@@ -93,7 +94,11 @@ export function createHero(L, rng, o, cfg = CONFIG) {
   p.joinedYear = L.year;
   p.rookieEligible = true;
 
-  const teamId = o.teamId != null ? o.teamId : rng.int(0, cfg.teams.length - 1);
+  const teamId = o.teamId != null
+    ? o.teamId
+    : (o.legacy && o.legacy.parentTeamId != null
+      ? pickLegacyDraftTeam(Rng.fromSeed(`legacy-draft-${o.legacySeed || o.name || "2gen"}-${o.legacy.generation || 2}-${o.legacy.parentTeamId}`), o.legacy.parentTeamId, cfg)
+      : rng.int(0, cfg.teams.length - 1));
   p.teamId = teamId;
   L.teams[teamId].players.push(p.id);
 

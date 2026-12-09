@@ -6,7 +6,8 @@ import { classForAge } from "../../core/hero/create.js";
 import { forteEligibleKeys, abilityLabel, formatForteSummary, normalizeForte } from "../../core/hero/abilities.js";
 import { lookFromSeed, normalizeLook } from "../../core/look.js";
 import { familyName, givenName, joinName } from "../../core/names.js";
-import { team, money } from "../format.js";
+import { team, teamShort, money, abilityName } from "../format.js";
+import { fansText } from "../../core/hero/life.js";
 import { avatar } from "../avatar.js";
 import { sceneView } from "../scene.js";
 
@@ -318,9 +319,15 @@ export function createScreen(app) {
   const types = pit ? CONFIG.pitcherTypes : CONFIG.heroTypes;
   if (!types.some((t) => t.id === d.type)) d.type = types[0].id;
   const picker = pit ? pitchPicker(d) : null;
+  const legacyBanner = d.legacy
+    ? h("div", { class: "banner small legacy-banner" },
+      h("strong", {}, `👶 ${d.legacy.generation}世選手としてプロを目指す`),
+      h("div", { class: "small" }, `${d.legacy.parentName}さん（親・${teamShort(d.legacy.parentTeamId)}）の記録や道具の一部を引き継いでスタートします。同じ役割を選ぶと得意能力と特殊能力も引き継げます。`))
+    : null;
   return {
     title: "選手を作る",
     body: [
+      legacyBanner,
       lookCard(d, givenInput),
       card(null,
         h("div", { class: "name-fields" },
@@ -338,7 +345,7 @@ export function createScreen(app) {
       forteCard(d),
       err,
       h("div", { class: "btn-row wide-right" },
-        button("もどる", () => app.go("slots", { mode: "new" }), "btn secondary"),
+        button("もどる", () => (d.legacy && app.S.G?.retired ? app.go("retire") : app.go("slots", { mode: "new" })), "btn secondary"),
         button("ドラフト会議へ", () => {
           const fam = String(d.familyName || "").replace(/[\s\u3000]+/g, "");
           const giv = String(d.givenName || "").replace(/[\s\u3000]+/g, "");
@@ -390,7 +397,9 @@ export function draftScreen(app) {
     const anyBtn = h("button", { class: "choice", type: "button", style: "width:100%", "aria-pressed": String(d.teamId === null), onclick: () => {
       d.teamId = null;
       renderTeams();
-    } }, "🎲 おまかせ（12球団からランダム）");
+    } }, d.legacy && d.legacy.parentTeamId != null
+      ? `🎲 おまかせ（親の古巣・${teamShort(d.legacy.parentTeamId)}がやや指名しやすい）`
+      : "🎲 おまかせ（12球団からランダム）");
     const lgBlocks = CONFIG.leagues.map((lg) => h("div", {},
       h("p", { class: "muted small", style: "margin:8px 0 4px" }, lg.name),
       h("div", { class: "choices two team-pick" }, CONFIG.teams.filter((t) => t.league === lg.id).map((t) =>
@@ -437,6 +446,7 @@ export function revealScreen(app) {
       ? { role: "p", name: d.name, hand: d.hand, type: d.type, pitches: d.pitches || [], forte, draftClass: d.draftClass, age: d.age, gender: d.gender || "male", look: d.look ? structuredClone(d.look) : undefined }
       : { name: d.name, pos: d.pos, hand: d.hand, type: d.type, forte, draftClass: d.draftClass, age: d.age, gender: d.gender || "male", look: d.look ? structuredClone(d.look) : undefined };
     if (d.teamId != null) o.teamId = d.teamId;
+    if (d.legacy) o.legacy = d.legacy;
     d.pending = { G: newCareer(seed, o), round: pickRound(dc, Math.random) };
   }
   const { G, round } = d.pending;
@@ -457,12 +467,28 @@ export function revealScreen(app) {
     h("div", { class: "line" }, `${d.name}　${d.role === "p" ? "投手" : d.pos}`),
   ];
   if (p.gtype === "genius") lines.push(h("div", { class: "line", style: "color:#f2c94c" }, "スカウト「あいつは、何かを持っている」"));
+  const inh = G.legacy?.inherited;
+  const inhItems = [];
+  if (inh) {
+    if (inh.abilities?.length) inhItems.push(`能力 +${CONFIG.legacy?.abilityBonus ?? 3}（${inh.abilities.map(abilityName).join("・")}）`);
+    if (inh.skill) inhItems.push(`特殊能力「${inh.skill.name}${typeof inh.skill.value === "string" ? ` ${inh.skill.value}` : ""}」`);
+    if (inh.gear) inhItems.push(`親からの道具「${inh.gear.label}」`);
+    if (inh.fans > 0) inhItems.push(`注目ファン +${fansText(inh.fans)}`);
+  }
   const go = button("入団する", async () => {
     go.disabled = true;
     app.S.G = G;
     app.S.flow = null;
     app.S.newHero = null;
     G.log.push({ year: 1, week: 0, type: "draft", text: `${team(p.teamId)}から${round}指名を受けて入団` });
+    if (G.legacy) {
+      G.log.push({
+        year: 1,
+        week: 0,
+        type: "legacy",
+        text: `${G.legacy.parentName}さん（親）のあとを継ぎ${G.legacy.generation}世選手として入団${inhItems.length ? `（引き継ぎ：${inhItems.join("／")}）` : ""}`,
+      });
+    }
     await app.save();
     app.go("home");
   }, "btn", { disabled: true });
@@ -483,6 +509,10 @@ export function revealScreen(app) {
         h("dt", {}, "年齢"), h("dd", {}, `${p.age}歳`),
         h("dt", {}, dc.ikusei ? "支度金" : "契約金"), h("dd", {}, money(dc.bonus)),
         h("dt", {}, "1年目の年俸"), h("dd", {}, money(dc.salary)))),
+      inhItems.length
+        ? card(`👪 ${G.legacy.parentName}さん（親）からの引き継ぎ`,
+          h("ul", { class: "small", style: "margin:0;padding-left:18px" }, inhItems.map((x) => h("li", {}, x))))
+        : null,
       go,
     ],
   };

@@ -11,6 +11,7 @@ import { careerMilestones } from "../svgBridge.js";
 import { personFace } from "../people.js";
 import { sceneView, talk } from "../scene.js";
 import { buildHallAlbum } from "../../core/hero/album.js";
+import { canStartSecondGen, legacyChildren, buildSecondGenDraftState } from "../../core/hero/legacy.js";
 
 const DECOYS = ["ヒットメーカー", "長距離砲", "韋駄天", "名手", "いぶし銀", "大黒柱", "新星", "努力の人", "職人", "スター"];
 const DECOYS_P = ["大エース", "守護神", "剛腕", "精密機械", "鉄腕", "ブルペンの柱", "新星", "努力の人", "職人", "スター"];
@@ -178,6 +179,49 @@ export function retireScreen(app, params) {
       button("← 前", () => app.go("retire", { view, page: page - 1 }), "btn small secondary", { disabled: page === 0 }),
       button(`次 →（${page + 1}/${pages}）`, () => app.go("retire", { view, page: page + 1 }), "btn small secondary", { disabled: page >= pages - 1 })));
   }
+  const canSecondGen = canStartSecondGen(G);
+  const startSecondGen = () => {
+    const kids = legacyChildren(G);
+    if (!kids.length) return;
+    const goWithChild = (child) => {
+      app.S.newHero = buildSecondGenDraftState(G, child, CONFIG);
+      app.go("create");
+    };
+    if (kids.length === 1) {
+      goWithChild(kids[0]);
+      return;
+    }
+    const curYear = r.year || G.L?.year || 1;
+    const overlay = h("div", { class: "overlay", role: "dialog", "aria-modal": "true" },
+      h("div", { class: "dialog" },
+        h("h3", { style: "margin:0 0 6px;font-size:16px" }, "👶 どの子どもがプロを目指す？"),
+        h("p", { class: "muted small", style: "margin:0 0 10px" }, `${r.name}さん（親）のあとを継ぐ子どもを選んでください`),
+        h("div", { class: "retire-child-pick" }, kids.map((k) => {
+          const kAge = Math.max(1, curYear - (k.year || curYear) + 1);
+          const face = personFace("child", {
+            seed: k.name,
+            age: kAge,
+            skinTone: p.look?.skinTone,
+            hairColor: p.look?.hairColor,
+            size: 44,
+          });
+          return h("button", {
+            type: "button",
+            class: "choice retire-child-btn",
+            onclick: () => {
+              overlay.remove();
+              goWithChild(k);
+            },
+          },
+          face,
+          h("span", { class: "retire-child-meta" },
+            h("strong", {}, k.name),
+            h("span", { class: "muted small" }, `${kAge}歳（${k.year || 1}年目に誕生）`)));
+        })),
+        h("div", { style: "margin-top:10px" },
+          button("もどる", () => overlay.remove(), "btn secondary"))));
+    document.body.append(overlay);
+  };
   return {
     title: "引退",
     sub: `${r.year}年目のオフ`,
@@ -186,6 +230,9 @@ export function retireScreen(app, params) {
       ...body,
       h("div", { class: "sticky-cta" },
         button("📷 アルバムをもう一度見る", () => app.go("album", { mode: "retire", page: 0 }), "btn secondary", { style: "margin-bottom:8px" }),
+        canSecondGen
+          ? button("👶 子どもがプロを目指す（二世選手で始める）", startSecondGen, "btn second-gen-btn", { style: "margin-bottom:8px" })
+          : null,
         button("殿堂に入って、次の人生へ", () => app.toTitle())),
     ],
   };

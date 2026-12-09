@@ -66,18 +66,29 @@ export function createManager(rng, opts = {}, cfg = CONFIG) {
   const since = opts.since ?? 1;
   const mgr = { name, style, since, age };
   if (opts.fromPlayerId != null) mgr.fromPlayerId = opts.fromPlayerId;
+  if (opts.parentJunior) mgr.parentJunior = true;
   return mgr;
 }
 
 /** 全12球団の監督を初期化する（本筋 rng 非消費） */
-export function initManagers(L, cfg = CONFIG, seed = null) {
+export function initManagers(L, cfg = CONFIG, seed = null, legacy = null) {
   if (!L || !Array.isArray(L.teams)) return {};
   const baseSeed = seed || L.seed || fallbackLeagueSeed(L);
   const year = L.year || 1;
   L.managers = {};
+  if (legacy && legacy.parentTeamId != null) {
+    L.legacyParentTeamId = legacy.parentTeamId;
+    if (legacy.parentName) L.legacyParentName = legacy.parentName;
+  }
   for (const T of L.teams) {
     const mRng = Rng.fromSeed(`${baseSeed}-managers-init-${T.id}`);
     L.managers[T.id] = createManager(mRng, { since: year }, cfg);
+    if (legacy && legacy.parentTeamId != null && T.id === legacy.parentTeamId) {
+      const lRng = Rng.fromSeed(`${baseSeed}-managers-legacy-${T.id}`);
+      if (lRng.chance(cfg?.legacy?.parentJuniorManagerChance ?? 0.25)) {
+        L.managers[T.id].parentJunior = true;
+      }
+    }
   }
   return L.managers;
 }
@@ -203,6 +214,13 @@ export function judgeManagerChanges(L, rng, cfg = CONFIG) {
       if (next.name === prev?.name) {
         next = createManager(rng, { since: nextYear, style: next.style, age: next.age }, cfg);
       }
+      if (L.legacyParentTeamId != null) {
+        const lRng = Rng.fromSeed(`mgr-legacy-ch-${L.year || 1}-${T.id}-${next.name}`);
+        const chance = T.id === L.legacyParentTeamId
+          ? (cfg?.legacy?.parentJuniorManagerChance ?? 0.25)
+          : (cfg?.legacy?.parentJuniorOtherTeamChance ?? 0.08);
+        if (lRng.chance(chance)) next.parentJunior = true;
+      }
     }
     L.managers[T.id] = next;
     changes.push({ teamId: T.id, rank, prev, next, fromFormerPlayer });
@@ -231,9 +249,14 @@ export function applyHeroManagerChange(G, change, cfg = CONFIG) {
   let after = round1(center + (before - center) * keep);
 
   let bondBonus = 0;
+  let juniorBonus = 0;
   if (nextMgr.fromPlayerId != null && hasFormerPlayerBond(p, nextMgr.fromPlayerId)) {
     bondBonus = M.formerPlayerBondTrust ?? 10;
     after += bondBonus;
+  }
+  if (nextMgr.parentJunior && G.legacy) {
+    juniorBonus = cfg?.legacy?.parentJuniorTrustBonus ?? 5;
+    after += juniorBonus;
   }
   life.trust = clamp(round1(after), T.min ?? 0, T.max ?? 100);
   life.managerAppealYear = (L.year || 1) + 1;
@@ -244,7 +267,11 @@ export function applyHeroManagerChange(G, change, cfg = CONFIG) {
     ? ((life.pitchRole || decidePitchRoleLocal(p, cfg)) === "sp" ? "先発" : "中継ぎ")
     : (life.playPos && life.playPos !== DH ? life.playPos : p.pos);
   const IV = M.interview || { anywhereTrust: 3, posEvalBonus: 2 };
-  const bondNote = bondBonus > 0 ? `「前から君のことはよく知っている。また一緒にやろう」` : "";
+  const bondNote = bondBonus > 0
+    ? `「前から君のことはよく知っている。また一緒にやろう」`
+    : juniorBonus > 0
+      ? `「${G.legacy.parentName}さん（親）の背中を見て育った後輩なんだ。よろしく頼む」`
+      : "";
 
   life.managerInterview = {
     kind: "managerInterview",
@@ -258,6 +285,7 @@ export function applyHeroManagerChange(G, change, cfg = CONFIG) {
     styleName: styleDef.name,
     styleDesc: styleDef.desc,
     fromFormerPlayer: !!change.fromFormerPlayer,
+    parentJunior: !!nextMgr.parentJunior,
     bondBonus,
     pos,
     text: `${styleDef.greeting}${bondNote ? `\n${bondNote}` : ""}\n「来季に向けて、自分の考えを聞かせてほしい」`,
@@ -278,7 +306,11 @@ export function applyHeroManagerChange(G, change, cfg = CONFIG) {
   };
 
   const teamShort = cfg?.teams?.[p.teamId]?.nickname || "";
-  const bondMsg = bondBonus > 0 ? `（知り合いの元選手で信頼度 +${bondBonus}）` : "";
+  const bondMsg = bondBonus > 0
+    ? `（知り合いの元選手で信頼度 +${bondBonus}）`
+    : juniorBonus > 0
+      ? `（親の後輩で信頼度 +${juniorBonus}）`
+      : "";
   addAlbum(p, {
     year: L.year || 1,
     age: p.age,

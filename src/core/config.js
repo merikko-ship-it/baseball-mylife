@@ -2293,6 +2293,30 @@ export const CONFIG = {
       hiddenAch: null,
     },
   },
+
+  // 二世選手（T-057）
+  legacy: {
+    topAbilityCount: 2,
+    abilityBonus: 3,
+    skillCount: 1,
+    gradeStepDown: 1,
+    giftGearTier: 1,
+    fanCarryRate: 0.05,
+    draftParentTeamWeight: 2.5,
+    parentJuniorManagerChance: 0.25,
+    parentJuniorOtherTeamChance: 0.08,
+    parentJuniorTrustBonus: 5,
+    commentChance: 0.14,
+    commentMaxPerYear: 4,
+    commentCooldownWeeks: 4,
+    parentAlbumMax: 24,
+    combinedMilestones: {
+      hr: [50, 100, 200, 300, 500, 700, 1000],
+      h: [500, 1000, 1500, 2000, 3000, 4000],
+      w: [50, 100, 150, 200, 300],
+      sv: [50, 100, 200, 300],
+    },
+  },
 };
 
 /** 球団の正式名（例：札幌オーロラーズ） */

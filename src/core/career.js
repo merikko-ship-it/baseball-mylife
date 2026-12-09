@@ -52,6 +52,13 @@ import { ensureHeroRecordState, weeklyHeroRecords } from "./league/records.js";
 import { ensurePosBattle, startWeekPosBattle, resolvePosBattleWeek, weeklyPosBattle, syncPosBattleAfterOffseason } from "./hero/posBattle.js";
 import { checkAchievements } from "./hero/achievements.js";
 import { addAlbum, milestoneWeight } from "./hero/album.js";
+import {
+  applyLegacyRecords,
+  sanitizeLegacyForSave,
+  applyLegacyInheritance,
+  checkLegacyNewsEvents,
+  weeklyParentComment,
+} from "./hero/legacy.js";
 import { familyName } from "./names.js";
 
 const EXHIBITION_GAMES = 4; // オープン戦の週の試合数
@@ -68,12 +75,18 @@ function markFeat(p, key) {
  */
 export function newCareer(seed, heroOpts, cfg = CONFIG) {
   const rng = Rng.fromSeed(seed);
+  const legacy = heroOpts?.legacy || null;
   const L = createLeague(rng, cfg);
-  const p = createHero(L, rng, heroOpts, cfg);
+  if (legacy) applyLegacyRecords(L, legacy, cfg);
+  const p = createHero(L, rng, legacy ? { ...heroOpts, legacySeed: seed } : heroOpts, cfg);
   initTrust(p, cfg);
   ensureAllCaptains(L, cfg);
-  initManagers(L, cfg, seed);
+  initManagers(L, cfg, seed, legacy);
   const G = { version: 1, seed: String(seed), rng, L, heroId: p.id, week: 0, ws: null, retired: false, log: [] };
+  if (legacy) {
+    G.legacy = sanitizeLegacyForSave(legacy, cfg);
+    applyLegacyInheritance(G, legacy, cfg);
+  }
   ensureMentor(G, cfg);
   ensureRivals(G, cfg);
   ensurePosBattle(L, p, 0, cfg);
@@ -961,8 +974,13 @@ export function finishWeek(G, cfg = CONFIG, opts = {}) {
   }
   news.push(...weeklyFans(p, activeG, farmG, cfg));
   news.push(...weeklyFanGift(G, null, cfg, { year: L.year, week: G.week }));
+  const legacyComment = G.legacy ? weeklyParentComment(G, ws.perf, ws.perf2, info, cfg) : null;
+  if (legacyComment) news.push(legacyComment);
+  const legacyEv = G.legacy ? checkLegacyNewsEvents(G, cfg) : { events: [], news: [] };
+  if (legacyEv.news.length) news.push(...legacyEv.news);
   const money = payMonth(G, info, cfg, news);
   const summary = { year: L.year, week: G.week, rep, perf: ws.perf, ...(ws.perf2 ? { perf2: ws.perf2 } : {}), games: ws.games, trust, status, news, money, awakening: ev.awakening, yearEnd: null, duels: ws.duels || [] };
+  if (legacyEv.events.length) summary.legacyEvents = legacyEv.events;
   if (recRes.events.length) summary.recordEvents = recRes.events;
   if (intlSummaryData) summary.intl = intlSummaryData;
   if (p.life.paperScandal) { summary.paperScandal = p.life.paperScandal; p.life.paperScandal = null; } // 週の途中で記事になった

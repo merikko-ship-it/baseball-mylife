@@ -2828,6 +2828,76 @@ body.sheet-open {
   width: auto;
 }
 
+/* === 二世選手（T-057） === */
+.second-gen-btn {
+  background: #165b33;
+  color: #fff;
+  border-color: #165b33;
+}
+.retire-child-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.retire-child-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+}
+.retire-child-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.legacy-banner {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: #1e3a8a;
+  margin-bottom: 10px;
+}
+.records-table tr.record-parent td {
+  background: #fffbeb;
+  color: #78350f;
+  font-weight: 700;
+}
+.legacy-parent-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.legacy-parent-meta {
+  flex: 1;
+  min-width: 0;
+}
+.legacy-parent-name {
+  font-weight: 800;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.legacy-compare-table th,
+.legacy-compare-table td {
+  text-align: center;
+}
+.legacy-compare-table th:first-child,
+.legacy-compare-table td:first-child {
+  text-align: left;
+}
+.legacy-career-block + .legacy-career-block {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.legacy-album-summary {
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+
 
 
 
