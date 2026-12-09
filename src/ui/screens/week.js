@@ -37,6 +37,7 @@ import { familyName } from "../../core/names.js";
 import { dateDef } from "../../core/hero/family.js";
 import { hasAnyUpgradeAvailable } from "../../core/hero/upgrade.js";
 import { heroCaps } from "../../core/hero/upgradeApply.js";
+import { showAchievementToasts } from "./achievements.js";
 
 // ---------------------------------------------------------------- 週の流れ
 
@@ -552,7 +553,7 @@ export function summaryScreen(app) {
         h("div", {}, h("strong", {}, `${up ? "🎉 " : ""}${s.status.reason}`), h("br"), `${STATUS_ICON[s.status.from]} ${statusLabel(p, CONFIG, s.status.from)} → ${STATUS_ICON[s.status.to]} ${statusLabel(p, CONFIG, s.status.to)}`)));
   }
   // お知らせは大事な順に3つまで。残りは「ほか○件」を押すとその場で開く（新聞 › できごと にも残る）
-  const ORDER = { awaken: 0, injury: 1, record: 2, intl: 2, doctor: 2, mountainCamp: 2, encounter: 2, captain: 3, title: 4, posBattle: 4, lesson: 5, skill: 6, winter: 7, allStar: 8, coach: 9 };
+  const ORDER = { awaken: 0, injury: 1, record: 2, intl: 2, doctor: 2, mountainCamp: 2, encounter: 2, captain: 3, title: 4, posBattle: 4, achievement: 5, lesson: 5, skill: 6, winter: 7, allStar: 8, coach: 9 };
   const news = s.news.filter((n) => n.type !== "status").sort((a, b) => (ORDER[a.type] ?? 9) - (ORDER[b.type] ?? 9));
   const room = s.status ? 2 : 3;
   if (weekScene && weekScene.target === "news" && weekScene.newsItem) {
@@ -729,6 +730,10 @@ export function summaryScreen(app) {
     if (s.yearEnd) app.go("yearEnd");
     else { app.S.flow = null; app.go("home"); }
   })));
+  if (s.achievements?.length && !flow.achToastShown) {
+    flow.achToastShown = true;
+    showAchievementToasts(s.achievements, { fast });
+  }
   return { title: "週のまとめ", sub: weekLabel(s.year, s.week), body };
 }
 
@@ -737,9 +742,14 @@ export function summaryScreen(app) {
 export function yearEndScreen(app) {
   const G = app.S.G;
   const p = heroOf(G);
-  const y = app.S.flow.summary.yearEnd;
+  const flow = app.S.flow;
+  const y = flow.summary.yearEnd;
   const body = [];
   const season = y.season;
+  if (y.achievements?.length && !flow.yearEndAchToastShown) {
+    flow.yearEndAchToastShown = true;
+    showAchievementToasts(y.achievements, { fast: app.S.settings.speed === "fast" });
+  }
 
   if (y.heroTitles.length) {
     body.push(h("div", { class: "banner title-banner" },

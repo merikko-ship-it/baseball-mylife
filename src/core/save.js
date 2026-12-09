@@ -18,6 +18,7 @@ import { ensureOuting } from "./hero/outing.js";
 import { absWeekOf } from "./hero/items.js";
 import { ensureRecords, ensureHeroRecordState } from "./league/records.js";
 import { ensurePosBattle } from "./hero/posBattle.js";
+import { ensureAchievements, backfillAchievements } from "./hero/achievements.js";
 
 export const SAVE_VERSION = 1;
 const EXPORT_PREFIX = "YML1."; // 書き出した文字列の頭につける目印
@@ -132,6 +133,11 @@ function remapCalendarFields(o, cfg = CONFIG) {
     const wk = life.lastBirthWeek % 100;
     life.lastBirthWeek = yr * 100 + mapW(wk);
   }
+  if (life.achievements && typeof life.achievements === "object") {
+    for (const rec of Object.values(life.achievements)) {
+      if (rec && typeof rec.week === "number") rec.week = mapW(rec.week);
+    }
+  }
 }
 
 /** 選手生活をセーブ用のただのオブジェクトにする（週の途中ではセーブしない） */
@@ -221,6 +227,14 @@ function migrate(o) {
   if (hero && hero.life) ensureHeroRecordState(hero, o.L?.year ?? null);
   // T-052：古いセーブにポジション争いを補完（rng は消費しない）
   if (hero && hero.life) ensurePosBattle(o.L, hero, o.week || 0, CONFIG);
+  // T-053：古いセーブは読み込み時点で取れている実績をまとめて付ける（ごほうびなし・rng 非消費）
+  if (hero && hero.life) {
+    if (!hero.life.achievements || typeof hero.life.achievements !== "object" || Array.isArray(hero.life.achievements)) {
+      backfillAchievements({ L: o.L, heroId: o.heroId, week: o.week || 0, paper: o.paper || null }, CONFIG);
+    } else {
+      ensureAchievements(hero);
+    }
+  }
   // T-043：41週時代のセーブを新しい暦へ読み替える（1回限り）
   const calNow = weeksPerYear(CONFIG);
   if (!o.cal || o.cal === 41) {

@@ -290,6 +290,7 @@ export function answerMountainCamp(GOrP, choiceOrOpts, rng = null, cfg = CONFIG)
 
   let result;
   if (success) {
+    p.life.mountainCampWins = (p.life.mountainCampWins || 0) + 1;
     const plan = isPlanStillValid(p, offer.plan, cfg) ? offer.plan : pickMountainCampPlan(p, useRng, cfg);
 
     if (plan.reward === "ability") {

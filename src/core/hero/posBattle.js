@@ -742,6 +742,7 @@ export function weeklyPosBattle(G, rep, rng, cfg = CONFIG, opts = {}) {
     if (pb.kind === "chase" && isChasingStatus(st.from) && isDefendingStatus(st.to)) {
       const rName = pb.rivalName || L.players[pb.rivalId]?.name || "ライバル";
       const posLabel = pb.pos || (p.role === "p" ? "先発" : p.pos);
+      pb.wins = (pb.wins || 0) + 1;
       p.life.paperPosBattle = { outcome: "won", rivalName: rName, pos: posLabel, weeks };
       news.push({
         type: "posBattle",

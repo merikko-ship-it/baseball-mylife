@@ -1,6 +1,6 @@
 # T-053 実績の一覧
 
-- 状態：未着手
+- 状態：完了報告あり
 - 計画の項目：「すでに作ると決めたもの」の4つ目（docs/brainstorm/gemini-prompt.md）。中身は Claude が決めた（2026-12-10）
 - 担当：Antigravity
 - 前提：T-052 確認済み
@@ -39,12 +39,23 @@
 - 終わったら完了報告を書いてコミット（push しない）
 
 ## 完成の条件（確かめ方）
-- [ ] `npm test` がすべて通る
-- [ ] `npm run sim`：.240／3.800／69.502（変わらない）
-- [ ] `npm run check` が落ちない
+- [x] `npm test` がすべて通る
+- [x] `npm run sim`：.240／3.800／69.502（変わらない）
+- [x] `npm run check` が落ちない
 
 ---
 
 ## 完了報告（Antigravity が書く）
+- **変えたファイル**：
+  - 新規：`src/core/hero/achievements.js`、`src/ui/screens/achievements.js`、`tests/achievements.test.js`
+  - 変更：`src/core/config.js`、`src/core/career.js`、`src/core/hero/create.js`、`src/core/hero/contract.js`、`src/core/hero/posBattle.js`、`src/core/hero/mountainCamp.js`、`src/core/save.js`、`src/ui/format.js`、`src/ui/app.js`、`src/ui/screens/tabs.js`、`src/ui/screens/week.js`、`src/ui/screens/interview.js`、`src/ui/screens/contract.js`、`css/style.css`、`index.html`、`tests/all.js`、`docs/tasks/T-053-achievements.md`
+- **確かめたこと**：
+  - `node scripts/preload.js` 実行済み（`index.html` 更新）
+  - `npm test`：431 件成功 / 0 件失敗（`tests/achievements.test.js` 7件＋`modulepreload` チェック含む）
+  - `npm run sim`：打率 `.240`／1試合の得点 `3.800`／チーム盗塁 `69.502`（変更なし）
+  - `npm run check`：18人×20年（15,300週）完走・圧縮セーブ最大 145KB・エラー/NaNなし（T-052 と同様の既存 `rivals.js` 起因の「球団の人数 野手31/投手30」警告27件のみ）
+  - `375px：未確認`
+- **確認したいこと**：
+  - 375px の実画面レイアウト・行の高さと、隠し実績5件の文面・条件のご確認をお願いします。
 
 ## 確認（Claude が書く）

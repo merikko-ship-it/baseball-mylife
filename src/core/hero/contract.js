@@ -8,6 +8,7 @@ import { fansScore, fansText, addImage } from "./life.js";
 import { goalsCleared } from "./goals.js";
 import { intlPlacementLabel } from "./intl.js";
 import { contractIssue } from "../newspaper.js";
+import { checkAchievements } from "./achievements.js";
 
 /**
  * その年の評価点（0〜100）と内訳
@@ -216,6 +217,21 @@ export function refreshOldOffer(G, cfg = CONFIG) {
   return true;
 }
 
+function recordContractAchievements(G, c, cfg) {
+  const achRes = checkAchievements(G, cfg, { year: G.L.year, week: G.week });
+  if (!achRes.unlocked.length) return;
+  G.log = G.log || [];
+  for (const n of achRes.news) G.log.push({ year: G.L.year, week: G.week, ...n });
+  if (G.log.length > 300) G.log.splice(0, G.log.length - 300);
+  c.lastAchievements = achRes.unlocked.map((x) => ({
+    id: x.def.id,
+    icon: x.def.icon,
+    name: x.def.name,
+    cat: x.def.cat,
+    rewardText: x.reward?.label || "",
+  }));
+}
+
 /** その場でサイン（複数年契約は years=2 または 3）。新しい年俸は翌年から */
 export function signContract(G, years = 1, cfg = CONFIG) {
   const p = G.L.players[G.heroId];
@@ -224,6 +240,7 @@ export function signContract(G, years = 1, cfg = CONFIG) {
   if (c.locked) {
     c.done = true;
     p.life.nextSalary = c.offer;
+    recordContractAchievements(G, c, cfg);
     return c;
   }
   const y = Number(years) || 1;
@@ -232,6 +249,7 @@ export function signContract(G, years = 1, cfg = CONFIG) {
     c.signedYears = 1;
     p.life.nextSalary = c.offer;
     p.life.multiYear = null;
+    recordContractAchievements(G, c, cfg);
     return c;
   }
   const opt = multiYearOptions(p, c, cfg).find((x) => x.years === y);
@@ -243,6 +261,7 @@ export function signContract(G, years = 1, cfg = CONFIG) {
   p.life.nextSalary = opt.salary;
   p.life.multiYear = { years: y, left: y, salary: opt.salary, signedYear: G.L.year };
   contractIssue(G, { kind: "multiSign", years: y, salary: opt.salary, total: opt.total, before: c.before });
+  recordContractAchievements(G, c, cfg);
   return c;
 }
 

@@ -2,7 +2,9 @@
 import { h, button, card } from "../dom.js";
 import { weekLabel } from "../../core/calendar.js";
 import { heroOf } from "../../core/career.js";
+import { CONFIG } from "../../core/config.js";
 import { answerInterview } from "../../core/hero/interview.js";
+import { checkAchievements } from "../../core/hero/achievements.js";
 import { fansText } from "../../core/hero/life.js";
 import { attachInterviewQuote } from "../../core/newspaper.js";
 import { avatar } from "../avatar.js";
@@ -70,6 +72,17 @@ export function interviewScreen(app) {
       pushWeekNews(G, s, { type: "interview", text: `ヒーローインタビュー（${iv.sceneLabel}）：${res.summaryText}` });
       if (res.charUnlocked) {
         pushWeekNews(G, s, { type: "interview", text: `お立ち台での受け答えから「${res.charUnlocked.name}」のキャラが定着した！` });
+      }
+      const achRes = checkAchievements(G, CONFIG, { year: s.year, week: s.week });
+      if (achRes.unlocked.length) {
+        for (const n of achRes.news) pushWeekNews(G, s, n);
+        s.achievements = (s.achievements || []).concat(achRes.unlocked.map((x) => ({
+          id: x.def.id,
+          icon: x.def.icon,
+          name: x.def.name,
+          cat: x.def.cat,
+          rewardText: x.reward?.label || "",
+        })));
       }
       st.res = res;
       st.step = 2;

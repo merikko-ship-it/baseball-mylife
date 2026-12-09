@@ -12,6 +12,7 @@ import { sceneView, talk, sceneTime } from "../scene.js";
 import { tendencyList } from "../../core/league/skills.js";
 import { canHoldMeeting } from "../../core/hero/meeting.js";
 import { tendencyChip } from "../skillview.js";
+import { showAchievementToasts } from "./achievements.js";
 
 function replySummary(reply) {
   if (!reply) return null;
@@ -131,6 +132,10 @@ export function contractScreen(app) {
       h("div", { class: "sticky-cta contract-cta" },
         button("確認する", once(async () => {
           signContract(G);
+          if (c.lastAchievements?.length) {
+            showAchievementToasts(c.lastAchievements, { fast });
+            delete c.lastAchievements;
+          }
           await done([`「来季も頼むぞ。いいシーズンにしよう」`, `複数年契約（残り${my.left}年）・年俸 ${money(c.offer)} を確認した。`], "smile");
         }))),
     ];
@@ -204,6 +209,10 @@ export function contractScreen(app) {
     h("div", { class: "sticky-cta contract-cta" },
       button("サインする（1年）", once(async () => {
         signContract(G, 1);
+        if (c.lastAchievements?.length) {
+          showAchievementToasts(c.lastAchievements, { fast });
+          delete c.lastAchievements;
+        }
         const line = big
           ? `「ありがとう。${money(c.offer)}の大きな契約だ、来季もチームを頼むぞ」`
           : `「よし、サインありがとう。来季も頼むぞ」`;
@@ -214,6 +223,10 @@ export function contractScreen(app) {
           [h("span", { class: "btn-main" }, `${opt.years}年契約でサイン`), h("span", { class: "btn-sub" }, `年俸 ${money(opt.salary)}`)],
           once(async () => {
             signContract(G, opt.years);
+            if (c.lastAchievements?.length) {
+              showAchievementToasts(c.lastAchievements, { fast });
+              delete c.lastAchievements;
+            }
             const mb = isBigContract(opt.salary);
             const line = mb.big
               ? `「ありがとう。年俸${money(opt.salary)}の${opt.years}年契約だ、これからも頼むぞ」`

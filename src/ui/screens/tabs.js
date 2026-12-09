@@ -26,6 +26,7 @@ import { heroRivals, rivalPlayer } from "../../core/hero/rivals.js";
 import { interviewCharacter } from "../../core/hero/interview.js";
 import { familyName } from "../../core/names.js";
 import { RECORD_DEFS, RECORD_GROUPS, ensureRecords, heroChallenges, formatRecordValue } from "../../core/league/records.js";
+import { achievementProgress } from "../../core/hero/achievements.js";
 
 // ---------------------------------------------------------------- 成績
 
@@ -292,7 +293,15 @@ export function statsScreen(app, params) {
   if (hint) body.push(hint);
   if (view === "me") {
     const sub = params.sub || "season";
+    const prog = achievementProgress(heroOf(G));
     body.push(seg([["season", "今季"], ["years", "年度別"]], sub, (v) => go({ sub: v })));
+    body.push(h("button", {
+      type: "button",
+      class: "ach-entry-btn",
+      onclick: () => app.go("achievements", { back: "stats", backParams: { view: "me", sub } }),
+    },
+    h("span", {}, `🏅 実績 ${prog.unlocked}/${prog.total}`),
+    h("span", { class: "ach-entry-arrow" }, "›")));
     body.push(...(sub === "years" ? yearlyStats(G) : myStats(G)));
   } else if (view === "skills") {
     const p = heroOf(G);

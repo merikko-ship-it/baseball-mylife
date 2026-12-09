@@ -106,6 +106,7 @@ export function createHero(L, rng, o, cfg = CONFIG) {
     mates: {},
     cues: {}, // 特殊能力のきっかけ
     injuries: 0,
+    achievements: {},
   };
   ensureLife(p, cfg);
   const p3Rng = Rng.fromSeed(`p3-${p.id}`);

@@ -2116,6 +2116,16 @@ export const CONFIG = {
       keepMotivation: 10,
     },
   },
+
+  // 実績の一覧（T-053）：分類ごとのごほうび（極意のかけら）
+  achievements: {
+    rewards: {
+      baseball: { kind: "glory",   size: "s", count: 1 },
+      record:   { kind: "rainbow", size: "s", count: 1 }, // 画面表示は「万能のかけら」
+      life:     { kind: "town",    size: "s", count: 1 },
+      story:    { kind: "bond",    size: "s", count: 1 },
+    },
+  },
 };
 
 /** 球団の正式名（例：札幌オーロラーズ） */

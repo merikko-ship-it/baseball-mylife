@@ -48,8 +48,14 @@ import { giveKeyItem, weeklyFanGift } from "./hero/items.js";
 import { advanceLabMission } from "./hero/hobbyCraftLab.js";
 import { ensureHeroRecordState, weeklyHeroRecords } from "./league/records.js";
 import { ensurePosBattle, startWeekPosBattle, resolvePosBattleWeek, weeklyPosBattle, syncPosBattleAfterOffseason } from "./hero/posBattle.js";
+import { checkAchievements } from "./hero/achievements.js";
 
 const EXHIBITION_GAMES = 4; // オープン戦の週の試合数
+
+function markFeat(p, key) {
+  if (!p?.life) return;
+  (p.life.feats ||= {})[key] = true;
+}
 
 /**
  * 新しい選手生活を始める
@@ -601,7 +607,10 @@ function* gameGen(G, interactive, live, cfg) {
     const as = playAllStar(L, rng, { hooks: quiet }, cfg);
     const picked = as.rosters.some((r) => r.includes(p.id));
     out = { kind, level: "allStar", picked, result: null };
-    if (picked) ws.news.push({ type: "allStar", text: "オールスターに選ばれた！" });
+    if (picked) {
+      markFeat(p, "allStar");
+      ws.news.push({ type: "allStar", text: "オールスターに選ばれた！" });
+    }
   } else if (kind === "postseason") {
     // 1週目：シーズンを締めて、日本シリーズの前まで。2週目：残り全部
     if (L.phase === "regular") {
@@ -678,8 +687,10 @@ function* gameGen(G, interactive, live, cfg) {
     ? (() => {
         const r = out.result, won = (r.home === p.teamId) === (r.homeScore > r.awayScore) && !r.tie;
         const bs = batStatsOf(p, "s") || p.s, bc = batStatsOf(p, "c") || p.c;
+        const walkoff = !!(r.walkoff && r.home === p.teamId && batLine.lastPA && batLine.lastPA.hero && batLine.lastPA.scored > 0);
+        if (walkoff) markFeat(p, "walkoff");
         return {
-          walkoff: !!(r.walkoff && r.home === p.teamId && batLine.lastPA && batLine.lastPA.hero && batLine.lastPA.scored > 0),
+          walkoff,
           walkoffHr: !!(r.walkoff && batLine.lastPA && batLine.lastPA.hero && batLine.lastPA.ev === "HR"),
           goAhead: won && batLine.leadBy === "hero",
           firstHit: batLine.h > 0 && (bc.h || 0) + bs.h - batLine.h === 0,
@@ -721,6 +732,12 @@ function* gameGen(G, interactive, live, cfg) {
 /** 投手の主人公が投げた試合のできごと（新聞の見出し用）。連続無失点の回数もここで数える */
 function pitchFacts(p, line, r) {
   const cg = (r.cg || []).includes(p.id) && line.gs > 0;
+  const shutout = cg && line.r === 0;
+  const noHitter = cg && line.h === 0;
+  const perfect = cg && line.h === 0 && line.bb === 0 && line.r === 0;
+  if (shutout) markFeat(p, "shutout");
+  if (noHitter) markFeat(p, "noHitter");
+  if (perfect) markFeat(p, "perfect");
   const life = p.life;
   const before = life.scoreless || 0;
   life.scoreless = line.r === 0 ? before + line.out : 0;
@@ -729,9 +746,9 @@ function pitchFacts(p, line, r) {
   const ps = pitStatsOf(p, "s") || p.s, pc = pitStatsOf(p, "c") || p.c;
   return {
     pitched: true,
-    cg, shutout: cg && line.r === 0,
-    noHitter: cg && line.h === 0,
-    perfect: cg && line.h === 0 && line.bb === 0 && line.r === 0,
+    cg, shutout,
+    noHitter,
+    perfect,
     k10: line.so >= 10,
     firstWin: line.w > 0 && (pc.w || 0) + ps.w - line.w === 0,
     firstSave: line.sv > 0 && (pc.sv || 0) + ps.sv - line.sv === 0,
@@ -871,6 +888,17 @@ export function finishWeek(G, cfg = CONFIG, opts = {}) {
   }
   for (const e of rep.skillEvents || []) if (e.type !== "cue") news.push({ type: "skill", text: e.text });
   if (rep.taught) news.push({ type: "skill", text: rep.taught.text });
+  const achRes = checkAchievements(G, cfg, { year: L.year, week: G.week });
+  if (achRes.news.length) news.push(...achRes.news);
+  if (achRes.unlocked.length) {
+    summary.achievements = achRes.unlocked.map((x) => ({
+      id: x.def.id,
+      icon: x.def.icon,
+      name: x.def.name,
+      cat: x.def.cat,
+      rewardText: x.reward?.label || "",
+    }));
+  }
   // できごとの記録（画面の「できごと」に出す）
   G.log = G.log || [];
   for (const n of news) G.log.push({ year: L.year, week: G.week, ...n });
@@ -955,6 +983,17 @@ function yearEnd(G, cfg) {
   yearEndLife(p);
   settleCamp(p, cfg); // 自主トレ先を決めていなければ地元で
   out.news.push(...socialAward(p, L.year, cfg));
+  const yearAchRes = checkAchievements(G, cfg, { year: out.year, week: weeksPerYear(cfg) - 1 });
+  if (yearAchRes.news.length) out.news.push(...yearAchRes.news);
+  if (yearAchRes.unlocked.length) {
+    out.achievements = yearAchRes.unlocked.map((x) => ({
+      id: x.def.id,
+      icon: x.def.icon,
+      name: x.def.name,
+      cat: x.def.cat,
+      rewardText: x.reward?.label || "",
+    }));
+  }
   // 専属スタッフの来年の1年分（足りなければ契約が切れる）
   const st = renewStaff(p, cfg);
   out.news.push(...st.money.map((x) => ({ type: "money", text: `${x.text}を払った（${-x.amount}万円）` })), ...st.news);
