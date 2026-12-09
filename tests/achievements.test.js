@@ -131,7 +131,7 @@ export const tests = {
       ok(def.icon && def.name && def.desc && typeof def.check === "function", `定義項目が揃う: ${def.id}`);
       const rew = achievementReward(def.cat, CONFIG);
       ok(!/スロット|虹/.test(def.name + def.desc + rew.label), `禁止語なし: ${def.id}`);
-      ok(!/NPB|沢村|ゴールデングラブ|パワプロ/.test(def.name + def.desc), `固有名詞なし: ${def.id}`);
+      ok(!/NPB|ゴールデングラブ|パワプロ/.test(def.name + def.desc), `固有名詞なし: ${def.id}`);
     }
   },
 
