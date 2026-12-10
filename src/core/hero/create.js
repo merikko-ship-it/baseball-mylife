@@ -11,6 +11,7 @@ import { ensureOuting } from "./outing.js";
 import { lookFromSeed, normalizeLook } from "../look.js";
 import { familyName } from "../names.js";
 import { addAlbum } from "./album.js";
+import { ensureDisciple } from "./disciple.js";
 import { pickLegacyDraftTeam } from "./legacy.js";
 
 /** 区分の一覧（画面で選ぶ用） */
@@ -120,6 +121,7 @@ export function createHero(L, rng, o, cfg = CONFIG) {
   const p3Rng = Rng.fromSeed(`p3-${p.id}`);
   ensurePhase3(p, cfg, () => p3Rng.next());
   ensureOuting(p);
+  ensureDisciple(p);
   addAlbum(p, {
     year: L.year,
     age: p.age,

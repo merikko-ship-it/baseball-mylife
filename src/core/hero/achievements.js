@@ -576,6 +576,26 @@ export const ACHIEVEMENT_DEFS = [
     hidden: true,
     check: (G) => (G?.legacy?.generation || 1) >= 3,
   },
+  {
+    id: "disciple_title",
+    cat: "story",
+    icon: "🎓",
+    name: "名伯楽",
+    desc: "育てた弟子がタイトルや表彰を獲得する",
+    check: (_G, p) => {
+      const curHas = (p.life?.disciple?.milestones || []).some((m) => String(m).startsWith("title:"));
+      const pastHas = (p.life?.disciplesPast || []).some((d) => d && (d.hadTitle || (d.milestones || []).some((m) => String(m).startsWith("title:"))));
+      return curHas || pastHas;
+    },
+  },
+  {
+    id: "disciple_grad_3",
+    cat: "story",
+    icon: "🌸",
+    name: "教え子たち",
+    desc: "弟子を3人卒業させる",
+    check: (_G, p) => (p.life?.disciplesPast || []).length >= 3,
+  },
 ];
 
 /** `p.life.achievements` を補完して返す */

@@ -508,12 +508,22 @@ export function weeklyIssue(G, sum) {
     const pb = sum.paperPosBattle;
     head = injury ? `${nm} 無念の離脱` : `${nm} 二軍で再調整`;
     if (!injury && pb && pb.outcome === "lost") {
-      sub = `${pb.weeks}週間続いた${pb.rivalName}との${pb.pos}争いに敗れる`;
-      body = [
-        `${nm}が${st.reason}。`,
-        `${pb.weeks}週間続いた${pb.rivalName}とのポジション争いは、ひとまず相手に軍配が上がった。`,
-        "「このままでは終われない。もう一度はい上がる」と巻き返しを誓った。",
-      ];
+      if (pb.isDisciple) {
+        head = `${nm}と弟子・${familyName(pb.rivalName)}が師弟対決`;
+        sub = `${pb.weeks}週間の競争を経て、${pb.rivalName}が一歩前へ`;
+        body = [
+          `${nm}が${st.reason}。`,
+          `${pb.weeks}週間にわたり${pb.pos}を争ってきた弟子・${pb.rivalName}に、ついにその座を明け渡す形となった。`,
+          `${nm}は「悔しさはあるが、ここまで育ってくれたことが誇らしくもある」と前を向いた。`,
+        ];
+      } else {
+        sub = `${pb.weeks}週間続いた${pb.rivalName}との${pb.pos}争いに敗れる`;
+        body = [
+          `${nm}が${st.reason}。`,
+          `${pb.weeks}週間続いた${pb.rivalName}とのポジション争いは、ひとまず相手に軍配が上がった。`,
+          "「このままでは終われない。もう一度はい上がる」と巻き返しを誓った。",
+        ];
+      }
     } else {
       sub = injury ? injury.text : st.reason;
       body = injury ? [`${nm}が${injury.text.replace("ケガ", "けが")}で離脱することになった。`, "「早く戻れるように、できることをやる」と前を向いた。"] : [`${nm}が${st.reason}。`, "「もう一度、はい上がる」と巻き返しを誓った。"];
@@ -1017,4 +1027,82 @@ export function attachInterviewQuote(G, interview, quote) {
   }
 
   return { gameIssue: gIssue || null, weeklyIssue: wIssue || null };
+}
+
+/** 弟子の節目（一軍昇格・初本塁打・初勝利・規定到達・オールスター・タイトル）の記事（T-059・性別不問） */
+export function discipleMilestoneIssue(G, ev, cfg = CONFIG) {
+  if (!G || !G.L || !ev) return null;
+  const L = G.L, p = L.players[G.heroId];
+  if (!p) return null;
+  const P = paper(G);
+  const id = ++P.seq;
+  const nm = familyName(p.name);
+  const dFam = familyName(ev.discipleName || "若手");
+  const dName = ev.discipleName || dFam;
+  const my = teamShort(p.teamId);
+  const lg = (cfg.teams || CONFIG.teams)[p.teamId].league;
+  const wk = Number.isFinite(ev.week) ? ev.week : G.week;
+  const pr = ev.kind === "title" ? 3 : 5;
+
+  let head, sub, body;
+  if (ev.kind === "title") {
+    head = `${my}・${dFam}が${ev.label}！ 師匠の${nm}も目を細める`;
+    sub = `師弟でつかんだ栄誉、大きく花開いた才能`;
+    body = [
+      `${my}の${dName}が今季の${ev.label}に輝いた。`,
+      `日頃から技術や心構えを伝えてきた師匠の${nm}も目を細め、「自分のことのようにうれしい」と教え子の躍進をたたえた。`,
+    ];
+  } else if (ev.kind === "allStar") {
+    head = `${my}・${dFam}が球宴へ！ 師匠の${nm}も目を細める`;
+    sub = `オールスター選出、師弟で磨いた力が大舞台へ`;
+    body = [
+      `${my}の${dName}がオールスターに選出された。`,
+      `ともに汗を流してきた師匠の${nm}も目を細め、「大舞台を楽しんでこい」とエールを送った。`,
+    ];
+  } else if (ev.kind === "firstHr") {
+    head = `${my}・${dFam}がプロ初アーチ！ 師匠の${nm}も目を細める`;
+    sub = `師弟の取り組みが実を結んだ記念の一発`;
+    body = [
+      `${my}の${dName}が待望のプロ初本塁打を放った。`,
+      `打撃を教え続けてきた師匠の${nm}も目を細め、「ここからが本番だ」と温かい拍手を送った。`,
+    ];
+  } else if (ev.kind === "firstWin") {
+    head = `${my}・${dFam}がプロ初勝利！ 師匠の${nm}も目を細める`;
+    sub = `師弟の練習が実を結んだ記念の白星`;
+    body = [
+      `${my}の${dName}が待望のプロ初勝利を挙げた。`,
+      `指導を重ねてきた師匠の${nm}も目を細め、「次の1勝へまた積み上げよう」と祝福した。`,
+    ];
+  } else if (ev.kind === "qualify") {
+    const label = ev.discipleRole === "p" ? "規定投球回" : "規定打席";
+    head = `${my}・${dFam}が${label}に到達！ 師匠の${nm}も目を細める`;
+    sub = `シーズンを通しての活躍、主力へ成長`;
+    body = [
+      `${my}の${dName}が今季の${label}に到達した。`,
+      `成長を見守ってきた師匠の${nm}も目を細め、「チームを支える存在になった」と成長を認めた。`,
+    ];
+  } else {
+    head = `${my}・${dFam}が一軍昇格！ 師匠の${nm}も目を細める`;
+    sub = `師弟で鍛えた力を一軍の舞台で試す`;
+    body = [
+      `${my}の${dName}が一軍昇格を果たした。`,
+      `指導してきた師匠の${nm}も目を細め、「思い切って自分のプレーを見せてこい」と背中を押した。`,
+    ];
+  }
+
+  const art = compactArt({
+    kind: "game",
+    id: "allStar",
+    poseId: ev.discipleRole === "p" ? "pitching" : ev.kind === "firstHr" ? "homerun" : "batting",
+    teamId: p.teamId,
+  });
+
+  const issue = {
+    id, kind: "disciple", year: L.year, week: wk, pr, head, sub, body, art,
+    box: heroBox(p, null),
+    standings: compactStandings(L, lg),
+    leaders: leaderBox(L, lg, p),
+  };
+  P.issues.push(issue);
+  return issue;
 }

@@ -86,12 +86,13 @@ export function posBattleBanner(app) {
   const st = battleStanding(G.L, p, CONFIG, G.week);
   if (!st) return null;
   const r = st.rival;
+  const label = st.isDisciple ? `🎓 師弟対決：vs ${r.name}（${st.posLabel}・${r.age}歳）` : `⚔️ ポジション争い：vs ${r.name}（${st.posLabel}・${st.age}歳）`;
   return h("button", {
     type: "button",
     class: "banner small pos-battle-banner",
     onclick: () => posBattleCompareSheet(app),
   },
-  h("span", { class: "pb-banner-text" }, `⚔️ ポジション争い：vs ${r.name}（${st.posLabel}・${r.age}歳）`),
+  h("span", { class: "pb-banner-text" }, label),
   h("span", { class: `pb-badge pb-${st.standing}` }, st.standingLabel));
 }
 
@@ -146,10 +147,10 @@ export function posBattleCompareSheet(app) {
   ];
 
   sheet = bottomSheet({
-    title: `⚔️ ポジション争い（${st.posLabel}）`,
+    title: st.isDisciple ? `🎓 師弟対決（${st.posLabel}）` : `⚔️ ポジション争い（${st.posLabel}）`,
     body,
     actions: button("とじる", () => sheet.close(), "btn secondary"),
-    ariaLabel: "ポジション争いの比較",
+    ariaLabel: st.isDisciple ? "師弟対決の比較" : "ポジション争いの比較",
     noAnim: app.S.settings.speed === "fast" || prefersReducedMotion(),
   });
 }

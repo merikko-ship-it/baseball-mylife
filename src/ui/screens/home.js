@@ -49,6 +49,7 @@ import { injuryTreatmentTodo } from "./injuryTreatment.js";
 import { injuryPlanStatusText } from "../../core/hero/injuryTreatment.js";
 import { managerInterviewTodo } from "./manager.js";
 import { teamEventTodo } from "./teamEvent.js";
+import { discipleTodo, discipleBanner } from "./disciple.js";
 
 const COND_CHIP = ["red", "red", "gray", "green", "gold"];
 
@@ -409,6 +410,7 @@ export function homeScreen(app) {
   todo.push(...mountainCampTodo(app, p, todo.length > 0)); // 秘境の特訓
   todo.push(...encounterTodo(app, p, todo.length > 0)); // 出会いのできごと
   todo.push(...teamEventTodo(app, p, todo.length > 0)); // 球団からのお誘い
+  todo.push(...discipleTodo(app, p, todo.length > 0)); // 弟子入りの申し出
   if (meetingPending(G)) todo.push(button(todo.length ? "🗣️ 面談" : "🗣️ 監督と面談", () => app.go("meeting", { back: "home" }), "btn small"));
   if (life.winterOffer) todo.push(button(todo.length ? "🌏 ウインター" : "🌏 ウインターリーグの誘い", () => winterDialog(app), "btn small"));
   // ケガは赤い帯で。やることの帯と重なるときは、1つの帯にまとめて1画面に収める
@@ -437,6 +439,8 @@ export function homeScreen(app) {
   }
   const pbBanner = posBattleBanner(app);
   if (pbBanner) body.push(pbBanner);
+  const discBanner = discipleBanner(app);
+  if (discBanner) body.push(discBanner);
 
   if (plan.intl) {
     const sel = previewIntlSelection(G.L, p);
@@ -563,6 +567,16 @@ function actionEffect(a, p) {
   const mentorText = m ? `先輩・${m.name}（親密度 ${Math.round(m.affinity)}/100）` : "";
   if (a.id === "mentorMeal") return `${mentorText}と食事。親密度が上がる。お金がかかる`;
   if (a.id === "mentorTraining") return `${mentorText}の得意な${abilityName(m.bestKey)}を一緒に鍛える。親密度も上がる`;
+  if (a.id === "teachDisciple") {
+    const d = p && p.life.disciple;
+    const dAff = d ? Math.round((p.life.mates && p.life.mates[d.id]) || 0) : 0;
+    return d ? `弟子・${d.name}（親密度 ${dAff}/100）に教える。心・技の経験点が入り、弟子の得意な能力が伸びる` : "弟子に教える";
+  }
+  if (a.id === "discipleMeal") {
+    const d = p && p.life.disciple;
+    const dAff = d ? Math.round((p.life.mates && p.life.mates[d.id]) || 0) : 0;
+    return d ? `弟子・${d.name}（親密度 ${dAff}/100）と食事。やる気と親密度が上がる。お金がかかる` : "弟子と食事";
+  }
   if (a.id === "winter") return `現地の試合で手ごたえをためる（${(p.life.winter.keys || []).map(abilityName).join("・")}、あと${p.life.winter.weeksLeft}週）`;
   if (a.id === "care") return p.life.injury ? "ケガの治りが1週早まる。疲れもよく取れる" : "疲れが大きく取れて、体調が戻りやすい。ケガ中でも通える";
   if (a.id === "trainer") return "選んだ能力を、少し効率よく・疲れにくく鍛える";
@@ -887,7 +901,8 @@ export function actionsScreen(app) {
             h("div", { class: "mate-badge" },
               match.matched
                 ? h("span", { class: "mate-match" }, `得意！×${match.mul.toFixed(1)}`)
-                : h("span", { class: "muted small" }, `×${match.mul.toFixed(1)}`)));
+                : h("span", { class: "muted small" }, `×${match.mul.toFixed(1)}`),
+              c.isDisciple ? h("span", { class: "mate-match" }, "弟子×1.5") : null));
             mateList.append(b);
           }
           extras.append(h("div", { class: "cta-extra" }, h("div", { class: "small muted" }, "だれと練習する？（1人選ぶ）"), mateList));

@@ -511,6 +511,10 @@ function newsFace(G, p, n, year, week, rep = null) {
     const mp = p.life.mentor && G.L.players[p.life.mentor.id];
     return mp ? avatar(mp, { size: 40, condition: 3 }) : null;
   }
+  if (n.type === "disciple") {
+    const dp = n.discipleId != null ? G.L?.players?.[n.discipleId] : (p.life?.disciple ? G.L?.players?.[p.life.disciple.id] : null);
+    return dp ? avatar(dp, { size: 40, condition: 3 }) : personFace("manager", { teamId: p.teamId, expression: "smile", size: 40 });
+  }
   if (n.type === "love") {
     const target = p.life.meetOffer || p.life.partner;
     const expression = n.reaction === "dislike" ? "sad" : "smile";
@@ -570,7 +574,7 @@ export function summaryScreen(app) {
         h("div", {}, h("strong", {}, `${up ? "🎉 " : ""}${s.status.reason}`), h("br"), `${STATUS_ICON[s.status.from]} ${statusLabel(p, CONFIG, s.status.from)} → ${STATUS_ICON[s.status.to]} ${statusLabel(p, CONFIG, s.status.to)}`)));
   }
   // お知らせは大事な順に3つまで。残りは「ほか○件」を押すとその場で開く（新聞 › できごと にも残る）
-  const ORDER = { awaken: 0, injury: 1, record: 2, intl: 2, doctor: 2, mountainCamp: 2, encounter: 2, captain: 3, title: 4, posBattle: 4, teamEvent: 4, achievement: 5, lesson: 5, legacy: 5, skill: 6, winter: 7, allStar: 8, coach: 9 };
+  const ORDER = { awaken: 0, injury: 1, record: 2, intl: 2, doctor: 2, mountainCamp: 2, encounter: 2, captain: 3, title: 4, posBattle: 4, teamEvent: 4, disciple: 4, achievement: 5, lesson: 5, legacy: 5, skill: 6, winter: 7, allStar: 8, coach: 9 };
   const news = s.news.filter((n) => n.type !== "status").sort((a, b) => (ORDER[a.type] ?? 9) - (ORDER[b.type] ?? 9));
   const room = s.status ? 2 : 3;
   if (weekScene && weekScene.target === "news" && weekScene.newsItem) {
@@ -583,8 +587,9 @@ export function summaryScreen(app) {
   const matePlayer = rep.mate && rep.mate.id != null ? G.L.players[rep.mate.id] : null;
   const taughtPlayer = rep.taught && rep.taught.fromId != null ? G.L.players[rep.taught.fromId] : null;
   const mentorPlayer = p.life?.mentor && G.L?.players?.[p.life.mentor.id];
+  const disciplePlayer = p.life?.disciple && G.L?.players?.[p.life.disciple.id];
   const pbRival = p.life?.posBattle?.rivalId != null ? G.L?.players?.[p.life.posBattle.rivalId] : null;
-  const summaryContext = [p, matePlayer, taughtPlayer, mentorPlayer, pbRival].filter(Boolean);
+  const summaryContext = [p, matePlayer, taughtPlayer, mentorPlayer, disciplePlayer, pbRival].filter(Boolean);
   const banner = (n) => {
     const face = newsFace(G, p, n, s.year, s.week, rep);
     const hasScene = !!(weekScene && weekScene.target === "news" && weekScene.newsItem === n);
@@ -671,6 +676,17 @@ export function summaryScreen(app) {
     rep.taught ? h("div", { class: "practice-teach-row" },
       taughtPlayer ? avatar(taughtPlayer, { size: 36, condition: 3 }) : null,
       h("div", { class: "sk-learn", style: "margin:0" }, "🤝 ", peekName(rep.taught.fromId, rep.taught.fromName), "から伝授された！", h("div", { class: "small" }, rep.taught.text))) : null,
+    rep.disciple ? h("p", { class: "small", style: "margin:4px 0" },
+      "🎓 弟子・", peekName(rep.disciple.discipleId, rep.disciple.discipleName),
+      rep.disciple.gain > 0 ? `：${abilityName(rep.disciple.key)} +${rep.disciple.gain}` : "：能力は上限に届いている",
+      `（親密度 ${Math.round(rep.disciple.affinityBefore)} → ${Math.round(rep.disciple.affinityAfter)}）`) : null,
+    rep.discipleMeal ? h("p", { class: "small", style: "margin:4px 0" },
+      "🍜 弟子・", peekName(rep.discipleMeal.discipleId, rep.discipleMeal.discipleName),
+      `と食事（親密度 ${Math.round(rep.discipleMeal.affinityBefore)} → ${Math.round(rep.discipleMeal.affinityAfter)}）`) : null,
+    rep.disciplePracticeGain ? h("p", { class: "small", style: "margin:4px 0" },
+      "🎓 弟子・", peekName(rep.disciplePracticeGain.id, rep.disciplePracticeGain.name),
+      `も一緒に成長（${Object.entries(rep.disciplePracticeGain.gains || {}).map(([k, v]) => `${abilityName(k)}+${Math.round(v * 10) / 10}`).join("・")}）`) : null,
+    rep.discipleTaught ? h("p", { class: "sk-learn small", style: "margin:4px 0" }, "🎓 ", rep.discipleTaught.text) : null,
     canUpgrade ? h("div", { class: "upgrade-row" }, button("💪 能力強化へ", () => app.go("upgrade", { back: "home" }), "btn small upgrade-btn")) : null,
     rep.gamble ? h("p", { class: "muted small" }, `${rep.gamble.bet}万円 賭けて、払い戻し ${rep.gamble.payout}万円（${rep.gamble.payout >= rep.gamble.bet ? "+" : "−"}${Math.abs(rep.gamble.payout - rep.gamble.bet)}万円）`)
       : rep.cost ? h("p", { class: "muted small" }, `${rep.cost}万円 使った`) : null,

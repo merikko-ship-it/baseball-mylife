@@ -126,6 +126,8 @@ export function hasFormerPlayerBond(p, fromPlayerId) {
   if (!p?.life || fromPlayerId == null) return false;
   const life = p.life;
   if (life.mentored?.id === fromPlayerId) return true;
+  if (life.disciple?.id === fromPlayerId) return true;
+  if (Array.isArray(life.disciplesPast) && life.disciplesPast.some((d) => d && d.id === fromPlayerId)) return true;
   if ((life.mates?.[fromPlayerId] || 0) > 0) return true;
   if (life.mentor?.id === fromPlayerId && (life.mentor.affinity || 0) > 0) return true;
   if (Array.isArray(life.pastMentorIds) && life.pastMentorIds.includes(fromPlayerId)) return true;
@@ -199,8 +201,24 @@ export function judgeManagerChanges(L, rng, cfg = CONFIG) {
     const alumni = retiredCandidatesForTeam(L, T.id, prev?.name);
     let next = null;
     let fromFormerPlayer = false;
-    if (alumni.length > 0 && rng.chance(M.formerPlayerChance ?? 0.3)) {
-      const picked = rng.pick(alumni);
+    const heroP = L.players ? Object.values(L.players).find((x) => x && x.hero) : null;
+    const discipleIdSet = new Set([
+      ...(heroP?.life?.disciplesPast || []).map((d) => d && d.id).filter((id) => id != null),
+      ...(heroP?.life?.disciple?.id != null ? [heroP.life.disciple.id] : []),
+    ]);
+    const hasFormerDisciple = heroP && heroP.teamId === T.id && discipleIdSet.size > 0 && alumni.some((a) => a.id != null && discipleIdSet.has(a.id));
+    const formerProb = hasFormerDisciple
+      ? Math.max(M.formerPlayerChance ?? 0.3, cfg?.disciple?.formerDiscipleManagerChance ?? 0.55)
+      : (M.formerPlayerChance ?? 0.3);
+    if (alumni.length > 0 && rng.chance(formerProb)) {
+      let picked;
+      if (hasFormerDisciple) {
+        const w = cfg?.disciple?.formerDisciplePickWeight ?? 3;
+        const weights = alumni.map((a) => (a.id != null && discipleIdSet.has(a.id) ? w : 1));
+        picked = alumni[rng.weighted(weights)];
+      } else {
+        picked = rng.pick(alumni);
+      }
       const age = Math.max(36, (picked.age || 38) + Math.max(0, (L.year || 1) - (picked.year || L.year || 1)));
       next = createManager(rng, {
         name: picked.name,
@@ -250,6 +268,10 @@ export function applyHeroManagerChange(G, change, cfg = CONFIG) {
 
   let bondBonus = 0;
   let juniorBonus = 0;
+  const isFormerDisciple = nextMgr.fromPlayerId != null && (
+    life.disciple?.id === nextMgr.fromPlayerId ||
+    (Array.isArray(life.disciplesPast) && life.disciplesPast.some((d) => d && d.id === nextMgr.fromPlayerId))
+  );
   if (nextMgr.fromPlayerId != null && hasFormerPlayerBond(p, nextMgr.fromPlayerId)) {
     bondBonus = M.formerPlayerBondTrust ?? 10;
     after += bondBonus;
@@ -267,11 +289,13 @@ export function applyHeroManagerChange(G, change, cfg = CONFIG) {
     ? ((life.pitchRole || decidePitchRoleLocal(p, cfg)) === "sp" ? "先発" : "中継ぎ")
     : (life.playPos && life.playPos !== DH ? life.playPos : p.pos);
   const IV = M.interview || { anywhereTrust: 3, posEvalBonus: 2 };
-  const bondNote = bondBonus > 0
-    ? `「前から君のことはよく知っている。また一緒にやろう」`
-    : juniorBonus > 0
-      ? `「${G.legacy.parentName}さん（親）の背中を見て育った後輩なんだ。よろしく頼む」`
-      : "";
+  const bondNote = isFormerDisciple
+    ? `「師匠にはずっとお世話になりました。また同じチームで戦えて光栄です」`
+    : bondBonus > 0
+      ? `「前から君のことはよく知っている。また一緒にやろう」`
+      : juniorBonus > 0
+        ? `「${G.legacy.parentName}さん（親）の背中を見て育った後輩なんだ。よろしく頼む」`
+        : "";
 
   life.managerInterview = {
     kind: "managerInterview",
@@ -306,11 +330,13 @@ export function applyHeroManagerChange(G, change, cfg = CONFIG) {
   };
 
   const teamShort = cfg?.teams?.[p.teamId]?.nickname || "";
-  const bondMsg = bondBonus > 0
-    ? `（知り合いの元選手で信頼度 +${bondBonus}）`
-    : juniorBonus > 0
-      ? `（親の後輩で信頼度 +${juniorBonus}）`
-      : "";
+  const bondMsg = isFormerDisciple
+    ? `（元弟子で信頼度 +${bondBonus}）`
+    : bondBonus > 0
+      ? `（知り合いの元選手で信頼度 +${bondBonus}）`
+      : juniorBonus > 0
+        ? `（親の後輩で信頼度 +${juniorBonus}）`
+        : "";
   addAlbum(p, {
     year: L.year || 1,
     age: p.age,

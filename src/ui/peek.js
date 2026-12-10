@@ -324,6 +324,8 @@ export function renderPlayerCardContent(G, p) {
     : p.level === "active" ? "一軍" : "二軍";
   const injName = p.life?.injury?.name ? `（${p.life.injury.name}）` : "";
   const ivChar = p.hero ? interviewCharacter(p, CONFIG) : null;
+  const hero = G?.L?.players?.[G?.heroId];
+  const isDisciple = !!(hero && !p.hero && hero.life?.disciple && hero.life.disciple.id === p.id);
 
   const title = h("div", { class: "peek-head" },
     avatar(p, {
@@ -342,6 +344,7 @@ export function renderPlayerCardContent(G, p) {
         h("span", {}, `${team(p.teamId)}・${posText}・${p.age}歳・${handLabel(p)}`)),
       h("div", { class: "peek-chips" },
         h("span", { class: p.level === "active" ? "chip" : "chip gray" }, levelText),
+        isDisciple ? h("span", { class: "chip gold" }, `🎓 弟子（指導${hero.life.disciple.lessons || 0}回）`) : null,
         ivChar ? h("span", { class: "chip gold" }, `🎤 ${ivChar.name}`) : null,
         isInjured ? h("span", { class: "chip red" }, `🩹 ケガ中${injName}`) : null)));
 

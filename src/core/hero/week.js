@@ -1,6 +1,7 @@
 // 主人公の1週間：行動（練習・休養・遊び）→ 確定の伸び → 試合の疲れ → ケガの判定 → 体調・やる気の変化
 // 試合そのものは呼び出し側（M3 以降はリーグ）で行い、ここには「何試合出たか」だけを渡す
 import { CONFIG } from "../config.js";
+import { Rng } from "../rng.js";
 import { clamp } from "../league/player.js";
 import { weekInfo } from "../calendar.js";
 import { slotLuck, tierProbabilities, greatChance, normalBaseValue, practiceGain, atCap, growthMultiplier, highValueMul } from "./slot.js";
@@ -10,7 +11,8 @@ import { heroKeys, addAbility, learnPitch, learnablePitches } from "./abilities.
 import { restMul, playBonus, keepMotivationMul, lifeInjuryMul, lifeGrowthMul, lifeDeclineMul, lifeHealMul, lifeRecovery, gearBonus, campGrowthMul, campInjuryMul, clinicOk, holdClinic } from "./life.js";
 import { partnerOf, isMarried, dateOptions, goOnDate, familyRestBonus, familyKeepMul } from "./family.js";
 import { goGamble } from "./scandal.js";
-import { mateBestKey, mateMatch, addMateAffinity, tryTeachSkill, isMateRival, applyRivalPracticeGain } from "./mates.js";
+import { mateBestKey, mateMatch, addMateAffinity, tryTeachSkill, isMateRival, applyRivalPracticeGain, isMateDisciple, applyDisciplePracticeGain } from "./mates.js";
+import { hasActiveDisciple, performTeachDisciple, performDiscipleMeal, tryTeachDiscipleSkill } from "./disciple.js";
 import { itemGrowthMul, itemInjuryMul, itemMotivationDropMul, tickItemEffects } from "./items.js";
 import { tickPhase3Week } from "./hobbyCraftLab.js";
 import { executeOuting, getPrefConfig } from "./outing.js";
@@ -41,6 +43,7 @@ export function availableActions(p, week, cfg = CONFIG) {
     if (a.campOnly && !info.specialPractice) hidden = true;
     if (a.selfTrainingOnly && info.phase.id !== "selfTraining") hidden = true;
     if (a.mentor && !mentor) hidden = true;
+    if (a.disciple && !hasActiveDisciple(p)) hidden = true;
     if (a.clinic && !clinicOk(p, week, cfg)) hidden = true; // 野球教室はオフと二軍の週だけ
     if (a.love === "date" && !partnerOf(p)) hidden = true; // デートは相手がいるときだけ
     if (a.love === "family" && !isMarried(p)) hidden = true;
@@ -263,6 +266,14 @@ export function practiceWeek(p, rng, o, cfg = CONFIG) {
             L.teach++;
           }
         }
+        if (isMateDisciple(p, mate)) {
+          const dRng = o.discipleRng || Rng.fromSeed(`${o.seed || "disc"}-disc-mates-${o.year || 1}-${o.week || 0}-${mate.id}`);
+          const dTaught = tryTeachDiscipleSkill(p, mate, dRng, cfg);
+          if (dTaught) rep.discipleTaught = dTaught;
+          const dGain = applyDisciplePracticeGain(mate, equiv, cfg);
+          if (Object.keys(dGain).length) rep.disciplePracticeGain = { id: mate.id, name: mate.name, gains: dGain };
+          if (p.life.disciple) p.life.disciple.lessons = (p.life.disciple.lessons || 0) + 1;
+        }
         addMateAffinity(p, mate, cfg);
         if (isMateRival(p, mate)) applyRivalPracticeGain(mate, equiv, cfg);
       }
@@ -273,6 +284,25 @@ export function practiceWeek(p, rng, o, cfg = CONFIG) {
     life.fatigue += a.fatigue * (a.id === "rest" ? restMul(p, cfg) + familyRestBonus(p, cfg) : 1); // 住まい・家族で休養の効き目が変わる
     if (a.motivation) life.motivation += a.motivation + ((a.id === "play" || a.id === "outing") ? playBonus(p, cfg) : 0); // 住まい・車で遊び／お出かけのやる気
     if (a.clinic && !wasInjured) rep.lifeNews = holdClinic(p, cfg); // 野球教室：ファンとイメージ
+    if (a.id === "teachDisciple" && !wasInjured) {
+      const dp = o.disciplePlayer || o.disciple || null;
+      if (dp) {
+        const dRng = o.discipleRng || Rng.fromSeed(`${o.seed || "disc"}-disc-teach-${o.year || 1}-${o.week || 0}-${dp.id}`);
+        const dRes = performTeachDisciple(p, dp, dRng, cfg);
+        if (dRes) {
+          rep.disciple = dRes;
+          rep.exp = dRes.exp;
+          if (dRes.taught) rep.discipleTaught = dRes.taught;
+        }
+      }
+    }
+    if (a.id === "discipleMeal" && !wasInjured) {
+      const dp = o.disciplePlayer || o.disciple || null;
+      if (dp) {
+        const mRes = performDiscipleMeal(p, dp, cfg);
+        if (mRes) rep.discipleMeal = mRes;
+      }
+    }
   }
   // 競馬・競艇：賭けた額と払い戻し（cost は差し引きの損。勝てばマイナス）
   if (a.gamble && !wasInjured) {

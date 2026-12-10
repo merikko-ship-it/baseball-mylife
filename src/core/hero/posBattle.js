@@ -279,11 +279,16 @@ function rivalRecentText(L, rival, pb, cfg = CONFIG) {
   return line.pa > 0 ? f3(ops(line)) : "—";
 }
 
-function makeManagerView(kind, standing, p, pos, rival, managerName = null) {
+function makeManagerView(kind, standing, p, pos, rival, managerName = null, isDisciple = false) {
   const nm = rival.name;
   const isP = p.role === "p";
   const prefix = managerName ? `${familyName(managerName)}監督` : "";
   const quote = (s) => `${prefix}${s}`;
+  if (isDisciple && kind === "defend" && standing === "behind") {
+    return quote(isP
+      ? `「${nm}が急速に力を伸ばし、先発の座へ迫っている。師弟対決は見ものだな」`
+      : `「教え子の${nm}が${pos}の定位置を脅かすまで育ってきた。師弟対決の正念場だぞ」`);
+  }
   if (kind === "chase") {
     if (standing === "ahead") {
       return quote(p.level === "farm"
@@ -359,11 +364,13 @@ export function battleStanding(L, p, cfg = CONFIG, curWeek = null) {
   const pb = p.life.posBattle;
   const weeks = curWeek != null && pb?.since != null ? Math.max(1, absWeek(L.year, curWeek, cfg) - pb.since + 1) : 1;
   const mgr = managerOf(L, p.teamId);
+  const isDisciple = !!(p?.life?.disciple && rival && p.life.disciple.id === rival.id);
 
   return {
     rival,
     kind,
     pos,
+    isDisciple,
     posLabel: isPitcher ? "先発" : pos,
     valLabel: isPitcher ? "投手評価" : pos === DH ? "打撃評価" : `${pos}評価`,
     metricLabel: isPitcher ? "防御率" : "OPS",
@@ -376,7 +383,7 @@ export function battleStanding(L, p, cfg = CONFIG, curWeek = null) {
     standingLabel,
     managerName: mgr?.name || null,
     managerStyle: mgr?.style || null,
-    viewText: makeManagerView(kind, standing, p, pos, rival, mgr?.name || null),
+    viewText: makeManagerView(kind, standing, p, pos, rival, mgr?.name || null, isDisciple),
     weeks,
     showdownActive: !!(pb && pb.showdown),
   };
@@ -671,11 +678,14 @@ function resolveShowdown(G, perf, trust, cfg) {
   }
   if (won) p.life.motivation = clamp(p.life.motivation + C.winMotivation, cfg.motivation.min, cfg.motivation.max);
 
+  const isDisciple = !!(p.life?.disciple && sd.rivalId != null && p.life.disciple.id === sd.rivalId);
   const text = won
     ? `直接対決で${sd.rivalName}に競り勝った！（${detail}・信頼度 +${C.winTrust}）`
     : draw
       ? `直接対決は${sd.rivalName}と互角の勝負（${detail}・信頼度 +${C.drawTrust}）`
-      : `直接対決は${sd.rivalName}に軍配…（${detail}・信頼度 ${C.loseTrust}）`;
+      : isDisciple
+        ? `師弟対決は弟子・${sd.rivalName}に軍配…悔しさと同時に頼もしさも感じた（${detail}・信頼度 ${C.loseTrust}）`
+        : `直接対決は${sd.rivalName}に軍配…（${detail}・信頼度 ${C.loseTrust}）`;
   return [{ type: "posBattle", rivalId: sd.rivalId, showdown: won ? "win" : draw ? "draw" : "lose", text }];
 }
 
@@ -788,12 +798,20 @@ export function weeklyPosBattle(G, rep, rng, cfg = CONFIG, opts = {}) {
     } else if (pb.kind === "defend" && isDefendingStatus(st.from) && isChasingStatus(st.to)) {
       const rName = pb.rivalName || L.players[pb.rivalId]?.name || "ライバル";
       const posLabel = pb.pos || (p.role === "p" ? "先発" : p.pos);
-      p.life.paperPosBattle = { outcome: "lost", rivalName: rName, pos: posLabel, weeks };
+      const isDisciple = !!(p.life?.disciple && p.life.disciple.id === pb.rivalId);
+      const motDelta = isDisciple ? (C.discipleLossMotivation ?? 0) : (C.lossMotivation ?? -5);
+      if (motDelta !== 0) {
+        p.life.motivation = clamp((p.life.motivation ?? 50) + motDelta, cfg.motivation.min, cfg.motivation.max);
+      }
+      p.life.paperPosBattle = { outcome: "lost", rivalName: rName, pos: posLabel, weeks, ...(isDisciple ? { isDisciple: true } : {}) };
       news.push({
         type: "posBattle",
         rivalId: pb.rivalId,
         outcome: "lost",
-        text: `${weeks}週間続いた${rName}との${posLabel}争いに敗れ、立場を明け渡した…`,
+        ...(isDisciple ? { isDisciple: true } : {}),
+        text: isDisciple
+          ? `師弟対決の末、弟子・${rName}に${posLabel}の座を譲った…悔しさはあるが、ここまで育ってくれたことが誇らしい`
+          : `${weeks}週間続いた${rName}との${posLabel}争いに敗れ、立場を明け渡した…`,
       });
       pb.pending = null;
       resetRivalState(pb, findBattleRival(L, p, cfg), L.year, G.week, cfg);

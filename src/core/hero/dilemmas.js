@@ -16,6 +16,7 @@ import { ensureMentor } from "./events.js";
 import { stripCaptainOnTrade } from "./captain.js";
 import { breakWall } from "./slot.js";
 import { addAlbum } from "./album.js";
+import { checkDiscipleGraduation } from "./disciple.js";
 import { familyName } from "../names.js";
 
 const D = (cfg) => cfg.dilemmas;
@@ -118,7 +119,8 @@ const KINDS = {
         ensureMentor(G, cfg);
         life.trades = (life.trades || 0) + 1;
         life.paperTrade = { from, to: d.to }; // 次のスポーツ新聞の1面に
-        return [{ type: "trade", big: true, from, text: `${nick(from, cfg)}から${nick(d.to, cfg)}へ移籍！ 新天地で出直す` }, ...capNews];
+        const discGrad = checkDiscipleGraduation(G, cfg);
+        return [{ type: "trade", big: true, from, text: `${nick(from, cfg)}から${nick(d.to, cfg)}へ移籍！ 新天地で出直す` }, ...capNews, ...discGrad];
       }
       life.trust = clamp(life.trust + C.stayTrust, 0, 100);
       return [{ type: "dilemma", text: `トレードを断り、残ることにした。「ここで見返します」（信頼度 +${C.stayTrust}）` }];

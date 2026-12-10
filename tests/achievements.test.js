@@ -118,9 +118,9 @@ function makeDomMocks() {
 }
 
 export const tests = {
-  "定義検証：52個・4分類・隠し実績・禁止語なし"() {
+  "定義検証：54個・4分類・隠し実績・禁止語なし"() {
     equal(ACHIEVEMENT_CATS.length, 4, "分類は4つ");
-    equal(ACHIEVEMENT_DEFS.length, 52, "実績は52個");
+    equal(ACHIEVEMENT_DEFS.length, 54, "実績は54個");
     const ids = new Set(ACHIEVEMENT_DEFS.map((d) => d.id));
     equal(ids.size, ACHIEVEMENT_DEFS.length, "ID 重複なし");
     const hidden = ACHIEVEMENT_DEFS.filter((d) => d.hidden);
@@ -338,7 +338,7 @@ export const tests = {
       };
       const prog = achievementProgress(p);
       equal(prog.unlocked, 2, "達成数2");
-      equal(prog.total, 52, "全体52");
+      equal(prog.total, 54, "全体54");
 
       const calls = [];
       const app = {
@@ -363,7 +363,7 @@ export const tests = {
       const view = new dom.MockEl("div");
       view.append(...achOut.body);
       const text = view.textContent;
-      ok(text.includes("2 / 52"), "進捗ヘッダが表示される");
+      ok(text.includes("2 / 54"), "進捗ヘッダが表示される");
       ok(text.includes("2年目4月"), "通常達成日が表示される");
       ok(text.includes("以前から"), "旧セーブ達成は「以前から」が表示される");
       ok(text.includes("？？？"), "未取得の隠し実績は「？？？」で伏せられる");

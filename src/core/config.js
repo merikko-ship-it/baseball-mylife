@@ -139,6 +139,9 @@ export const CONFIG = {
     { id: "outing", name: "お出かけ", grows: null, fatigue: 0, motivation: 15 },
     // 先輩（ベテラン）との行動：先輩がいるときだけ
     { id: "mentorMeal", name: "先輩と食事", grows: null, fatigue: -10, cost: [5, 12], motivation: 8, mentor: 12 },
+    // 後輩（弟子）との行動：弟子がいるときだけ
+    { id: "teachDisciple", name: "後輩に教える", grows: null, fatigue: 6, motivation: 4, disciple: true },
+    { id: "discipleMeal", name: "後輩と食事", grows: null, fatigue: -8, cost: [5, 12], motivation: 8, disciple: true },
     // お金を払う行動（2026-12-03 テストプレイで「お金の使い道がない」ため追加）
     // 個人トレーナー：選んだ能力を少し効率よく、疲れにくく鍛える。治療院：疲れを大きく取り、ケガ中でも選べて治りが1週早まる
     { id: "trainer", name: "個人トレーナー", grows: "choose", fatigue: 9, cost: [80, 120], growthMul: 1.2, luckBonus: 0.25 },
@@ -2110,6 +2113,8 @@ export const CONFIG = {
     defendKeepBuffer: 4, // いったん決まった追う相手がすぐ消えないための猶予
     generationHeroAge: 30, // 世代交代：主人公の年齢
     generationYoungAge: 25, // 世代交代：若手の年齢上限
+    lossMotivation: -5, // 通常の相手に抜かれたときのやる気減少
+    discipleLossMotivation: 0, // 弟子に抜かれたときはやる気が下がらない
     recentWeeks: 4, // 比べる画面の最近4週の成績
     standing: { evenGap: 5, aheadTrustMargin: 3 },
     weights: { rivalHot: 2, talk: 2, showdown: 2, generation: 3 },
@@ -2259,6 +2264,8 @@ export const CONFIG = {
       firstActive: 74,
       posBattleWin: 72,
       generation: 72,
+      discipleMilestone: 72,
+      discipleTitle: 82,
       injuryReturn: 70,
       mountainCamp: 68,
       childCharm: 66,
@@ -2283,6 +2290,8 @@ export const CONFIG = {
       noHitter: { id: "allStar", time: "night" },
       posBattleWin: { id: "managerRoom", time: "day" },
       generation: { id: "managerRoom", time: "evening" },
+      discipleMilestone: { id: "allStar", time: "day" },
+      discipleTitle: { id: "allStar", time: "night" },
       interviewChar: { id: "cmStudio", time: "day" },
       fanDayGreat: { id: "fanDay", time: "day" },
       anniversaryHero: { id: "allStar", time: "night" },
@@ -2553,6 +2562,29 @@ export const CONFIG = {
         extraTownShardsIfCleared: 1,
       },
     ],
+  },
+
+  // 後輩に教える（弟子をとる：T-059）
+  disciple: {
+    heroMinAge: 28,
+    heroMinActiveYears: 5,
+    juniorMaxAge: 23,
+    graduateAge: 30,
+    offerPhase: "springCamp",
+    offerWeekInPhase: 0,
+    candidateCount: 2,
+    teachExp: { mnt: 12, tec: 12 },
+    teachGain: [1, 2],
+    teachAffinity: 6,
+    mealAffinity: 12,
+    matesGainMul: 1.5,
+    teachSkillMinAffinity: 50,
+    teachSkillBaseChance: 0.08,
+    teachSkillMaxChance: 0.25,
+    milestoneReward: { trust: 2, image: 2 },
+    titleBondShard: { kind: "bond", size: "l", count: 1 },
+    formerDiscipleManagerChance: 0.55,
+    formerDisciplePickWeight: 3,
   },
 };
 

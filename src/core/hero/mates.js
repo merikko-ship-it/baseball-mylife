@@ -12,6 +12,7 @@ import { heroRivals, rivalPlayer } from "./rivals.js";
 
 const KIND_LABEL = {
   mentor: "先輩",
+  disciple: "弟子",
   peer: "同期",
   teammate: "チームメイト",
   rival: "ライバル",
@@ -31,6 +32,9 @@ export function mateBestKey(mate, cfg = CONFIG) {
 
 /** 先輩かどうか */
 export const isMateMentor = (p, mate) => !!(p && mate && p.life && p.life.mentor && p.life.mentor.id === mate.id);
+
+/** 弟子かどうか */
+export const isMateDisciple = (p, mate) => !!(p && mate && p.life && p.life.disciple && p.life.disciple.id === mate.id);
 
 /** ライバルかどうか */
 export const isMateRival = (p, mate) => !!(mate && (mate.rivalKind || (p && p.life && p.life.rivals && p.life.rivals.list.some((r) => r.id === mate.id))));
@@ -130,16 +134,14 @@ export function mateMatch(p, mate, grows, cfg = CONFIG) {
   return { matched, mul, fatigueMul, bestKey, diff };
 }
 
-/** ライバルと練習したとき、ライバルも同じ能力が少し伸びる */
-export function applyRivalPracticeGain(mate, heroGains, cfg = CONFIG) {
+function applyPartnerPracticeGain(mate, heroGains, mul, cfg = CONFIG) {
   if (!mate || !mate.ab || !heroGains) return {};
-  const M = cfg.practice.mates;
   const gained = {};
   for (const [k, d] of Object.entries(heroGains)) {
     if (!(d > 0) || !(k in mate.ab)) continue;
     const pot = mate.pot && mate.pot[k] != null ? mate.pot[k] : cfg.ability.max;
     const cap = Math.min(cfg.ability.max, Math.max(mate.ab[k], pot));
-    const add = Math.min(d * M.rivalGainMul, Math.max(0, cap - mate.ab[k]));
+    const add = Math.min(d * mul, Math.max(0, cap - mate.ab[k]));
     if (add > 0) {
       gained[k] = addAbility(mate, k, add, cfg);
     }
@@ -148,6 +150,17 @@ export function applyRivalPracticeGain(mate, heroGains, cfg = CONFIG) {
     fitPitches(mate, cfg);
   }
   return gained;
+}
+
+/** ライバルと練習したとき、ライバルも同じ能力が少し伸びる */
+export function applyRivalPracticeGain(mate, heroGains, cfg = CONFIG) {
+  return applyPartnerPracticeGain(mate, heroGains, cfg.practice.mates.rivalGainMul, cfg);
+}
+
+/** 弟子と練習したとき、弟子も同じ能力が伸びる（ライバルの×1.5、potまで） */
+export function applyDisciplePracticeGain(mate, heroGains, cfg = CONFIG) {
+  const mul = cfg.practice.mates.rivalGainMul * (cfg.disciple?.matesGainMul ?? 1.5);
+  return applyPartnerPracticeGain(mate, heroGains, mul, cfg);
 }
 
 /**
@@ -169,7 +182,11 @@ export function matesCandidates(G, cfg = CONFIG) {
   const rawMentor = mentorId != null ? L.players[mentorId] : null;
   const mentorP = rawMentor && !rawMentor.hero && rawMentor.teamId === p.teamId && (rawMentor.role || "f") === role && !rawMentor.injured ? rawMentor : null;
 
-  const teamPool = teamPlayers(L, p.teamId).filter((x) => !x.hero && (x.role || "f") === role && !x.injured && (!mentorP || x.id !== mentorP.id));
+  const discipleId = p.life && p.life.disciple ? p.life.disciple.id : null;
+  const rawDisciple = discipleId != null ? L.players[discipleId] : null;
+  const discipleP = rawDisciple && !rawDisciple.hero && rawDisciple.teamId === p.teamId && !rawDisciple.injured ? rawDisciple : null;
+
+  const teamPool = teamPlayers(L, p.teamId).filter((x) => !x.hero && (x.role || "f") === role && !x.injured && (!mentorP || x.id !== mentorP.id) && (!discipleP || x.id !== discipleP.id));
   const peers = teamPool.filter((x) => Math.abs(x.age - p.age) <= M.peerAgeDiff);
   const others = teamPool.filter((x) => Math.abs(x.age - p.age) > M.peerAgeDiff);
   const rivalPool = isOff
@@ -185,7 +202,10 @@ export function matesCandidates(G, cfg = CONFIG) {
     return true;
   };
 
-  if (isOff && rivalPool.length && rng.chance(M.rivalChance)) {
+  if (discipleP) {
+    push(discipleP, "disciple");
+  }
+  if (picked.length < count && isOff && rivalPool.length && rng.chance(M.rivalChance)) {
     push(rng.pick(rivalPool), "rival");
   }
   if (picked.length < count && mentorP && rng.chance(M.mentorChance)) {
@@ -227,6 +247,7 @@ export function matesCandidates(G, cfg = CONFIG) {
       bestVal: m.ab[bestKey],
       affinity: mateAffinity(p, m),
       isMentor: kind === "mentor",
+      isDisciple: kind === "disciple",
       isRival: kind === "rival",
     };
   });

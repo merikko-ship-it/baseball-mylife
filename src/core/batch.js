@@ -16,6 +16,7 @@ import { isIntlWeek } from "./hero/intl.js";
 import { pendingPosBattle } from "./hero/posBattle.js";
 import { pendingTreatment } from "./hero/injuryTreatment.js";
 import { pendingManagerInterview } from "./league/managers.js";
+import { pendingDiscipleOffer } from "./hero/disciple.js";
 
 // これが出たら止まる（週のまとめの知らせの種類）
 const STOP_NEWS = new Set(["awaken", "title", "lesson", "winter", "camp", "contract", "danger", "scandal", "love", "retire", "allStar", "intl", "goal", "goalMiss", "trade", "doctor", "captain", "mountainCamp", "encounter", "manager"]);
@@ -40,6 +41,7 @@ export function pendingTodo(G) {
   if (pendingPosBattle(p)) return "ポジション争い";
   if (pendingTreatment(p)) return "ケガの治し方";
   if (pendingManagerInterview(p)) return "新監督との面談";
+  if (pendingDiscipleOffer(p)) return "弟子入りの申し出";
   return null;
 }
 
@@ -81,7 +83,7 @@ export function runWeeks(G, choice, n, cfg = CONFIG) {
       if (isPractice(a) && needsConfirm(p, a.id, cfg)) { c = { action: "rest" }; autoRest++; }
     }
     startWeek(G, c, cfg);
-    const s = finishWeek(G, cfg, { autoInterview: true, autoTreatment: true, autoTeamEvent: true });
+    const s = finishWeek(G, cfg, { autoInterview: true, autoTreatment: true, autoTeamEvent: true, autoDisciple: true });
     weeks.push(s);
     // 終わったあとに止まるもの
     if (s.yearEnd) { stop = "シーズンが終わった"; break; }

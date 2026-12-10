@@ -164,6 +164,8 @@ export const ACTION_SVG_MAP = {
   play: "act-play",
   outing: "act-play",
   mentorMeal: "act-mentorMeal",
+  teachDisciple: "act-mentorTraining",
+  discipleMeal: "act-mentorMeal",
   trainer: "act-trainer",
   date: "act-date",
   family: "act-family",

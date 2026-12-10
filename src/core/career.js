@@ -60,6 +60,14 @@ import {
   checkTeamEventProspects,
 } from "./hero/teamEvents.js";
 import {
+  ensureDisciple,
+  maybeOfferDisciple,
+  autoAnswerDiscipleOffer,
+  expireDiscipleOffer,
+  checkDiscipleGraduation,
+  checkDiscipleMilestones,
+} from "./hero/disciple.js";
+import {
   applyLegacyRecords,
   sanitizeLegacyForSave,
   applyLegacyInheritance,
@@ -95,6 +103,7 @@ export function newCareer(seed, heroOpts, cfg = CONFIG) {
     applyLegacyInheritance(G, legacy, cfg);
   }
   ensureMentor(G, cfg);
+  ensureDisciple(p);
   ensureRivals(G, cfg);
   ensurePosBattle(L, p, 0, cfg);
   return G;
@@ -369,9 +378,11 @@ export function startWeek(G, choice, cfg = CONFIG) {
   const p = heroOf(G);
   ensureManagers(G.L, cfg, G.seed);
   ensureMentor(G, cfg);
+  ensureDisciple(p);
   ensureRivals(G, cfg); // 古いセーブでもここで2人を作る
   ensurePosBattle(G.L, p, G.week, cfg);
   ensureTeamEvents(p);
+  ensureDisciple(p);
   const treatSettled = settlePendingTreatment(G, cfg);
   const pbStartNews = startWeekPosBattle(G, cfg);
   // ウインターリーグの話に答えないまま始まりの週が来たら、見送ったことにする
@@ -381,7 +392,8 @@ export function startWeek(G, choice, cfg = CONFIG) {
   const resolved = choice && choice.mode === "mates" && !choice.mate && choice.mateId != null
     ? { ...choice, mate: G.L.players[choice.mateId] || null }
     : choice;
-  const rep = practiceWeek(p, G.rng, { week: G.week, ...resolved }, cfg);
+  const disciplePlayer = p.life.disciple ? (G.L.players[p.life.disciple.id] || null) : null;
+  const rep = practiceWeek(p, G.rng, { week: G.week, year: G.L.year, seed: G.seed, disciplePlayer, ...resolved }, cfg);
   if (rep.action === "outing" && !rep.forcedRest) {
     p.life.p3ActWeek = { year: G.L.year, week: G.week };
   }
@@ -921,6 +933,7 @@ export function finishWeek(G, cfg = CONFIG, opts = {}) {
   const capExpired = expireCaptainOffer(G, cfg);
   const mcampExpired = expireMountainCampOffer(p);
   const encExpired = expireEncounterPending(p, cfg);
+  const discExpired = opts.autoDisciple ? autoAnswerDiscipleOffer(G, cfg) : expireDiscipleOffer(G, cfg);
   expireTeamEventPending(p);
   ws.rep.pitchFatigue = ws.pitchFatigue || 0;
   ws.rep.batGames = ws.batGames || 0;
@@ -951,7 +964,7 @@ export function finishWeek(G, cfg = CONFIG, opts = {}) {
   }
   news.push(...pbPreNews);
   news.push(...recRes.news);
-  news.push(...docExpired, ...capExpired, ...mcampExpired, ...encExpired);
+  news.push(...docExpired, ...capExpired, ...mcampExpired, ...encExpired, ...discExpired);
   if (labMissionRes?.completed) {
     news.push({ type: "skill", text: `科学ラボの研究完了！極意特能「${labMissionRes.skillName}」を習得し、栄光のかけら（大）を獲得！` });
   }
@@ -1080,6 +1093,18 @@ export function finishWeek(G, cfg = CONFIG, opts = {}) {
   }
   for (const e of rep.skillEvents || []) if (e.type !== "cue") news.push({ type: "skill", text: e.text });
   if (rep.taught) news.push({ type: "skill", text: rep.taught.text });
+  if (rep.discipleTaught) news.push({ type: "disciple", discipleId: rep.discipleTaught.toId, text: rep.discipleTaught.text });
+  news.push(...checkDiscipleGraduation(G, cfg));
+  news.push(...checkDiscipleMilestones(G, cfg, { trust, week: G.week }));
+  const discOfferRes = maybeOfferDisciple(G, info, cfg);
+  if (discOfferRes) {
+    if (opts.autoDisciple) {
+      news.push(...autoAnswerDiscipleOffer(G, cfg));
+    } else {
+      summary.discipleOffer = discOfferRes.offer;
+      news.push(...discOfferRes.news);
+    }
+  }
   const achRes = checkAchievements(G, cfg, { year: L.year, week: G.week });
   if (achRes.news.length) news.push(...achRes.news);
   if (achRes.unlocked.length) {
@@ -1150,7 +1175,7 @@ function yearEnd(G, cfg) {
     seriesWinner: L.post ? L.post.champion : null,
     heroTitles: p.titles.filter((t) => t.year === L.year).map((t) => t.name),
     standings: L.history[0] && L.history[0].year === L.year ? L.history[0].standings : null,
-    news: [...closeContract(p), ...expireManagerInterview(G, cfg), ...expireMountainCampOffer(p), ...expireEncounterPending(p, cfg), ...expireTeamEventPending(p), ...finishWinter(p, cfg), ...nextPitchRole(p, cfg)], // 契約更改の締めと、ウインターリーグの成果（衰えより先に）
+    news: [...closeContract(p), ...expireManagerInterview(G, cfg), ...expireMountainCampOffer(p), ...expireEncounterPending(p, cfg), ...expireDiscipleOffer(G, cfg), ...expireTeamEventPending(p), ...finishWinter(p, cfg), ...nextPitchRole(p, cfg)], // 契約更改の締めと、ウインターリーグの成果（衰えより先に）
     decline: heroYearEnd(p, G.rng, cfg, L.year),
     retire, seasonAge, posting,
   };
@@ -1167,6 +1192,7 @@ function yearEnd(G, cfg) {
   archiveSeason(G); // 新聞は節目の号だけ残す
   out.news.push(...rivalsYearEnd(G, cfg));
   out.leagueNews = offseason(L, G.rng, cfg); // 主人公の立場（一軍か二軍か）は次の年に持ち越す
+  out.news.push(...checkDiscipleGraduation(G, cfg, { year: out.year }));
   if (savedMentor && !L.players[savedMentor.id]) {
     p.life.pastMentorIds = p.life.pastMentorIds || [];
     if (!p.life.pastMentorIds.includes(savedMentor.id)) p.life.pastMentorIds.push(savedMentor.id);
